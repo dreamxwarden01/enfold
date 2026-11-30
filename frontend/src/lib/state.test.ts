@@ -2853,3 +2853,44 @@ describe("the in-place run's figure and Reclaim space", () => {
     expect(store.notices.map((t) => [t.kind, t.text])).toEqual([["error", "Moving files would give no space back. Only Compact reaches the unused space that is left."]]);
   });
 });
+
+// Use recovery key instead begins any act again through the closure its
+// dialog handed the page (ruled 2026-11-29; KeysPage begin): the wrappers
+// of lib/api.ts read asRecoveryProof's flag as the bound call is made, so
+// the closure's own arguments need not say it. Read on the real wrappers,
+// the binding's call mocked.
+describe("the recovery key's proof asked around an act's begin (api asRecoveryProof)", () => {
+  it("sends withRecoveryKey true inside it, false outside it, and an explicit argument as given", async () => {
+    const runtime = await import("@wailsio/runtime");
+    const byId = runtime.Call.ByID as unknown as ReturnType<typeof vi.fn>;
+    const api = await vi.importActual<typeof import("./api")>("./api");
+    byId.mockReset().mockReturnValue(Promise.resolve(undefined));
+    const last = () => byId.mock.calls[byId.mock.calls.length - 1];
+    void api.Keys.RotateNow("E:/b.eks");
+    expect(last().slice(1)).toEqual(["E:/b.eks", false]);
+    void api.asRecoveryProof(() => api.Keys.RotateNow("E:/b.eks"));
+    expect(last().slice(1)).toEqual(["E:/b.eks", true]);
+    void api.asRecoveryProof(() => api.Keys.SetEntangled(true, true, ""));
+    expect(last().slice(1)).toEqual([true, true, "", true]);
+    void api.asRecoveryProof(() => api.Keys.RemoveSlot("ab", true, ""));
+    expect(last().slice(1)).toEqual(["ab", true, "", true]);
+    void api.asRecoveryProof(() => api.Keys.BeginRename("ab", "Paper"));
+    expect(last().slice(1)).toEqual(["ab", "Paper", true]);
+    void api.asRecoveryProof(() => api.Vault.InspectRecords("E:/b.eks"));
+    expect(last().slice(1)).toEqual(["E:/b.eks", true]);
+    // The flag is down again once the begin has returned, and a thrown
+    // begin leaves it down too.
+    void api.Keys.ExportBackup("E:/b.eks");
+    expect(last().slice(1)).toEqual(["E:/b.eks", false]);
+    expect(() =>
+      api.asRecoveryProof(() => {
+        throw new Error("refused");
+      }),
+    ).toThrow("refused");
+    void api.Keys.ReplaceRecoveryKeys("");
+    expect(last().slice(1)).toEqual(["", false]);
+    // A caller that says it is given what it says.
+    void api.asRecoveryProof(() => api.Keys.RevealRecoveryKey("ab", false));
+    expect(last().slice(1)).toEqual(["ab", false]);
+  });
+});

@@ -93,7 +93,9 @@ func hasStandalone(slots []keystore.SlotInfo) bool {
 // the vault in the same commit as turning it on, and backupPath, when not
 // empty, is a backup written after both (ruled 2026-10-27); turning the
 // password off takes neither, and is refused with params if given either.
-func (c *Core) SetEntangled(on, rekey bool, backupPath string) *Error {
+// withRecoveryKey proves with a recovery key in either direction
+// (recoveryProofRefusalLocked).
+func (c *Core) SetEntangled(on, rekey bool, backupPath string, withRecoveryKey bool) *Error {
 	if !on && (rekey || backupPath != "") {
 		return coded(CodeParams)
 	}
@@ -112,12 +114,15 @@ func (c *Core) SetEntangled(on, rekey bool, backupPath string) *Error {
 	default:
 		e = c.backupRefusalLocked(backupPath, [16]byte{})
 	}
+	if e == nil {
+		e = c.recoveryProofRefusalLocked(withRecoveryKey, false)
+	}
 	c.mu.Unlock()
 	if e != nil {
 		return e
 	}
 	rekeys := on && rekey
-	return c.beginAs("entangle", actOpts{rekey: rekeys}, func(cer *ceremony, unl *keystore.Unlocked) error {
+	return c.beginAs("entangle", actOpts{rekey: rekeys, recoveryProof: withRecoveryKey}, func(cer *ceremony, unl *keystore.Unlocked) error {
 		// The key that unlocked is not needed any more: K_P is reached
 		// through the VMK, so it is released before any prompt.
 		cer.releaseCard()
@@ -147,8 +152,8 @@ func (c *Core) SetEntangled(on, rekey bool, backupPath string) *Error {
 // redraw cannot happen by the wrong button. Its own act, kind "password",
 // with an end of its own; rekey re-keys the vault in the same commit, and
 // backupPath, when not empty, is a backup written after both (ruled
-// 2026-10-27).
-func (c *Core) ChangeEntangledPassword(rekey bool, backupPath string) *Error {
+// 2026-10-27); withRecoveryKey proves with a recovery key.
+func (c *Core) ChangeEntangledPassword(rekey bool, backupPath string, withRecoveryKey bool) *Error {
 	c.mu.Lock()
 	on, unlocked := c.vault.entangled, c.vault.state == StateUnlocked
 	frozen := c.vault.tampered != nil
@@ -163,11 +168,14 @@ func (c *Core) ChangeEntangledPassword(rekey bool, backupPath string) *Error {
 	default:
 		e = c.backupRefusalLocked(backupPath, [16]byte{})
 	}
+	if e == nil {
+		e = c.recoveryProofRefusalLocked(withRecoveryKey, false)
+	}
 	c.mu.Unlock()
 	if e != nil {
 		return e
 	}
-	return c.beginAs("password", actOpts{rekey: rekey}, func(cer *ceremony, unl *keystore.Unlocked) error {
+	return c.beginAs("password", actOpts{rekey: rekey, recoveryProof: withRecoveryKey}, func(cer *ceremony, unl *keystore.Unlocked) error {
 		cer.releaseCard()
 		pw, err := cer.askNew("password", StepPassword)
 		if err != nil {
@@ -497,12 +505,17 @@ func newRecoveryID(slots []keystore.SlotInfo, before map[[16]byte]bool) string {
 // actOpts is how an act begins: whether it may run on a tampered vault (the
 // reveal), whether it re-keys in the same commit as its change, the YubiKey a
 // re-keying removal does not ask for, and whether the proof is a recovery key
-// by the user's word (ruled 2026-10-27).
+// by the user's word (ruled 2026-10-27; for every act on the Vault page,
+// ruled 2026-11-29).
 type actOpts struct {
 	allowTampered bool
 	rekey         bool
 	without       [16]byte
 	recoveryProof bool
+	// only: the one YubiKey that may prove the act, every other slot left
+	// out of the proof (a YubiKey renamed to its default, whose serial is
+	// read from the card that proved: BeginRename). Zero for every other act.
+	only [16]byte
 	// keepProof: the act keeps the password its proof was typed with
 	// (ceremony.kept): the switch to a YubiKey with the same words alone.
 	keepProof bool
@@ -511,23 +524,26 @@ type actOpts struct {
 	// inspection writes nothing either but is the first half of a held act,
 	// and does not set it.
 	reads bool
-}
-
-// beginMutation is an act that needs the VMK and writes the vault file or a
-// backup, with none of beginAs's options: the ceremony re-runs to obtain an
-// Unlocked on the open handle, fn uses it, and it is closed. The barrier
-// holds it and a tampered vault refuses it. The export is its caller; the
-// slot acts call beginAs with their own options.
-func (c *Core) beginMutation(kind string, fn func(cer *ceremony, unl *keystore.Unlocked) error) *Error {
-	return c.beginAs(kind, actOpts{}, fn)
+	// protectorOnly: the proof is a YubiKey's or a standalone password's and
+	// never a recovery key's, decided by acquireUnlocked from the slots it
+	// acquires with, not from a pre-check that released the mutex before the
+	// act began (the reveal: DESIGN §5; the rename audit of 2026-11-29, H1).
+	protectorOnly bool
 }
 
 // beginWithVMK runs fn with an Unlocked recovered through a protector, for an
 // act that only reads: the reveal of APP.md §3 Keys, the one allowTampered
-// admits.
+// admits. Never a recovery key's proof: a showing is a protector's (DESIGN
+// §5; RevealRecoveryKey).
 func (c *Core) beginWithVMK(kind string, allowTampered bool, fn func(cer *ceremony, unl *keystore.Unlocked) error) *Error {
-	return c.beginAs(kind, actOpts{allowTampered: allowTampered, reads: true}, fn)
+	return c.beginAs(kind, actOpts{allowTampered: allowTampered, reads: true, protectorOnly: true}, fn)
 }
+
+// beginHook, set by a test, runs at the top of beginAs, before its mutex:
+// every act's pre-check has released the mutex by then, so the test lands
+// another act or an unlock in exactly the window between the two that the
+// rename audit of 2026-11-29 named (H1, H2). nil outside tests.
+var beginHook atomic.Pointer[func(kind string)]
 
 // beginAs runs fn with an Unlocked recovered through a protector. It holds
 // the handle like a slot change whether or not fn writes the file:
@@ -540,6 +556,9 @@ func (c *Core) beginWithVMK(kind string, allowTampered bool, fn func(cer *ceremo
 // writes the file or a backup begins over an owed retirement, and none
 // begins between a barrier and its write.
 func (c *Core) beginAs(kind string, o actOpts, fn func(cer *ceremony, unl *keystore.Unlocked) error) *Error {
+	if h := beginHook.Load(); h != nil {
+		(*h)(kind)
+	}
 	c.mu.Lock()
 	v := &c.vault
 	if v.state != StateUnlocked {
@@ -578,10 +597,16 @@ func (c *Core) beginAs(kind string, o actOpts, fn func(cer *ceremony, unl *keyst
 	cer := c.newCeremonyLocked(kind)
 	cer.mutation = true
 	cer.state.Rekey = o.rekey
-	cer.without, cer.recoveryProof = o.without, o.recoveryProof
+	cer.without, cer.recoveryProof, cer.only = o.without, o.recoveryProof, o.only
 	cer.keepProof, cer.state.KeepPassword = o.keepProof, o.keepProof
+	cer.protectorOnly = o.protectorOnly
 	if o.without != ([16]byte{}) {
 		cer.state.Without = hexID(o.without)
+	}
+	for _, s := range v.slots {
+		if o.only != ([16]byte{}) && s.RecipientID == o.only {
+			cer.state.InsertLabel = s.Label // the one YubiKey the proof waits for
+		}
 	}
 	c.mu.Unlock()
 	c.emitState()
@@ -632,6 +657,14 @@ func (cer *ceremony) acquireUnlocked() (*keystore.Unlocked, Card, error) {
 	c.mu.Lock()
 	ks := c.vault.ks
 	slots := c.vault.slots
+	if cer.only != ([16]byte{}) {
+		// The one YubiKey that may prove (actOpts.only): the token flow is
+		// handed its slot alone, so that another YubiKey is No match and a
+		// pending touch of another is waited out, never adopted.
+		slots = slices.DeleteFunc(slices.Clone(slots), func(s keystore.SlotInfo) bool {
+			return s.RecipientID != cer.only || s.PublicKey == nil
+		})
+	}
 	entangled := c.vault.entangled
 	var hasToken, hasPassword bool
 	for _, s := range slots {
@@ -645,6 +678,25 @@ func (cer *ceremony) acquireUnlocked() (*keystore.Unlocked, Card, error) {
 	c.mu.Unlock()
 	if ks == nil {
 		return nil, nil, coded(CodeNeedsUnlock)
+	}
+	if cer.only != ([16]byte{}) && (!hasToken || c.deps.Cards == nil) {
+		// Only that YubiKey proves: never a recovery key or a password in
+		// its place. BeginRename refused both cases from the same facts.
+		return nil, nil, coded(CodeSlotNotFound)
+	}
+	if cer.protectorOnly {
+		// A protector's act (the reveal) is never proved by a recovery key:
+		// not by the user's word, and not by the fallback below when the
+		// last YubiKey or password went after the act's pre-check, which
+		// released the mutex before the act began (the rename audit of
+		// 2026-11-29, H1). Refused as the pre-check refuses, before any
+		// prompt.
+		switch {
+		case cer.recoveryProof:
+			return nil, nil, coded(CodeParams)
+		case !hasToken && !hasPassword:
+			return nil, nil, coded(CodeSetupNeeded)
+		}
 	}
 	if cer.recoveryProof || (!hasToken && !hasPassword) {
 		// A pending touch of a cancelled slot change is inside
@@ -757,9 +809,9 @@ func (c *Core) afterMutation() {
 // commit lands through landChange, so that the enrolment, like every act
 // that writes the slot region, leaves the file retired.
 func (c *Core) BeginEnroll(o EnrollOptions) *Error {
-	if o.Label == "" && o.Kind == EnrollRecovery {
-		return coded(CodeParams) // a key's label defaults to its serial, a password's to "Password"
-	}
+	// An empty label is the kind's default: a YubiKey's serial's name, a
+	// password's "Password", a recovery key's defaultRecoveryLabel (ruled
+	// 2026-11-29: the key's ID is what tells two recovery keys apart).
 	if keystore.CheckLabel(o.Label) != nil {
 		return coded(CodeParams) // the format's limit and the house's 120 characters, before any ceremony
 	}
@@ -821,6 +873,15 @@ func (c *Core) BeginEnroll(o EnrollOptions) *Error {
 		}
 	}
 	return c.beginAs("enroll", actOpts{recoveryProof: o.WithRecoveryKey}, func(cer *ceremony, unl *keystore.Unlocked) error {
+		if cer.recoveryProof && !hasHardware(unl.Keystore().Slots()) {
+			// The pre-check's rule, decided again from the handle before
+			// anything is asked, shown or written: it is skipped while the
+			// vault is not yet Unlocked, and the last YubiKey may have gone
+			// between it and beginAs (the sweep of the rename audit of
+			// 2026-11-29). A recovery key's proof by the user's word is for a
+			// vault whose proof would be a YubiKey's.
+			return coded(CodeParams)
+		}
 		var spec keystore.SlotSpec
 		switch o.Kind {
 		case EnrollPassword:
@@ -837,7 +898,8 @@ func (c *Core) BeginEnroll(o EnrollOptions) *Error {
 			if err != nil {
 				return err
 			}
-			spec = keystore.RecoverySlot{Key: rk, Label: o.Label}
+			label := mustString(o.Label, defaultRecoveryLabel)
+			spec = keystore.RecoverySlot{Key: rk, Label: label}
 			before := recipientSet(unl.Keystore().Slots())
 			if err := c.landChange(cer, unl, false, func() error { return unl.AddSlot(spec) }); err != nil {
 				return err
@@ -845,7 +907,7 @@ func (c *Core) BeginEnroll(o EnrollOptions) *Error {
 			// Shown over the one-time channel with its ID, and kept once
 			// more in the vault (FORMAT R38, §18.4).
 			id := newRecoveryID(unl.Keystore().Slots(), before)
-			url, err := cer.mint(rk.Digits(), o.Label, id)
+			url, err := cer.mint(rk.Digits(), label, id)
 			if err != nil {
 				// The key is the vault's: a lock that latched the ceremony
 				// after the commit dropped what it would show, and the key
@@ -992,6 +1054,12 @@ func (cer *ceremony) enrollToken(unlockPub []byte, label string, vault []keystor
 // keyName is a token's label when the user gave none: its serial number,
 // which tells one YubiKey from another.
 func keyName(serial uint32) string { return fmt.Sprintf("YubiKey %d", serial) }
+
+// defaultRecoveryLabel is a recovery key's label when the user gave none:
+// the vault's first, made at its creation, and every one added or renamed
+// with an empty name (ruled 2026-11-29). Two recovery keys may share it,
+// since the key's ID (FORMAT.md §18.4), not its name, tells them apart.
+const defaultRecoveryLabel = "Recovery key"
 
 // enrolledAlready is enrollOnce's answer for a card that already unlocks
 // the vault as slot: enrollToken turns it into a wait, never a
@@ -1268,13 +1336,29 @@ func (cer *ceremony) noteGenerated() {
 }
 
 // RevealRecoveryKey shows a recovery slot's key again (APP.md §3 Keys):
-// the VMK is recovered through a protector — never the recovery key —
-// and the slot's escrow record (FORMAT R38) opened and checked against
-// the slot; the digits go to the page over the one-time URL, as at
-// creation, and stay behind its handle for a save. What can be refused
-// before any prompt is: no such recovery slot, no record for it, no
-// protector to ask. It writes nothing, and runs on a tampered vault.
-func (c *Core) RevealRecoveryKey(recipientID string) *Error {
+// the VMK is recovered through a protector, a YubiKey or the password, never
+// a recovery key (DESIGN §5, the owner's ruling of 2026-09-07), and the
+// slot's escrow record (FORMAT R38) opened and checked against the slot; the
+// digits go to the page over the one-time URL, as at creation, and stay
+// behind its handle for a save. What can be refused before any prompt is: a
+// recovery key's proof asked, no such recovery slot, no record for it, no
+// protector to ask. The last is held twice more inside the act, since that
+// check releases the mutex before the act begins (the rename audit of
+// 2026-11-29, H1): the proof is a protector's alone (actOpts.protectorOnly)
+// and the body opens the escrow only for a handle a protector opened
+// (revealAct). It writes nothing, and runs on a tampered vault.
+//
+// withRecoveryKey is refused params before anything else, on every vault: a
+// showing is the third exception to "a recovery key proves every act"
+// (ruled 2026-11-29, beside the switch to a YubiKey with the same words and
+// a YubiKey renamed to its default), since one paper key would otherwise
+// show every other. The argument stays so that the page's asRecoveryProof,
+// which every bound wrapper reads, meets a refusal and not a silent
+// protector's proof.
+func (c *Core) RevealRecoveryKey(recipientID string, withRecoveryKey bool) *Error {
+	if withRecoveryKey {
+		return coded(CodeParams)
+	}
 	rid, ok := parseID(recipientID)
 	if !ok {
 		return coded(CodeParams)
@@ -1302,12 +1386,36 @@ func (c *Core) RevealRecoveryKey(recipientID string) *Error {
 	case !protector:
 		return coded(CodeSetupNeeded)
 	}
-	return c.beginWithVMK("reveal", true, func(cer *ceremony, unl *keystore.Unlocked) error {
+	return c.beginWithVMK("reveal", true, c.revealAct(rid, label))
+}
+
+// escrowOf is the keystore's RecoveryKey, the opening of a recovery slot's
+// escrow record: a variable so that a test counts the openings, as
+// hardwareRecords is one.
+var escrowOf = (*keystore.Unlocked).RecoveryKey
+
+// revealAct is RevealRecoveryKey's act after the proof. Its first step is
+// the second lock of the rule that a showing is a protector's (the rename
+// audit of 2026-11-29, H1): the handle must have been opened by an active
+// YubiKey or standalone password record of its own slots, whatever the
+// acquisition did (actOpts.protectorOnly is the first lock). A handle a
+// recovery key opened is refused before the escrow is opened:
+// vault.setup_needed where the vault has no protector left, as the
+// pre-check says, params otherwise.
+func (c *Core) revealAct(rid [16]byte, label string) func(cer *ceremony, unl *keystore.Unlocked) error {
+	return func(cer *ceremony, unl *keystore.Unlocked) error {
 		cer.releaseCard() // nothing further needs the key
+		if !openedByProtector(unl) {
+			c.log("ceremony %s: refused: the vault was not opened by a YubiKey or a password", cer.kind)
+			if !hasProtector(unl.Keystore().Slots()) {
+				return coded(CodeSetupNeeded)
+			}
+			return coded(CodeParams)
+		}
 		if err := cer.check(); err != nil {
 			return err
 		}
-		rk, err := unl.RecoveryKey(rid)
+		rk, err := escrowOf(unl, rid)
 		if err != nil {
 			if errors.Is(err, keystore.ErrEscrowMissing) {
 				// Bookkeeping, not damage: there is nothing to repair, since
@@ -1329,6 +1437,26 @@ func (c *Core) RevealRecoveryKey(recipientID string) *Error {
 		}
 		cer.set(func(s *CeremonyState) { s.Step, s.SlotLabel, s.RecoveryID = StepRecovery, url, id })
 		return nil
+	}
+}
+
+// openedByProtector reports that unl was opened by an active YubiKey or
+// standalone password record among its own keystore's slots: never by a
+// recovery key, and never a handle Create returned (OpenedBy zero).
+func openedByProtector(unl *keystore.Unlocked) bool {
+	by := unl.OpenedBy()
+	for _, s := range unl.Keystore().Slots() {
+		if s.RecipientID == by && (s.Type == format.SlotExternalECDH || s.Type == format.SlotStandalonePassword) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasProtector reports a YubiKey or a standalone password among slots.
+func hasProtector(slots []keystore.SlotInfo) bool {
+	return slices.ContainsFunc(slots, func(s keystore.SlotInfo) bool {
+		return s.Type == format.SlotExternalECDH || s.Type == format.SlotStandalonePassword
 	})
 }
 
@@ -1441,12 +1569,15 @@ func recoveryKeyTitle(id string) string {
 // first; the keystore's checks inside the ceremony stay the authority. A
 // re-keying removal of a YubiKey does not ask for that YubiKey: where it was
 // the vault's last, a recovery key proves it (ruled 2026-10-27).
-func (c *Core) RemoveSlot(recipientID string, rekey bool, backupPath string) *Error {
+// withRecoveryKey proves with a recovery key whatever is removed, the one
+// removed included, as a password's removal is proved by that password
+// (ruled 2026-11-29).
+func (c *Core) RemoveSlot(recipientID string, rekey bool, backupPath string, withRecoveryKey bool) *Error {
 	rid, ok := parseID(recipientID)
 	if !ok {
 		return coded(CodeParams)
 	}
-	o := actOpts{rekey: rekey}
+	o := actOpts{rekey: rekey, recoveryProof: withRecoveryKey}
 	c.mu.Lock()
 	var e *Error
 	if c.vault.state == StateUnlocked {
@@ -1471,6 +1602,9 @@ func (c *Core) RemoveSlot(recipientID string, rekey bool, backupPath string) *Er
 	if e == nil {
 		e = c.backupRefusalLocked(backupPath, rid)
 	}
+	if e == nil {
+		e = c.recoveryProofRefusalLocked(withRecoveryKey, false)
+	}
 	c.mu.Unlock()
 	if e != nil {
 		return e
@@ -1488,10 +1622,128 @@ func (c *Core) RemoveSlot(recipientID string, rekey bool, backupPath string) *Er
 	})
 }
 
+// BeginRename gives a YubiKey or a recovery key a new name (APP.md §13,
+// ruled 2026-11-29): the act of kind rename. The name is inside the slot
+// record's authenticated wrap (FORMAT.md §6.1, R14), so the act proves
+// first, as every act does, then lands one commit that re-wraps that record
+// alone under the new name (keystore.RenameSlot), R41's retirement after it
+// through landChange. An empty label is the default: defaultRecoveryLabel
+// for a recovery key; for a YubiKey the name its serial gives it (keyName),
+// which only the card can tell, so that act proves with THAT YubiKey alone
+// (actOpts.only: its wait names it in InsertLabel, another YubiKey is No
+// match, and a recovery key cannot stand in, having no serial to give: params
+// with withRecoveryKey), the serial read from the card that proved. At Done
+// SlotLabel is the name the record now carries, for the foot's line.
+//
+// Refused before the ceremony: params for an ID that does not parse, a
+// label the keystore refuses (keystore.CheckLabel) and a name equal to the
+// one the record has, where nothing would change (a YubiKey's default is
+// known only after its proof, and an equal one then writes nothing);
+// vault.tampered; vault.slot_not_found; params for the standalone
+// password's record, whose name is fixed; token.no_service for a YubiKey's
+// default with no smart-card service; vault.no_recovery_slot for a
+// recovery-key proof on a vault with none.
+func (c *Core) BeginRename(recipientID, label string, withRecoveryKey bool) *Error {
+	rid, ok := parseID(recipientID)
+	if !ok || keystore.CheckLabel(label) != nil {
+		return coded(CodeParams)
+	}
+	o := actOpts{recoveryProof: withRecoveryKey}
+	name := label
+	var pub []byte // the YubiKey renamed to its default, which alone proves
+	c.mu.Lock()
+	var e *Error
+	if c.vault.state == StateUnlocked {
+		var slot *keystore.SlotInfo
+		for i := range c.vault.slots {
+			if c.vault.slots[i].RecipientID == rid {
+				slot = &c.vault.slots[i]
+			}
+		}
+		switch {
+		case c.vault.tampered != nil:
+			e = coded(CodeVaultTampered)
+		case slot == nil:
+			e = coded(CodeSlotNotFound)
+		case slot.Type != format.SlotRecovery && slot.Type != format.SlotExternalECDH:
+			e = coded(CodeParams)
+		case slot.Type == format.SlotRecovery && name == "":
+			name = defaultRecoveryLabel
+		case slot.Type == format.SlotExternalECDH && name == "":
+			o.only, pub = rid, slices.Clone(slot.PublicKey)
+			switch {
+			case withRecoveryKey:
+				e = coded(CodeParams)
+			case c.deps.Cards == nil:
+				e = coded(CodeTokenNoService)
+			}
+		}
+		if e == nil && name != "" && name == slot.Label {
+			e = coded(CodeParams)
+		}
+		if e == nil {
+			e = c.recoveryProofRefusalLocked(withRecoveryKey, false)
+		}
+	}
+	c.mu.Unlock()
+	if e != nil {
+		return e
+	}
+	return c.beginAs("rename", o, c.renameAct(rid, label, name, pub))
+}
+
+// renameAct is BeginRename's act after the proof: label as asked, name as
+// the check before the ceremony decided it (empty when that check did not
+// run or left it to the card), pub the YubiKey that alone may prove a
+// default (nil otherwise).
+func (c *Core) renameAct(rid [16]byte, label, name string, pub []byte) func(cer *ceremony, unl *keystore.Unlocked) error {
+	return func(cer *ceremony, unl *keystore.Unlocked) error {
+		if label == "" {
+			// The default is decided again here, from the handle that proved:
+			// the check above is skipped while the vault is not Unlocked, and an
+			// unlock may end between it and beginAs, so the act may have begun
+			// with no name decided and no only (the review of 2026-11-29).
+			var slot *keystore.SlotInfo
+			for _, s := range unl.Keystore().Slots() {
+				if s.RecipientID == rid {
+					slot = &s
+				}
+			}
+			switch {
+			case slot == nil:
+				return coded(CodeSlotNotFound)
+			case slot.Type == format.SlotRecovery:
+				name = defaultRecoveryLabel
+			case slot.Type != format.SlotExternalECDH:
+				return coded(CodeParams)
+			default:
+				// The YubiKey that proved is the one renamed (only, which a
+				// recovery key never answers), its serial recorded with the
+				// agreement's answer while it was held.
+				c.mu.Lock()
+				serial, proved := cer.provedSerial, string(cer.unlockPub)
+				c.mu.Unlock()
+				if cer.only != rid || cer.recoveryProof || pub == nil ||
+					proved != string(slot.PublicKey) || proved != string(pub) {
+					return coded(CodeParams)
+				}
+				name = keyName(serial)
+			}
+		}
+		cer.releaseCard() // the re-wrap is offline: nothing after the proof needs the card
+		if err := c.landChange(cer, unl, false, func() error { return unl.RenameSlot(rid, name) }); err != nil {
+			return err
+		}
+		cer.set(func(s *CeremonyState) { s.SlotLabel = name })
+		return nil
+	}
+}
+
 // RotateNow rotates the VMK and re-derives the session (APP.md §2.1);
 // backupPath, when not empty, is a backup written after the re-key and its
-// retirement, at the new key (ruled 2026-10-27).
-func (c *Core) RotateNow(backupPath string) *Error {
+// retirement, at the new key (ruled 2026-10-27); withRecoveryKey proves with
+// a recovery key.
+func (c *Core) RotateNow(backupPath string, withRecoveryKey bool) *Error {
 	c.mu.Lock()
 	var e *Error
 	if c.vault.state == StateUnlocked && c.vault.tampered != nil {
@@ -1499,11 +1751,14 @@ func (c *Core) RotateNow(backupPath string) *Error {
 	} else {
 		e = c.backupRefusalLocked(backupPath, [16]byte{})
 	}
+	if e == nil {
+		e = c.recoveryProofRefusalLocked(withRecoveryKey, false)
+	}
 	c.mu.Unlock()
 	if e != nil {
 		return e
 	}
-	return c.beginAs("rotate", actOpts{}, func(cer *ceremony, unl *keystore.Unlocked) error {
+	return c.beginAs("rotate", actOpts{recoveryProof: withRecoveryKey}, func(cer *ceremony, unl *keystore.Unlocked) error {
 		if err := c.landChange(cer, unl, true, unl.Rotate); err != nil {
 			return err
 		}
@@ -1854,7 +2109,8 @@ func (c *Core) backUpAfter(cer *ceremony, unl *keystore.Unlocked, path string) {
 // Not into the data folder, which is Enfold's to sweep. Held by the barrier
 // like every act that writes a record or a secret: a backup of a vault that
 // still owes a retirement would carry what the owed change withdrew.
-func (c *Core) ExportBackup(path string) *Error {
+// withRecoveryKey proves with a recovery key.
+func (c *Core) ExportBackup(path string, withRecoveryKey bool) *Error {
 	if !c.backupPlaceOK(path) {
 		return coded(CodeParams)
 	}
@@ -1865,11 +2121,14 @@ func (c *Core) ExportBackup(path string) *Error {
 	} else {
 		e = c.backupRefusalLocked(path, [16]byte{})
 	}
+	if e == nil {
+		e = c.recoveryProofRefusalLocked(withRecoveryKey, false)
+	}
 	c.mu.Unlock()
 	if e != nil {
 		return e
 	}
-	return c.beginMutation("export", func(cer *ceremony, unl *keystore.Unlocked) error {
+	return c.beginAs("export", actOpts{recoveryProof: withRecoveryKey}, func(cer *ceremony, unl *keystore.Unlocked) error {
 		if err := cer.check(); err != nil {
 			return err
 		}
@@ -1904,11 +2163,14 @@ func (c *Core) recordExport(gen uint64, recovery []string) {
 // and re-keys the vault in one commit (ruled 2026-10-27; FORMAT §8, R38), so
 // that no new key is ever escrowed under a state an old one still opens.
 // Refused before the proof on a tampered vault, on one whose methods are all
-// recovery keys (no protector would remain to show a new key again, and the
-// replacement never proves with the key it replaces) and on one with no
+// recovery keys (no protector would remain to show a new key again) and
+// on one with no
 // recovery key. backupPath, when not empty, is a backup written after the
-// replacement and its retirement.
-func (c *Core) ReplaceRecoveryKeys(backupPath string) *Error {
+// replacement and its retirement. withRecoveryKey proves with one of the
+// keys being replaced, as the lock screen takes one (ruled 2026-11-29); the
+// protector that shows each new key again is still required, and replaceWith
+// decides it again from the handle, with the freeze, before any key is drawn.
+func (c *Core) ReplaceRecoveryKeys(backupPath string, withRecoveryKey bool) *Error {
 	c.mu.Lock()
 	var e *Error
 	if c.vault.state == StateUnlocked {
@@ -1924,13 +2186,38 @@ func (c *Core) ReplaceRecoveryKeys(backupPath string) *Error {
 	if e == nil {
 		e = c.backupRefusalLocked(backupPath, [16]byte{})
 	}
+	if e == nil {
+		e = c.recoveryProofRefusalLocked(withRecoveryKey, false)
+	}
 	c.mu.Unlock()
 	if e != nil {
 		return e
 	}
-	return c.beginAs("replace", actOpts{rekey: true}, func(cer *ceremony, unl *keystore.Unlocked) error {
+	return c.beginAs("replace", actOpts{rekey: true, recoveryProof: withRecoveryKey}, func(cer *ceremony, unl *keystore.Unlocked) error {
 		return c.replaceWith(cer, unl, backupPath)
 	})
+}
+
+// recoveryProofRefusalLocked is what an act asked to prove with a recovery
+// key refuses before its ceremony (ruled 2026-11-29: every act on the Vault
+// page whose proof would be a YubiKey's takes one, as the lock screen always
+// has; the showing of a recovery key never does, and refuses it itself): the
+// freeze first, unless the act runs on a tampered vault (allowTampered: the
+// records inspection), then a vault that holds no recovery key,
+// vault.no_recovery_slot. Nil when not asked, and while not Unlocked, where
+// beginAs answers. acquireUnlocked's recovery path is the one proof. Caller
+// holds the state mutex.
+func (c *Core) recoveryProofRefusalLocked(asked, allowTampered bool) *Error {
+	if !asked || c.vault.state != StateUnlocked {
+		return nil
+	}
+	if !allowTampered && c.vault.tampered != nil {
+		return coded(CodeVaultTampered)
+	}
+	if !c.hasRecoveryLocked() {
+		return coded(CodeNoRecoverySlot)
+	}
+	return nil
 }
 
 // hasRecoveryLocked reports an active recovery slot among the cached facts.
@@ -1964,6 +2251,21 @@ func (c *Core) replaceWith(cer *ceremony, unl *keystore.Unlocked, backupPath str
 			c.preview.dropSecret(tok)
 		}
 	}()
+	// Decided again from the handle that proved, before any key is drawn or
+	// shown: the pre-check is skipped while the vault is not yet Unlocked,
+	// and an unlock may end between it and beginAs (the rename audit of
+	// 2026-11-29, H2). A vault of recovery keys alone would keep no
+	// protector to show a new key again, which the keystore does not refuse;
+	// a tampered region would refuse only the commit, after every new key
+	// was shown. The tampered check is a backstop that no test reaches:
+	// beginAs already refuses a tampered vault under the hold that creates
+	// the ceremony, from this same handle's verdict.
+	if unl.Tampered() != nil {
+		return coded(CodeVaultTampered)
+	}
+	if setupNeeded(unl.Keystore().Slots()) {
+		return coded(CodeSetupNeeded)
+	}
 	var olds []keystore.SlotInfo
 	for _, s := range unl.Keystore().Slots() {
 		if s.Type == format.SlotRecovery {
@@ -2224,7 +2526,7 @@ func (c *Core) CreateVault(path, displayName string, first EnrollOptions, replac
 		}
 		cer.set(func(s *CeremonyState) { s.Step = StepDeriving })
 		unl, err := keystore.Create(staged, keystore.CreateOptions{
-			Slots:    []keystore.SlotSpec{keystore.RecoverySlot{Key: rk, Label: "Recovery key"}, spec},
+			Slots:    []keystore.SlotSpec{keystore.RecoverySlot{Key: rk, Label: defaultRecoveryLabel}, spec},
 			Entangle: ent, // the one moment a vault's switch is chosen (APP.md §13)
 		})
 		if err != nil {
@@ -2249,7 +2551,7 @@ func (c *Core) CreateVault(path, displayName string, first EnrollOptions, replac
 		// Installed: the key is shown now — unless a lock trigger landed
 		// meanwhile, which drops every held key; then it is shown from
 		// the Keys page (FORMAT R38), and the create still succeeded.
-		url, err := cer.mint(rk.Digits(), "Recovery key", rid)
+		url, err := cer.mint(rk.Digits(), defaultRecoveryLabel, rid)
 		if err != nil {
 			c.log("ceremony %s: installed; a lock landed before the key was shown", cer.kind)
 			cer.set(func(s *CeremonyState) { s.Step = StepDone })

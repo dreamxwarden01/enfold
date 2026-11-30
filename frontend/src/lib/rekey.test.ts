@@ -24,6 +24,12 @@ import {
   recoveryNoteOf,
   rekeyLimitOf,
   removeRule,
+  DEFAULT_RECOVERY_NAME,
+  renameAsked,
+  renameGreyed,
+  renameNoSwitch,
+  renamePlaceholder,
+  renameShown,
   replaceBackupItems,
   replaceFacts,
   replaceGreyed,
@@ -749,5 +755,75 @@ describe("the swap's words (swapWordsOf)", () => {
       already: true,
     });
     expect(swapWordsOf({ step: S.StepSwapKey, removeLabel: "YubiKey 35678166", error: "vault.duplicate_slot" }).lead).toBe(ceremonyCopy.alreadyLead("YubiKey 35678166"));
+  });
+});
+
+// Rename… (ruled 2026-11-29): the form's gate, its default and its proof.
+describe("an unlock method's Rename…", () => {
+  const recovery = { type: "recovery", label: "Recovery key — the drawer" };
+  const yubikey = { type: "hardware", label: "YubiKey 5C — desk" };
+  it("stands on a YubiKey's card and a recovery key's, never on a password's", () => {
+    expect(renameShown({ type: "hardware" })).toBe(true);
+    expect(renameShown({ type: "recovery" })).toBe(true);
+    expect(renameShown({ type: "password" })).toBe(false);
+  });
+  it("greys Rename while the name is the one it has, spaces around it included", () => {
+    expect(renameGreyed(recovery.label, recovery)).toBe(true);
+    expect(renameGreyed(`  ${recovery.label} `, recovery)).toBe(true);
+    expect(renameGreyed("Paper", recovery)).toBe(false);
+    expect(renameGreyed(yubikey.label, yubikey)).toBe(true);
+    expect(renameGreyed("Travel", yubikey)).toBe(false);
+  });
+  it("takes the empty name as the default, greyed only where the recovery key is already called by it", () => {
+    expect(DEFAULT_RECOVERY_NAME).toBe("Recovery key");
+    expect(renameGreyed("", recovery)).toBe(false);
+    expect(renameGreyed("   ", recovery)).toBe(false);
+    expect(renameGreyed("", { type: "recovery", label: "Recovery key" })).toBe(true);
+    expect(renameGreyed("   ", { type: "recovery", label: "Recovery key" })).toBe(true);
+    // A YubiKey's default is its serial's name, which the page does not know.
+    expect(renameGreyed("", yubikey)).toBe(false);
+    expect(renameGreyed("", { type: "hardware", label: "YubiKey 35678166" })).toBe(false);
+  });
+  it("sends the name trimmed, a name of spaces being the default", () => {
+    expect(renameAsked("  Paper  ")).toBe("Paper");
+    expect(renameAsked("   ")).toBe("");
+    expect(renameAsked("")).toBe("");
+  });
+  it("says in the placeholder what the empty name gives, by kind", () => {
+    expect(renamePlaceholder("recovery")).toBe("Recovery key");
+    expect(renamePlaceholder("hardware")).toBe("Named after its serial number");
+  });
+  it("keeps no recovery-key switch for a YubiKey renamed to its default alone", () => {
+    expect(renameNoSwitch(yubikey, "")).toBe(true);
+    expect(renameNoSwitch(yubikey, "Travel")).toBe(false);
+    expect(renameNoSwitch(recovery, "")).toBe(false);
+  });
+  it("titles the form and its ceremony with the name the method had", () => {
+    expect(dialogCopy.renameMethod.title("YubiKey 5C")).toBe("Rename YubiKey 5C");
+    expect(ceremonyTitleOf({ kind: "rename" }, 2, "YubiKey 5C")).toBe("Rename YubiKey 5C");
+  });
+});
+
+// The recovery proof's note for every act (ruled 2026-11-29): the plain
+// thing once, and the act's own next step where it has one.
+describe("the recovery view's note after Use recovery key instead", () => {
+  const n = ceremonyCopy.recoveryNote;
+  it("says the recovery key proves it instead of a YubiKey wherever a YubiKey may prove it", () => {
+    for (const kind of ["remove", "rotate", "export", "reveal", "replace", "rename"]) {
+      expect(recoveryNoteOf({ kind }, null, 2, 1), kind).toBe("Your recovery key proves it is you instead of a YubiKey.");
+    }
+    expect(recoveryNoteOf({ kind: "remove", without: "a1" }, act({ act: "remove", type: "hardware", rekey: true }), 2, 1)).toBe(n.instead);
+  });
+  it("adds the act's own next step: the kind an enrolment adds, the password a change or turning it on chooses", () => {
+    expect(recoveryNoteOf({ kind: "enroll" }, act({ act: "enroll", type: "token" }), 2, 1)).toBe(n.enroll);
+    expect(recoveryNoteOf({ kind: "enroll" }, act({ act: "enroll", type: "recovery" }), 2, 1)).toBe(n.enrollRecovery);
+    expect(recoveryNoteOf({ kind: "password" }, act({ act: "password", rekey: true }), 2, 1)).toBe("Your recovery key proves it is you instead of a YubiKey. You choose the password next.");
+    expect(recoveryNoteOf({ kind: "entangle" }, act({ act: "on", rekey: true }), 2, 1)).toBe(n.choosePassword);
+    // Turning it off chooses nothing.
+    expect(recoveryNoteOf({ kind: "entangle" }, null, 2, 1)).toBe(n.instead);
+  });
+  it("keeps the vault's own reasons where no YubiKey may prove it", () => {
+    expect(recoveryNoteOf({ kind: "remove", without: "a1" }, act({ act: "remove", type: "hardware", rekey: true }), 2, 0)).toBe(n.remove);
+    expect(recoveryNoteOf({ kind: "rotate" }, null, 2, 0)).toBe(n.only);
   });
 });

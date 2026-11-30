@@ -58,38 +58,57 @@ func (r RecoveryKey) Digits() string {
 // whitespace and any dash — including the en and em dashes that word
 // processors substitute for '-' — is ignored, so groups may be separated or
 // run together; what is checked is exactly 48 ASCII digits, each group of 6
-// below 720896 and divisible by 11.
+// below 720896 and divisible by 11. It is ParseRecoveryDigitsInto into a
+// value the caller then holds; a caller that erases the key after use parses
+// into storage of its own instead.
 func ParseRecoveryDigits(s string) (RecoveryKey, error) {
-	var digits strings.Builder
-	digits.Grow(recoveryGroups * recoveryGroupLen)
+	var r RecoveryKey
+	err := ParseRecoveryDigitsInto(&r, s)
+	return r, err
+}
+
+// ParseRecoveryDigitsInto is ParseRecoveryDigits into dst, storage the caller
+// owns and erases when it is done with it (SCOPE.md: every secret buffer the
+// application owns is zeroed best-effort). The digits are gathered in a fixed
+// array zeroed before it returns, never in a growing buffer the runtime may
+// have copied as it grew, and dst is all zeros after a refusal, so that no
+// half-decoded key is left behind. The string s itself cannot be erased in
+// Go (APP.md §2.2).
+func ParseRecoveryDigitsInto(dst *RecoveryKey, s string) error {
+	var digits [recoveryGroups * recoveryGroupLen]byte
+	defer Zero(digits[:])
+	n := 0
 	for _, c := range s {
 		switch {
 		case c >= '0' && c <= '9':
-			digits.WriteRune(c)
+			if n < len(digits) {
+				digits[n] = byte(c)
+			}
+			n++
 		case unicode.IsSpace(c) || c == '-' || c == '‐' || c == '‑' || c == '‒' || c == '–' || c == '—' || c == '−':
 		default:
 			// Position only: the string is key material, and errors reach logs.
-			return RecoveryKey{}, fmt.Errorf("%w: unexpected character at position %d", ErrRecoveryDigits, len(digits.String()))
+			Zero(dst[:])
+			return fmt.Errorf("%w: unexpected character at position %d", ErrRecoveryDigits, n)
 		}
 	}
-	d := digits.String()
-	if len(d) != recoveryGroups*recoveryGroupLen {
-		return RecoveryKey{}, fmt.Errorf("%w: %d digits, want %d", ErrRecoveryDigits, len(d), recoveryGroups*recoveryGroupLen)
+	if n != len(digits) {
+		Zero(dst[:])
+		return fmt.Errorf("%w: %d digits, want %d", ErrRecoveryDigits, n, len(digits))
 	}
-	var r RecoveryKey
 	for i := 0; i < recoveryGroups; i++ {
-		g := d[i*recoveryGroupLen : (i+1)*recoveryGroupLen]
-		var n uint32
-		for _, c := range g {
-			n = n*10 + uint32(c-'0')
+		var v uint32
+		for _, c := range digits[i*recoveryGroupLen : (i+1)*recoveryGroupLen] {
+			v = v*10 + uint32(c-'0')
 		}
-		if n >= recoveryMax || n%recoveryMul != 0 {
+		if v >= recoveryMax || v%recoveryMul != 0 {
 			// Never echo the group: five of its six digits are correct key material.
-			return RecoveryKey{}, fmt.Errorf("%w: group %d fails its check", ErrRecoveryDigits, i+1)
+			Zero(dst[:])
+			return fmt.Errorf("%w: group %d fails its check", ErrRecoveryDigits, i+1)
 		}
-		binary.LittleEndian.PutUint16(r[2*i:], uint16(n/recoveryMul))
+		binary.LittleEndian.PutUint16(dst[2*i:], uint16(v/recoveryMul))
 	}
-	return r, nil
+	return nil
 }
 
 // Padded is R ‖ sixteen zero bytes: the 32-byte plaintext of a

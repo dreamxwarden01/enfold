@@ -39,7 +39,11 @@ type attempt struct {
 	// the answer gives back, so that the card is released once (APP.md
 	// §2.2, Wrong password; the 2026-11-06 page review's finding 1).
 	card Card
-	ks   *keystore.Keystore
+	// serial is the card's serial number, read when the attempt began, so
+	// that an act proved by it knows which YubiKey proved even when the
+	// card was given back for a retry (ceremony.provedSerial).
+	serial uint32
+	ks     *keystore.Keystore
 	// ownsKS: the ceremony opened the handle for this attempt (an unlock
 	// from Locked, an import's or a verification's staged copy): released
 	// with the attempt when nobody owns it. vaultHandle: the handle is

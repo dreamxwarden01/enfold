@@ -23,10 +23,13 @@
   // its title — the replacement's receipt, a retirement or a backup that did
   // not land, the next step's button (follow), the line after an enrolment
   // proved with the switch — is drawn on the neutral done view, those items
-  // under the title in that order (lib/lockscreen endsWithMore). And an
-  // enrolment's proof offers the recovery key instead wherever the YubiKey's
-  // way waits on the user (onrecovery; lib/lockscreen offersRecoverySwitch,
-  // recoverySwitchAt; ruled 2026-11-06): under the wait, the PIN's form and
+  // under the title in that order (lib/lockscreen endsWithMore). And every
+  // act's proof but three (a showing of a recovery key, the switch to a
+  // YubiKey with the same words, a YubiKey renamed to its default) offers
+  // the recovery key instead wherever the YubiKey's way waits on the user
+  // (onrecovery; lib/lockscreen offersRecoverySwitch, recoverySwitchAt;
+  // ruled 2026-11-06 for an enrolment, 2026-11-29 for every other act on a
+  // vault with a recovery key): under the wait, the PIN's form and
   // the vault's password asked alone after a wrong one, inside the last
   // try's bar, and in the foot at No match and at a blocked PIN, the two
   // exceptions to a dialog's foot holding Cancel alone where nothing is
@@ -73,9 +76,10 @@
     // command its button opens. The press closes this dialog and opens the
     // next act's.
     follow?: { text: string; label: string; onpress: () => void };
-    // onrecovery: Use recovery key instead, which the page passes for an
-    // enrolment; drawn only while offersRecoverySwitch holds. The page
-    // cancels this ceremony and begins the act again with a recovery key.
+    // onrecovery: Use recovery key instead, which the page passes for every
+    // act it can begin again proved by a recovery key; drawn only while
+    // offersRecoverySwitch holds. The page cancels this ceremony and begins
+    // the act again with a recovery key.
     onrecovery?: () => void;
   }
   let { c, onclose, onagain, follow, onrecovery }: Props = $props();
@@ -180,9 +184,12 @@
   // with an unlock method the vault already has, so its wait for a
   // YubiKey says which (lib/lockscreen provesFirst). A re-keying removal of
   // a YubiKey does not ask for the one it removes (CeremonyState.without),
-  // so the line leaves it out.
+  // so the line leaves it out; a YubiKey renamed to its default is proved by
+  // that YubiKey alone, which its wait names (CeremonyState.insertLabel;
+  // ruled 2026-11-29).
   const proves = $derived(provesFirst(c.kind));
-  const hardwareLabels = $derived(store.slots.filter((s) => s.type === "hardware" && !(c.without && s.recipientId === c.without)).map((s) => s.label));
+  const provers = $derived(store.slots.filter((s) => s.type === "hardware" && !(c.without && s.recipientId === c.without)));
+  const hardwareLabels = $derived(c.kind === "rename" && c.insertLabel ? [c.insertLabel] : provers.map((s) => s.label));
   // In the second half the insert view is the new YubiKey's wait, at its
   // opening SwapKey with nothing to take out (a proof that was typed, or a
   // recovery key's) as at its WaitingForKey: "Swap YubiKeys" there asked
@@ -234,9 +241,10 @@
         (shown === "recovery" && !!c.promptId) ||
         (shown === "confirm" && !!c.promptId)),
   );
-  // The recovery-key switch (ruled 2026-10-27): an enrolment of a YubiKey
-  // or a recovery key, begun without it, in its proof, on a vault with a
-  // YubiKey and a recovery key — one tested rule (lib/lockscreen). Where
+  // The recovery-key switch (ruled 2026-10-27, for every act 2026-11-29):
+  // an act begun without it, in its proof, on a vault with a YubiKey that
+  // may prove it and a recovery key, less its two exceptions — one tested
+  // rule (lib/lockscreen). Where
   // it stands is a second tested rule (recoverySwitchAt; ruled 2026-11-06):
   // under the wait's lead, the PIN's form and the password asked alone
   // after a wrong one, inside the last try's bar, in the foot at No match
@@ -479,11 +487,11 @@
           {#if c.slotLabel && c.step !== CeremonyStep.StepManagementKey && form.shows !== "password"}<span class="slotchip"><svg class="i"><use href="#i-yubi" /></svg>{c.slotLabel}</span>{/if}
           {#if c.promptId && form.shows !== "none"}
             {#if (form.shows === "pin" || form.shows === "both") && lastTry(c)}
-              <!-- The last try, before it is typed: the consequence, and in
-                   an enrolment's proof the way out, its small standard
-                   button inside the bar as on the lock screen (ruled
-                   2026-11-06, R2); elsewhere a dialog offers no recovery
-                   key, so none is named. -->
+              <!-- The last try, before it is typed: the consequence, and
+                   where the switch is offered the way out, its small
+                   standard button inside the bar as on the lock screen
+                   (ruled 2026-11-06, R2); elsewhere no recovery key is
+                   named. -->
               <div class="bar attention">
                 <svg class="i"><use href="#i-warn" /></svg>
                 <span class="grow"><strong>{lockCopy.lastTryHead}</strong> {switchAt === "bar" ? ceremonyCopy.lastTryWayOut : ceremonyCopy.lastTryHere}</span>
@@ -515,7 +523,7 @@
         {:else if shown === "recovery"}
           <RecoveryInput
             promptId={c.promptId ?? ""}
-            note={recoveryNoteOf(c, store.lastAct, recoveryKeys)}
+            note={recoveryNoteOf(c, store.lastAct, recoveryKeys, provers.length)}
             error={c.error === "vault.auth" ? recoveryRefused(c.kind) : ""}
             {formId}
           />
@@ -627,8 +635,8 @@
           {/if}
         {:else if shown === "blocked"}
           <!-- On the PIN's step, where it arises: whose PIN, then what it
-               means on a danger bar (APP.md §6, ruled 2026-10-17). In an
-               enrolment's proof the bar names the way out after its
+               means on a danger bar (APP.md §6, ruled 2026-10-17). Where
+               the switch is offered the bar names the way out after its
                meaning, as the lock screen's Blocked view does, and the foot
                holds it, Use recovery key beside Cancel (ruled 2026-11-06,
                R8); elsewhere the meaning alone and Cancel alone. -->

@@ -207,10 +207,11 @@ export const ceremonyCopy = {
   // The proof's derivation in a dialog: the vault is open already, so
   // nothing is being opened.
   checking: "Checking that it is you…",
-  // The last try in a dialog: the consequence alone where the dialog
-  // offers no recovery key (ruled 2026-10-17); in an enrolment's proof,
-  // which offers one, the bar names the way out and carries its button,
-  // as the lock screen's does (ruled 2026-11-06, R2).
+  // The last try in a dialog: the consequence alone where no recovery key
+  // is offered (ruled 2026-10-17); in the proof of an act that offers one
+  // (every act on a vault with a recovery key, ruled 2026-11-29), the bar
+  // names the way out and carries its button, as the lock screen's does
+  // (ruled 2026-11-06, R2).
   lastTryHere: "A wrong PIN now blocks this YubiKey's PIN until it is reset.",
   lastTryWayOut: "A wrong PIN now blocks this YubiKey's PIN; your recovery key can prove it is you instead.",
   // The end of a dialog's ceremony, by kind: what is now true, over the
@@ -226,6 +227,9 @@ export const ceremonyCopy = {
     password: "Password changed",
     // Switch to a YubiKey… (ruled 2026-11-07): the verb is the act's.
     toToken: "Switched to a YubiKey",
+    // Rename… (ruled 2026-11-29) ends quietly, its dialog closed and the
+    // foot's line said; its end is drawn only where it carries more.
+    rename: "Unlock method renamed",
   } as Record<string, string>,
   // An act that re-keyed the vault in the same step as its own change
   // says both (ruled 2026-10-27; CeremonyState.rekey). doneTitleOf picks.
@@ -254,6 +258,7 @@ export const ceremonyCopy = {
     // YubiKey added; the password's going is said at the end.
     toToken: "Adding the YubiKey…",
     toTokenRekey: "Adding the YubiKey and re-keying the vault…",
+    rename: "Renaming the unlock method…",
     backup: "Saving the backup…",
   } as Record<string, string>,
   // Under the danger bar of a failed removal, password change, turning on
@@ -345,12 +350,18 @@ export const ceremonyCopy = {
   // password asked alone, with the YubiKey still in the reader (ruled
   // 2026-11-06, R8 and R9; it read "since no YubiKey of this vault is at
   // hand" until then).
+  //
+  // instead: any act begun again with Use recovery key instead (ruled
+  // 2026-11-29: every act offers it but the reveal), said once, with the act's own next
+  // step after it where it has one (lib/rekey.ts recoveryNoteOf).
   recoveryNote: {
     verify: "The backup's recovery key. Nothing here changes.",
     import: "The copy's own recovery key: it replaces this vault only once it opens.",
     records: "This vault's recovery key first, if the file is a copy of this vault; if it does not open the file, the file's own recovery key is asked for next.",
+    instead: "Your recovery key proves it is you instead of a YubiKey.",
     enroll: "Your recovery key proves it is you instead of a YubiKey. The new YubiKey comes next.",
     enrollRecovery: "Your recovery key proves it is you instead of a YubiKey. The new recovery key comes next.",
+    choosePassword: "Your recovery key proves it is you instead of a YubiKey. You choose the password next.",
     remove: "One of this vault's recovery keys proves it is you, since the YubiKey being removed is not asked for.",
     only: "This vault has only its recovery keys, so one of them proves it is you.",
     nextMethod: " The new unlock method comes next.",
@@ -403,11 +414,11 @@ export function phaseLeadOf(c: { kind: string; rekey?: boolean; phase?: string; 
 // retireLeadOf is the retirement bar's first sentence: earlier versions of
 // the list of archives alone, worded by whether the act re-keyed; else the
 // state before the change, with what a copy taken now opens with, and
-// nothing more after an enrolment or turning the password off (after
-// says the switch is off), which withdrew nothing.
+// nothing more after an enrolment, a rename or turning the password off
+// (after says the switch is off), which withdrew nothing.
 export function retireLeadOf(c: { kind: string; rekey?: boolean; keepCount?: number; retireRemnant?: boolean; after?: { entangled: boolean } | null }): string {
   if (c.retireRemnant) return c.rekey || c.kind === "rotate" ? ceremonyCopy.retireLead.remnantOldKey : ceremonyCopy.retireLead.remnant;
-  if (c.kind === "enroll" || (c.kind === "entangle" && c.after?.entangled === false)) return ceremonyCopy.retireLead.state("");
+  if (c.kind === "enroll" || c.kind === "rename" || (c.kind === "entangle" && c.after?.entangled === false)) return ceremonyCopy.retireLead.state("");
   const key = c.kind === "replace" && c.keepCount === 1 ? "replaceOne" : c.kind;
   return ceremonyCopy.retireLead.state(ceremonyCopy.retireWhat[key] ?? "");
 }
@@ -990,6 +1001,9 @@ export const doneCopy = {
   rekeyed: (archive: string): string => `Re-keyed ${archive || "the archive"}`,
   draggedOut: (n: number): string => `${plural(n, "item")} left Enfold as ordinary files`,
   backupSaved: (path: string): string => `Backup saved to ${path}`,
+  // An unlock method's Rename… (ruled 2026-11-29): its dialog closes, and
+  // the foot says the name it now has.
+  renamed: (name: string): string => `Renamed to ${name}`,
   checked: (probed: number, missing: number): string =>
     `Checked ${plural(probed, "archive")} · ${missing > 0 ? `${plural(missing, "file")} missing` : "all files present"}`,
   // A pass that measured no path (only local fixed drives are probed, APP.md
@@ -2082,9 +2096,11 @@ export const dialogCopy = {
     nameKey: "Name this YubiKey",
     optional: "Optional",
     keyPlaceholder: "Named after its serial number",
+    // A recovery key's name is optional too (ruled 2026-11-29): its ID tells
+    // it apart, and an empty name is the core's default, which the
+    // placeholder says.
     nameRecovery: "Name this recovery key",
-    nameRecoveryHint: "Shown in the list of unlock methods.",
-    needName: "Name the recovery key first.",
+    recoveryPlaceholder: "Recovery key",
     passwordInherited: "This vault asks for its password with every YubiKey, so this one will too. Nothing is asked for here.",
     primary: "Add unlock method",
     // A YubiKey chosen on a vault with a standalone password (ruled
@@ -2123,6 +2139,17 @@ export const dialogCopy = {
     title: "Stop requiring a password with every YubiKey?",
     body: "After this, a YubiKey opens the vault with its PIN and touch alone. One of the vault's unlock methods is asked for first.",
     primary: "Turn off the password",
+  },
+  // An unlock method's Rename… (ruled 2026-11-29): the house's small rename
+  // form. The field holds the name it has; an empty one is the default,
+  // here as at Add, and the placeholder says what that gives.
+  renameMethod: {
+    title: (label: string): string => `Rename ${label}`,
+    name: "Name",
+    restore: "Restore default",
+    recoveryPlaceholder: "Recovery key",
+    keyPlaceholder: "Named after its serial number",
+    primary: "Rename",
   },
   // No placeholder in the name field: an invented name read as a default
   // already filled in (ruled 2026-10-14 for the key's name).
@@ -2460,6 +2487,9 @@ export const lockCopy = {
   // The recovery key's panel: where the digits come from, and a refusal
   // that points to the sheet's ID.
   recoveryLine: "Type or paste the 48 digits from the sheet. The key ID at its top says which sheet it is.",
+  // The list of the vault's recovery key IDs under it, as Narrator names it
+  // (ruled 2026-11-29: the IDs alone, as a list).
+  recoveryIdsLabel: "This vault's recovery key IDs",
   recoveryRefused: (vault: string): string => `These digits do not open ${vault}. If you have more than one sheet, check its key ID.`,
   // Listening for the YubiKey; under reduced motion the LED stands still,
   // so the lead says the waiting the breathing would.

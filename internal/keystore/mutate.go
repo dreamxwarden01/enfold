@@ -592,10 +592,80 @@ func (u *Unlocked) keyFitsSlot(recipientID [16]byte, r kdf.RecoveryKey) bool {
 		if s.RecipientID != recipientID || s.State != format.SlotActive || s.Type != format.SlotRecovery {
 			continue
 		}
-		skX, _, err := recoveryKeys(&s, r, u.k.sb.VaultID)
+		skX, _, err := recoveryKeys(&s, &r, u.k.sb.VaultID)
 		return err == nil && kdf.VerifyX25519(skX, s.SlotPubkey)
 	}
 	return false
+}
+
+// RenameSlot gives the active slot with this recipient ID a new label, in
+// one commit at the same generation. The label is inside the record's
+// authenticated wrap (§6.1, R14: the AAD is the whole record but
+// wrapped_vmk), so a new label is that record re-wrapped under it, offline,
+// from its stored public keys, as every rotation re-wraps it (rewrap): a
+// hardware record from its slot_pubkey and, while the switch is on, the
+// K_P the vault keeps (§18.1); a recovery record from its stored X25519
+// and ML-KEM public halves, which needs neither the recovery key nor its
+// escrow. The record keeps its recipient ID, created_at and public keys,
+// and its recovery_escrow record stays its own (R38: that record's AAD is
+// the vault ID, its kind and the recipient ID, none of which moves); every
+// other record is carried byte for byte, and the VMK, its generation and
+// the header are untouched. The losing copy then holds the old label until
+// R41's retirement, which the caller runs (APP.md §13).
+//
+// Refused before anything is derived: ErrNotFound for an ID no active
+// record has, ErrParams for a standalone password's record (its name is
+// fixed: ruled 2026-11-29) and for a label CheckLabel refuses, ErrFull when
+// the region has no room for the longer encoding (admitRename). A label
+// equal to the current one writes nothing.
+func (u *Unlocked) RenameSlot(recipientID [16]byte, label string) error {
+	if err := u.mutable(); err != nil {
+		return err
+	}
+	idx := -1
+	for i := range u.k.slots {
+		if u.k.slots[i].RecipientID == recipientID && u.k.slots[i].State == format.SlotActive {
+			idx = i
+		}
+	}
+	if idx < 0 {
+		return ErrNotFound
+	}
+	if u.k.slots[idx].Type == format.SlotStandalonePassword {
+		return fmt.Errorf("%w: a standalone password's label is not changed", ErrParams)
+	}
+	if err := admitRename(u.k.slots, idx, label); err != nil {
+		return err
+	}
+	if u.k.slots[idx].Label == label {
+		return nil
+	}
+	// K_P from the live registry, as AddSlot reads it: another handle may
+	// have changed the vault's password since this one opened.
+	kp, err := u.entangleKey()
+	if err != nil {
+		return err
+	}
+	if kp != nil {
+		defer kdf.Zero(kp[:])
+	}
+	slots := cloneSlots(u.k.slots)
+	s := &slots[idx]
+	if s.Type == format.SlotExternalECDH {
+		if err := requireEntangleKey(u.k.hdr, kp); err != nil {
+			return err
+		}
+	}
+	s.Label = label
+	if err := rewrap(s, kp, u.k.sb.VaultID, u.vmk(), u.gen); err != nil {
+		return err
+	}
+	// The set is the one before, one label apart: the invariant cannot move,
+	// and is asked all the same over the records the commit writes.
+	if err := checkInvariant(u.k.hdr, slots); err != nil {
+		return err
+	}
+	return u.commitSlots(u.k.hdr, slots, nil)
 }
 
 // RemoveSlot deletes the slot with this recipient ID and commits, at the same

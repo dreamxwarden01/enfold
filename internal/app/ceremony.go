@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/dreamxwarden01/enfold/internal/format"
@@ -48,6 +49,14 @@ type ceremony struct {
 	// Both set at begin, before the goroutine starts, and never after.
 	without       [16]byte
 	recoveryProof bool
+	// only, set at begin as without is: the one YubiKey that may prove the
+	// act (a YubiKey renamed to its default: BeginRename), the proof's slot
+	// set narrowed to it, so that its wait is for it and another YubiKey is
+	// No match. provedSerial, guarded by Core.mu, is the serial of the card
+	// whose agreement proved the act, recorded with the answer (agree),
+	// while that card is still held; zero until a YubiKey has proved.
+	only         [16]byte
+	provedSerial uint32
 	// keepProof: the act keeps the password its proof was typed with, the
 	// switch to a YubiKey with the same words (ruled 2026-11-07); set at
 	// begin, as without is. kept is that password once the standalone slot
@@ -57,6 +66,17 @@ type ceremony struct {
 	// way out (keepProofFor); a proof by a recovery key keeps nothing.
 	keepProof bool
 	kept      []byte
+	// protectorOnly, set at begin as without is: the act is proved by a
+	// YubiKey or a standalone password and never by a recovery key, whatever
+	// the slots are by the time it acquires (the reveal: DESIGN §5, the
+	// owner's ruling of 2026-09-07; the rename audit of 2026-11-29, H1).
+	protectorOnly bool
+	// recovery is the one place a recovery key the user typed is parsed into
+	// for this ceremony, made on first use (recoveryBuf): erased before every
+	// ask, right after every keystore.Unlock it was handed to, and when the
+	// ceremony's flow returns, so that no typed key outlives its use (SCOPE.md,
+	// the rename audit of 2026-11-29, H3). The ceremony goroutine's alone.
+	recovery *keystore.RecoveryCredential
 	// scope is whose generated keys the act may reuse and record (made,
 	// madeScope): the vault it writes and the epoch it began in, set at
 	// creation from the vault kept here, and from the file itself by a
@@ -263,6 +283,7 @@ func (cer *ceremony) run(fn func(ctx context.Context) error) {
 	defer close(cer.done)
 	defer func() {
 		if r := recover(); r != nil {
+			cer.dropRecovery()
 			cer.c.log("ceremony panic: %v", r)
 			cer.finish(coded(CodeInternal))
 			cer.c.LockNow(ReasonPanic)
@@ -270,6 +291,9 @@ func (cer *ceremony) run(fn func(ctx context.Context) error) {
 	}()
 	cer.set(func(*CeremonyState) {}) // the opening state, so the panel starts from an event
 	err := fn(cer.ctx)
+	// A typed recovery key is erased before the end is told: a cancel or a
+	// lock that came between its parse and the unlock left it filled.
+	cer.dropRecovery()
 	var e *Error
 	if err != nil {
 		var pk *parkAt
@@ -1168,6 +1192,10 @@ func (cer *ceremony) unlockWithCred(ks *keystore.Keystore, cred keystore.Credent
 			return nil, nil, err
 		}
 		unl, err := ks.Unlock(cred)
+		// A recovery key is done with once the keystore has answered: opened,
+		// it is not needed again; refused, the retry asks for it again into
+		// the same buffer.
+		eraseRecovery(cred)
 		if err == nil {
 			return unl, cred, nil
 		}
@@ -1222,12 +1250,18 @@ func (cer *ceremony) agree(ks *keystore.Keystore, own bool, hc keystore.Hardware
 		// verification's is another file's (and the path is the vault's
 		// only by coincidence of the copy), so it is never adoptable.
 		a = &attempt{adoptable: cer.kind == "unlock" || cer.mutation, path: cer.vaultPath(), slot: slot, card: card, ks: ks, ownsKS: own, vaultHandle: !own, hc: hc, prompter: p}
+		if card != nil {
+			a.serial = card.Serial() // read now: the card may be given back before the answer
+		}
 		a.wrapToken() // the keystore gets the attempt's own token, which keeps the touch (APP.md §2.2)
 		a.op = func() (*keystore.Unlocked, error) { return ks.Unlock(a.credential()) }
 		cer.startAttempt(a)
 	}
 	unl, held, err := a.await(cer)
 	if err == nil {
+		c.mu.Lock()
+		cer.provedSerial = a.serial
+		c.mu.Unlock()
 		return unl, held, nil
 	}
 	switch {
@@ -1391,38 +1425,74 @@ func (cer *ceremony) credential(method UnlockMethod, slots []keystore.SlotInfo, 
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		return keystore.RecoveryCredential{Key: rk}, nil, nil, nil
+		return rk, nil, nil, nil
 	}
 	return nil, nil, nil, coded(CodeParams)
 }
 
 // askRecoveryKey asks for the recovery key until the digits parse; a
 // mistyped group is asked about again in place (the page checks each
-// group's checksum first, so this is the backstop).
-func (cer *ceremony) askRecoveryKey(note Code) (kdf.RecoveryKey, error) {
+// group's checksum first, so this is the backstop). The key is parsed into
+// the ceremony's own buffer (ceremony.recovery), erased before every ask,
+// and the credential answered is that buffer: keystore.Unlock reads it in
+// place, so that the erase after it erases the one copy.
+func (cer *ceremony) askRecoveryKey(note Code) (*keystore.RecoveryCredential, error) {
+	buf := cer.recoveryBuf()
 	for {
+		buf.Erase()
 		digits, err := cer.askNote("recovery", StepRecovery, PINStatus{}, note)
 		if err != nil {
-			return kdf.RecoveryKey{}, err
+			return nil, err
 		}
-		rk, perr := kdf.ParseRecoveryDigits(digits)
-		if perr == nil {
-			return rk, nil
+		if kdf.ParseRecoveryDigitsInto(&buf.Key, digits) == nil {
+			if h := recoverySeen.Load(); h != nil {
+				(*h)(&buf.Key)
+			}
+			return buf, nil
 		}
 		note = CodeAuth
 	}
 }
 
+// recoveryBuf is the ceremony's recovery-key buffer, made on first use.
+func (cer *ceremony) recoveryBuf() *keystore.RecoveryCredential {
+	if cer.recovery == nil {
+		cer.recovery = new(keystore.RecoveryCredential)
+	}
+	return cer.recovery
+}
+
+// dropRecovery erases the ceremony's recovery-key buffer, if one was made.
+func (cer *ceremony) dropRecovery() {
+	if cer.recovery != nil {
+		cer.recovery.Erase()
+	}
+}
+
+// eraseRecovery erases cred when it is a recovery key held by pointer, the
+// only form the core hands the keystore; any other credential is left alone.
+func eraseRecovery(cred keystore.Credential) {
+	if rc, ok := cred.(*keystore.RecoveryCredential); ok && rc != nil {
+		rc.Erase()
+	}
+}
+
+// recoverySeen, set by a test, is shown the buffer a typed recovery key was
+// parsed into, each time it is filled, so that the test can see it zeroed
+// after a retry, a success, a cancel and a lock (keptSeen's pattern). nil
+// outside tests.
+var recoverySeen atomic.Pointer[func(key *kdf.RecoveryKey)]
+
 // credentialAgain asks for the typed credential that was refused, in
 // place and with the reason.
 func (cer *ceremony) credentialAgain(cred keystore.Credential) (keystore.Credential, error) {
 	switch cred.(type) {
-	case keystore.RecoveryCredential:
-		rk, err := cer.askRecoveryKey(CodeAuth)
+	case *keystore.RecoveryCredential:
+		rk, err := cer.askRecoveryKey(CodeAuth) // erases the refused key before it asks
 		if err != nil {
 			return nil, err
 		}
-		return keystore.RecoveryCredential{Key: rk}, nil
+		return rk, nil
 	case keystore.PasswordCredential:
 		pw, err := cer.askNote("password", StepPassword, PINStatus{}, CodeAuth)
 		if err != nil {

@@ -44,7 +44,7 @@ func fetchSecret(t *testing.T, url string) (int, string) {
 func reveal(t *testing.T, h *harness, rid string) CeremonyState {
 	t.Helper()
 	h.rec.reset()
-	if e := h.c.RevealRecoveryKey(rid); e != nil {
+	if e := h.c.RevealRecoveryKey(rid, false); e != nil {
 		t.Fatal(e)
 	}
 	p := h.rec.waitCeremony(t, StepPassword, true)
@@ -66,13 +66,13 @@ func reveal(t *testing.T, h *harness, rid string) CeremonyState {
 func TestRevealRecoveryKey(t *testing.T) {
 	h := newHarness(t, nil, nil)
 	h.c.SetAppOrigin("wails://wails")
-	if e := h.c.RevealRecoveryKey("zz"); !isCode(e, CodeParams) {
+	if e := h.c.RevealRecoveryKey("zz", false); !isCode(e, CodeParams) {
 		t.Fatalf("bad id: %v", e)
 	}
 	h.unlockWithPassword()
 	rid, pwID := recoverySlotID(t, h)
 	// What is refused is refused before any prompt.
-	if e := h.c.RevealRecoveryKey(pwID); !isCode(e, CodeSlotNotFound) {
+	if e := h.c.RevealRecoveryKey(pwID, false); !isCode(e, CodeSlotNotFound) {
 		t.Fatalf("a password slot: %v", e)
 	}
 	// The key's ID is on the view, derived once for the view, the reveal
@@ -185,7 +185,7 @@ func TestRevealHoldsTheHandle(t *testing.T) {
 	h.unlockWithPassword()
 	rid, _ := recoverySlotID(t, h)
 	h.rec.reset()
-	if e := h.c.RevealRecoveryKey(rid); e != nil {
+	if e := h.c.RevealRecoveryKey(rid, false); e != nil {
 		t.Fatal(e)
 	}
 	h.rec.waitCeremony(t, StepPassword, true)
@@ -197,4 +197,75 @@ func TestRevealHoldsTheHandle(t *testing.T) {
 	if _, e := h.c.CreateArchive(filepath.Join(h.dir, "a.enf"), "A", compressionNormal); e != nil {
 		t.Fatalf("after the reveal: %v", e)
 	}
+}
+
+// A showing is a protector's (DESIGN §5, the owner's ruling of 2026-09-07,
+// kept on 2026-11-29 as the third exception to "a recovery key proves every
+// act"): RevealRecoveryKey refuses withRecoveryKey params before anything
+// else is asked, on a vault with a YubiKey, on a password vault and on a
+// vault of recovery keys alone, Locked too; the YubiKey's and the
+// password's showings are unchanged.
+func TestAShowingIsNeverARecoveryKeysProof(t *testing.T) {
+	refused := func(t *testing.T, h *harness, rid, what string) {
+		t.Helper()
+		mark := h.mark()
+		if e := h.c.RevealRecoveryKey(rid, true); !isCode(e, CodeParams) {
+			t.Fatalf("%s: a recovery key's proof: %v", what, e)
+		}
+		h.noCeremonySince(mark, what+": the refused showing")
+	}
+
+	// A vault with a YubiKey and two recovery keys.
+	v := newProofVault(t, "")
+	h := v.h
+	spare := h.slot("2").RecipientID
+	opens := v.cards.openAttempts()
+	refused(t, h, spare, "a YubiKey's vault")
+	refused(t, h, "zz", "a YubiKey's vault, an ID that does not parse")
+	if v.cards.openAttempts() != opens {
+		t.Fatal("a refused showing opened a card")
+	}
+	h.rec.reset()
+	if e := h.c.RevealRecoveryKey(spare, false); e != nil {
+		t.Fatal(e)
+	}
+	v.prove(false)
+	shown := h.rec.waitFor(t, EventVaultCeremony, func(x any) bool {
+		s, ok := x.(CeremonyState)
+		return ok && (s.Step == StepRecovery && s.PromptID == "" && s.RecoveryID != "" || s.Step == StepFailed)
+	}).(CeremonyState)
+	h.rec.waitCeremonyEnded(t, shown)
+	if shown.Step != StepRecovery || shown.Method != string(MethodToken) {
+		t.Fatalf("the YubiKey's showing: %+v", shown)
+	}
+	if got, _, _, ok := h.c.preview.secretValue(secretToken(shown.SlotLabel)); !ok || got != v.spare {
+		t.Fatal("the YubiKey's showing did not show the key asked for")
+	}
+	cardBalanced(t, "the vault's YubiKey", v.card)
+	h.lockAndSettle()
+	refused(t, h, spare, "a YubiKey's vault, Locked")
+
+	// A password vault.
+	pw := newHarness(t, nil, nil)
+	pw.c.SetAppOrigin("wails://wails")
+	pw.unlockWithPassword()
+	rid, _ := recoverySlotID(t, pw)
+	refused(t, pw, rid, "a password vault")
+	if st := reveal(t, pw, rid); st.RecoveryID == "" {
+		t.Fatalf("the password's showing: %+v", st)
+	}
+
+	// A vault of recovery keys alone: refused params before the missing
+	// protector is named, which a protector's showing still answers.
+	r1, d1 := newRecoverySpec(t, "one")
+	r2, _ := newRecoverySpec(t, "two")
+	only := rekeyHarness(t, nil, "", d1, r1, r2)
+	only.unlockWithRecovery(d1)
+	two := only.slot("two").RecipientID
+	refused(t, only, two, "recovery keys alone")
+	mark := only.mark()
+	if e := only.c.RevealRecoveryKey(two, false); !isCode(e, CodeSetupNeeded) {
+		t.Fatalf("recovery keys alone, a protector's showing: %v", e)
+	}
+	only.noCeremonySince(mark, "recovery keys alone")
 }

@@ -2,10 +2,56 @@
 // bindings, plus the raw channel for the four typed secrets and the
 // replacement's two answers (APP.md §1).
 import { System } from "@wailsio/runtime";
-import { Vault, Archives, Archive, Keys, Settings, Shell } from "../../bindings/github.com/dreamxwarden01/enfold/internal/app/api";
+import { Vault as VaultBound, Archives, Archive, Keys as KeysBound, Settings, Shell } from "../../bindings/github.com/dreamxwarden01/enfold/internal/app/api";
 import type { CeremonyStep, Code } from "../../bindings/github.com/dreamxwarden01/enfold/internal/app";
 
-export { Vault, Archives, Archive, Keys, Settings, Shell };
+export { Archives, Archive, Settings, Shell };
+
+// Every act of the Vault page takes a recovery key's proof by the user's
+// word (ruled 2026-11-29): the bound call's last argument, withRecoveryKey.
+// The page offers it for every act but three (lib/lockscreen
+// offersRecoverySwitch): the switch to a YubiKey with the same words, a
+// YubiKey renamed to its default, and a showing of a recovery key, which
+// the core refuses with the proof (keys.go RevealRecoveryKey).
+// Left out, it is whatever asRecoveryProof says while the call is made:
+// false, unless the call is made inside it, so that a caller proving with a
+// YubiKey or a password says nothing of it.
+//
+// asRecoveryProof runs an act's begin with every wrapper below asking for
+// the recovery key's proof: Use recovery key instead begins the act the
+// page began again, through the very closure its dialog handed the page
+// (KeysPage begin), whatever arguments that closure gives. The flag is read
+// as the bound call is made, which is before the closure's first await, and
+// is down again when it returns.
+let recoveryProofAsked = false;
+export function asRecoveryProof<T>(run: () => T): T {
+  recoveryProofAsked = true;
+  try {
+    return run();
+  } finally {
+    recoveryProofAsked = false;
+  }
+}
+
+export const Keys = {
+  ...KeysBound,
+  SetEntangled: (on: boolean, rekey: boolean, backupPath: string, withRecoveryKey = recoveryProofAsked) =>
+    KeysBound.SetEntangled(on, rekey, backupPath, withRecoveryKey),
+  ChangeEntangledPassword: (rekey: boolean, backupPath: string, withRecoveryKey = recoveryProofAsked) =>
+    KeysBound.ChangeEntangledPassword(rekey, backupPath, withRecoveryKey),
+  RemoveSlot: (recipientID: string, rekey: boolean, backupPath: string, withRecoveryKey = recoveryProofAsked) =>
+    KeysBound.RemoveSlot(recipientID, rekey, backupPath, withRecoveryKey),
+  RotateNow: (backupPath: string, withRecoveryKey = recoveryProofAsked) => KeysBound.RotateNow(backupPath, withRecoveryKey),
+  ReplaceRecoveryKeys: (backupPath: string, withRecoveryKey = recoveryProofAsked) => KeysBound.ReplaceRecoveryKeys(backupPath, withRecoveryKey),
+  ExportBackup: (path: string, withRecoveryKey = recoveryProofAsked) => KeysBound.ExportBackup(path, withRecoveryKey),
+  RevealRecoveryKey: (recipientID: string, withRecoveryKey = recoveryProofAsked) => KeysBound.RevealRecoveryKey(recipientID, withRecoveryKey),
+  BeginRename: (recipientID: string, label: string, withRecoveryKey = recoveryProofAsked) =>
+    KeysBound.BeginRename(recipientID, label, withRecoveryKey),
+};
+export const Vault = {
+  ...VaultBound,
+  InspectRecords: (path: string, withRecoveryKey = recoveryProofAsked) => VaultBound.InspectRecords(path, withRecoveryKey),
+};
 export * from "../../bindings/github.com/dreamxwarden01/enfold/internal/app";
 // The Settings service shadows the Settings model above; the model is SettingsView.
 export type { Settings as SettingsView } from "../../bindings/github.com/dreamxwarden01/enfold/internal/app";

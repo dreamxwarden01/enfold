@@ -808,7 +808,7 @@ func TestPrepareRecoveryNamesTheSlotItMakes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer p.Zero()
-	skX, dk, err := recoveryKeys(&p.rec, r, u.k.sb.VaultID)
+	skX, dk, err := recoveryKeys(&p.rec, &r, u.k.sb.VaultID)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -304,6 +304,14 @@ export function backupLine(path: string): DoneLine {
   return { tone: "ok", text: doneCopy.backupSaved(path), action: reveal(path) };
 }
 
+// renamedLine is an unlock method's Rename…'s quiet end (ruled 2026-11-29):
+// its dialog closes and the foot says the name the method now has, the one
+// the core wrote (CeremonyState.slotLabel), which for an empty name is the
+// default it gave. Nothing to do from the line: the card shows the name.
+export function renamedLine(name: string): DoneLine {
+  return { tone: "ok", text: doneCopy.renamed(name) };
+}
+
 // ---- the done lines' turn -------------------------------------------------
 //
 // Two operations can end inside one line's 6 s — an add and a compaction

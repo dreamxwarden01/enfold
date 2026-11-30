@@ -1161,6 +1161,10 @@ cheaply. Same for `epk`, `salt`, `flags`, `mlkem_ek` and `mlkem_ct` — all of `
 exception since Revision 2. The vault's own Argon2 parameters and `entangle_salt` are in no
 record's AAD: they live in the slot region header, and §6 says what covers them.
 
+The `label` is in the AAD too, so a label changes only by re-wrapping its record under the new
+one: the same VMK and generation wrapped again from the record's stored public keys, its
+`recipient_id`, `created_at` and keys kept (APP.md §3, `BeginRename`; nothing in this layout moves).
+
 ### 6.2 `vmk_generation` travels *inside* the wrapped blob
 
 `wrapped_vmk` encrypts `VMK ‖ u64 vmk_generation`, not the VMK alone. Inside the plaintext rather
@@ -2019,8 +2023,9 @@ earlier copy — so the app says when the last backup predates a re-key and asks
 ### 18.4 The recovery key has an ID
 
 The recovery slot's `recipient_id`, its first eight hex digits grouped as `3F7A-9C21`, is the
-key's ID: printed on the sheet, written into the text file, shown at the reveal, and shown by
-the unlock prompt beside each recovery slot's label and date. The digits' checksum catches a
+key's ID: printed on the sheet, written into the text file, shown at the reveal, and listed by
+the unlock prompt, the ID alone for each recovery slot (ruled 2026-11-29; a label and a date
+stood beside it until then). The digits' checksum catches a
 mistyped group; the ID catches the wrong sheet. Nothing new is stored, and nothing is revealed:
 `recipient_id` is plaintext in the slot region already. A replacement of the recovery slots (§8,
 ruled 2026-10-27) draws each new slot's `recipient_id` again while its first four bytes, the ID,

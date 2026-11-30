@@ -6838,3 +6838,90 @@ on…* on a vault with a standalone password and no YubiKey is still accepted by
 is how the switch-on-with-no-YubiKey state is made; the page greys it. The study's downgrade
 flow, *Switch to a password…*, with its primitives (`TradeTokenForPassword`, a rotation that
 turns the switch off), waits for 1.1.
+
+## 2026-11-29 — Unlock methods after the VMK real-key pass: names, Rename…, the recovery key's proof
+
+The owner ran the VMK real-key pass on a real YubiKey (a second recovery key, an unlock by
+recovery key, a re-keying removal of the YubiKey, the YubiKey added back, the password changed,
+the recovery keys replaced) and it held; what they brought back was about the unlock methods
+themselves. Ruled the same day:
+
+- **A recovery key's name is optional.** It had to be named at *Add* and could never be renamed;
+  the key ID, not the name, is what tells two apart. An empty name is "Recovery key", as the
+  vault's first is.
+- **Rename…** on each YubiKey's and each recovery key's card (the password's has none: its name
+  is fixed). A record's label lies inside the authenticated data of its wrapped VMK, so a new
+  name means that record wrapped again: one commit that re-wraps it alone from its stored public
+  halves, as a re-key re-wraps every record — the same VMK, generation and header, the record's
+  identity, date and escrow kept, every other record byte for byte — and so an act with a proof
+  like every other, without any change to the format. The form is the house's small one: the
+  name selected, *Restore default* emptying the field, and an empty name meaning the default
+  here as at *Add* ("Recovery key"; a YubiKey's serial's name). The serial is not kept in the
+  file, so a YubiKey renamed to its default is proved with that YubiKey alone, whose serial the
+  core reads from the card that proved. The end is quiet: the foot says "Renamed to …".
+- **A recovery key proves every act**, widening 2026-10-27's two cases and overturning
+  2026-10-17's "the dialogs offer no recovery key". The owner's complaint was that removing a
+  recovery key could not be proved with one while removing a YubiKey could be proved with it;
+  the main session made it one rule rather than one more case: every act of the Vault page whose
+  proof would be a YubiKey's offers *Use recovery key instead*, by the placement rule the
+  enrolment already had, on a vault that holds a recovery key. What a recovery key opens did not
+  change: it has always opened the vault's key by itself, and so everything the vault holds.
+  What changed is the app's authority, and exactly where: on a vault with one YubiKey its holder
+  could already reach the rest through the cases that existed (the re-keying removal of the only
+  YubiKey is proved by a recovery key, and the vault of recovery keys it leaves proves the
+  others); on a vault with a second YubiKey, or a second password, they could not — there the
+  app now gives them changing or turning off the password with every YubiKey without its current
+  words, re-keying, replacing the recovery keys, exporting a backup and removing any unlock
+  method the invariant allows. Three exceptions: the switch to a YubiKey with the same words
+  (the words are what is carried over); a YubiKey renamed to its default (a recovery key has no
+  serial to give); and *Show recovery key…*, which stays a YubiKey's or a password's to
+  authorise — the owner's ruling of 2026-09-07, which a complaint about a removal does not
+  overturn: one paper key would otherwise show every other. The owner may narrow the rest.
+- **Small things.** The commands at the right of an unlock method's card fade linearly, 160 ms
+  in and 220 ms out: the house's 120 ms on the entering curve was already there and read as no
+  fade at all in the real window, so this one is a ruled exception to "entering eases out".
+  *Add an unlock method…* always opens on its first entry, the YubiKey, not on the kind added
+  last. The lock screen's recovery step lists the key IDs alone — no date, no name — several to
+  a line, none broken. The records import's proof offers the recovery key as every act's does.
+- **Not changed, and said:** a lock during an act's dialog (the tray's, Win+L, idle) ends the
+  act with nothing changed, and *Lock now* in the foot stays under a dialog's scrim; the
+  checklist's step that asked for a lock "right after a change" cannot be done by hand, the
+  retiring commit running inside the ceremony before it says Done (the tests hold that window).
+  The *Switch to a YubiKey?* form's scroll was accepted as built (2026-11-27).
+
+The core's change was reviewed in the house first, on the model the owner now reserves for the
+steps that must not be wrong, and then audited from outside as every change to the core is. The
+house review found a race worth recording: the decision that a YubiKey's default name is proved
+by that YubiKey alone was made in a pre-check that is skipped while the vault is not yet
+Unlocked, so in a narrow window a recovery key could prove it and the name written would be
+"YubiKey 0"; the decision is now made once, under the mutex, where the act begins. The build
+also corrected the brief: a recovery record needs no escrow opened to be re-wrapped, and even
+the password's record could be renamed — it is refused by ruling, not by necessity.
+
+The outside audit (Codex, gpt-6-astra, twice) found the rename's commit and wrap sound and one
+older gap that the widened proof made matter: a showing checked for a protector, released the
+mutex, and only then began — had the vault's last YubiKey been removed in between, the core
+would by itself have fallen back to a recovery key's proof, and one recovery key would have
+shown another. The rule that must not fail now has two locks: the showing's proof is a
+protector's alone, refused before any digits are asked where none exists, and the escrow is
+opened only for a handle that an active YubiKey's or password's record opened. Every act's
+other security pre-checks were swept the same way and re-decided inside the act from the
+handle that proved (a replacement on a vault of recovery keys alone was the one more found).
+A typed recovery key is now parsed into one buffer its ceremony owns and erased before every
+retry and on every way out, at the lock screen as in an act's proof; it was never erased. And
+the record's first account of the widening — that a recovery key's holder "could already reach
+every act" — was wrong in both directions before it was right, and now says the above.
+
+Left: the recovery keys the app itself generates (at *Add* and at a vault's creation) are not
+zeroed after they are shown, so SCOPE's sentence on secret buffers is wider than the code; an
+import's and a creation's "a vault is already here" are decided before the ceremony's own hold
+of the mutex; a showing whose key is renamed in the instant before it begins shows the old
+name.
+
+The audit's second pass confirmed those repairs and, in the same sweep, named two older gaps of
+the same family that this change does not close and the next one does: an import or a creation
+begun while another finishes can install over the vault that one made, its "a vault is already
+here" having been decided before the ceremony's hold (the replaced file is kept, as every
+replaced vault is); and a removal that asked for a backup can land after the recovery key its
+backup needed was removed by an act in between. Neither is reachable from the page, which runs
+one act at a time; both are the core's to refuse.

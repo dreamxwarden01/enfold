@@ -6,7 +6,7 @@ import { samePath } from "./paths";
 import { firstRunCard, retiredAt } from "./firstrun";
 import type { VaultStatus } from "./api";
 import { VaultState } from "./api";
-import { FOUND_HOLD, NOT_PASSED, NO_HALVES, NO_PHASE, PAST, addKindFor, anotherAsked, keptAfterCancel, twoHalves, blockedMeansOf, addKinds, choosesVaultPassword, enrolledAlready, mergesPassword, recoverySwitchAt, dialogFoot, derivingOf, dialogViewOf, dialogWay, discs, endsWithMore, explicitMethod, finishGreyed, halvesAfter, failedShown, green, holdBefore, insertLed, lastTry, lineKind, markAfter, nothingChanged, offersRecoverySwitch, openLineAfter, padlockOpen, passedAfter, phaseAfter, phaseOf, pinLeads, provesFirst, retriesTone, shownAfter, typedProofLeads, viewOf, wayOf } from "./lockscreen";
+import { FOUND_HOLD, NOT_PASSED, NO_HALVES, NO_PHASE, PAST, addKindFor, addOpensOn, anotherAsked, keptAfterCancel, twoHalves, blockedMeansOf, addKinds, choosesVaultPassword, enrolledAlready, mergesPassword, recoverySwitchAt, dialogFoot, derivingOf, dialogViewOf, dialogWay, discs, endsWithMore, explicitMethod, finishGreyed, halvesAfter, failedShown, green, holdBefore, insertLed, lastTry, lineKind, markAfter, nothingChanged, offersRecoverySwitch, openLineAfter, padlockOpen, passedAfter, phaseAfter, phaseOf, pinLeads, provesFirst, retriesTone, shownAfter, typedProofLeads, viewOf, wayOf } from "./lockscreen";
 import { ceremonyCopy, codeText } from "./strings";
 import { NO_TRACK, track } from "./pinform";
 import type { Tracked } from "./pinform";
@@ -723,11 +723,11 @@ describe("the re-keying acts in a dialog", () => {
     expect(dialogFoot({ over: false, view: "insert", asks: false, again: true, recovery: true, step: S.StepWaitingForKey })).toEqual(["cancel"]);
   });
   it("lists the acts that prove first, choose the vault's password, and changed nothing by failing", () => {
-    for (const k of ["enroll", "remove", "rotate", "export", "reveal", "entangle", "password", "records", "replace"]) expect(provesFirst(k), k).toBe(true);
+    for (const k of ["enroll", "remove", "rotate", "export", "reveal", "entangle", "password", "records", "replace", "rename"]) expect(provesFirst(k), k).toBe(true);
     for (const k of ["unlock", "create", "import", "setup", "verify", ""]) expect(provesFirst(k), k).toBe(false);
     for (const k of ["entangle", "password"]) expect(choosesVaultPassword(k), k).toBe(true);
     for (const k of ["enroll", "remove", "rotate", "replace", "create", "setup"]) expect(choosesVaultPassword(k), k).toBe(false);
-    for (const k of ["remove", "password", "entangle", "rotate", "replace"]) {
+    for (const k of ["remove", "password", "entangle", "rotate", "replace", "rename"]) {
       expect(nothingChanged({ kind: k, error: "token.touch" }), k).toBe(true);
       expect(nothingChanged({ kind: k, error: "ceremony.cancelled" }), k).toBe(true);
       expect(nothingChanged({ kind: k, error: "vault.indeterminate" }), k).toBe(false);
@@ -737,8 +737,9 @@ describe("the re-keying acts in a dialog", () => {
   });
 });
 
-// The recovery-key switch at an enrolment (ruled 2026-10-27): one rule for
-// the insert view's button and No match's foot, APP.md §6's one exception.
+// The recovery-key switch (ruled 2026-10-27 for an enrolment, 2026-11-29 for
+// every act on the page whose proof would be a YubiKey's): one rule for the
+// insert view's button and No match's foot, with its three exceptions.
 describe("offersRecoverySwitch", () => {
   const vault = [{ type: "hardware" }, { type: "recovery" }];
   const enrol = { kind: "enroll" };
@@ -751,11 +752,55 @@ describe("offersRecoverySwitch", () => {
     expect(offersRecoverySwitch(enrol, { act: "enroll", type: "token", withRecoveryKey: true }, vault, false)).toBe(false);
     expect(offersRecoverySwitch(enrol, { act: "enroll", type: "password" }, vault, false)).toBe(false);
   });
-  it("never for another act", () => {
-    expect(offersRecoverySwitch({ kind: "remove" }, { act: "remove", type: "hardware" }, vault, false)).toBe(false);
-    expect(offersRecoverySwitch({ kind: "rotate" }, { act: "rotate" }, vault, false)).toBe(false);
-    expect(offersRecoverySwitch({ kind: "replace" }, { act: "replace" }, vault, false)).toBe(false);
-    expect(offersRecoverySwitch({ kind: "reveal" }, { act: "enroll", type: "token" }, vault, false)).toBe(false);
+  it("offers it at every act that proves with a YubiKey, whatever the page recorded of it", () => {
+    for (const kind of ["remove", "rotate", "export", "entangle", "password", "replace", "records", "rename"]) {
+      expect(offersRecoverySwitch({ kind }, null, vault, false), kind).toBe(true);
+      expect(offersRecoverySwitch({ kind }, { act: "rotate" }, vault, false), kind).toBe(true);
+    }
+  });
+  it("never for a ceremony that does not prove first, nor in a second half", () => {
+    for (const kind of ["unlock", "create", "setup", "import", "verify", ""]) expect(offersRecoverySwitch({ kind }, null, vault, false), kind).toBe(false);
+    expect(offersRecoverySwitch({ kind: "rotate" }, null, vault, true)).toBe(false);
+  });
+  it("never where the only YubiKey is the one a re-keying removal leaves out", () => {
+    const slots = [{ type: "hardware", recipientId: "a1" }, { type: "recovery", recipientId: "r1" }, { type: "recovery", recipientId: "r2" }];
+    expect(offersRecoverySwitch({ kind: "remove", without: "a1" }, null, slots, false)).toBe(false);
+    expect(offersRecoverySwitch({ kind: "remove", without: "a1" }, null, [...slots, { type: "hardware", recipientId: "a2" }], false)).toBe(true);
+    // A removal that keeps the vault's key asks for any YubiKey, the one removed too.
+    expect(offersRecoverySwitch({ kind: "remove" }, null, slots, false)).toBe(true);
+  });
+  it("never under a password being chosen, which comes after the proof", () => {
+    expect(offersRecoverySwitch({ kind: "password", choose: true }, null, vault, false)).toBe(false);
+    expect(offersRecoverySwitch({ kind: "entangle", choose: true }, { act: "on" }, vault, false)).toBe(false);
+    expect(offersRecoverySwitch({ kind: "password", choose: false }, null, vault, false)).toBe(true);
+  });
+  it("never for Show recovery key…, at any view or step: a showing is a protector's (DESIGN §5)", () => {
+    const acts = [null, { act: "reveal" }, { act: "rotate" }, { act: "enroll", type: "token" }];
+    const many = [...vault, { type: "hardware" }, { type: "recovery" }, { type: "password" }];
+    for (const step of Object.values(CeremonyStep)) {
+      for (const a of acts) {
+        for (const slots of [vault, many]) {
+          for (const second of [false, true]) {
+            expect(offersRecoverySwitch({ kind: "reveal", step } as { kind: string }, a, slots, second), `${step} ${a?.act}`).toBe(false);
+          }
+        }
+      }
+      // The view never draws it there: not under the wait or the PIN's form,
+      // not in the last try's bar, not in the foot at Blocked or No match.
+      for (const view of ["insert", "secret", "edge", "blocked"] as const) {
+        expect(recoverySwitchAt({ offered: offersRecoverySwitch({ kind: "reveal" }, null, many, false), view, step, insertStep: step, found: false, shows: "pin", sends: false, lastTry: true }), `${view} ${step}`).toBe("");
+      }
+    }
+    // The records import's proof does offer it (X2, 2026-11-29).
+    expect(offersRecoverySwitch({ kind: "records" }, null, vault, false)).toBe(true);
+  });
+  it("never for a YubiKey renamed to its default, which that YubiKey alone proves", () => {
+    expect(offersRecoverySwitch({ kind: "rename", insertLabel: "YubiKey 5C" }, null, vault, false)).toBe(false);
+    expect(offersRecoverySwitch({ kind: "rename", insertLabel: "" }, null, vault, false)).toBe(true);
+  });
+  it("never for the switch to a YubiKey with the same words, with a new password only", () => {
+    expect(offersRecoverySwitch({ kind: "toToken" }, { act: "toToken", keepPassword: true }, [], false)).toBe(false);
+    expect(offersRecoverySwitch({ kind: "toToken" }, { act: "toToken", keepPassword: false }, [], false)).toBe(true);
   });
   it("never on a vault without a YubiKey or without a recovery key, nor with no act recorded", () => {
     expect(offersRecoverySwitch(enrol, { act: "enroll", type: "token" }, [{ type: "password" }, { type: "recovery" }], false)).toBe(false);
@@ -967,7 +1012,7 @@ describe("recoverySwitchAt", () => {
   });
   // The rule joined to offersRecoverySwitch, as the panel joins them: by
   // the act, the half and the vault, at the two places R8 and R9 add.
-  it("offers the blocked PIN's and the password retry's switch in an enrolment's proof alone", () => {
+  it("offers the blocked PIN's and the password retry's switch in every act's proof, never in a second half", () => {
     const vault = [{ type: "hardware" }, { type: "recovery" }];
     const where = (kind: string, act: { act: string; type?: string; withRecoveryKey?: boolean } | null, slots: { type: string }[], second: boolean) => {
       const offered = offersRecoverySwitch({ kind }, act, slots, second);
@@ -977,11 +1022,14 @@ describe("recoverySwitchAt", () => {
     expect(where("enroll", { act: "enroll", type: "recovery" }, vault, false)).toEqual(["foot", "under"]);
     // The second half: the new YubiKey's blocked PIN, Cancel alone.
     expect(where("enroll", { act: "enroll", type: "token" }, vault, true)).toEqual(["", ""]);
-    // Begun with the switch already, another act, a vault without a recovery key.
+    // Every other act on the page (ruled 2026-11-29), the same two places.
+    expect(where("remove", { act: "remove", type: "hardware" }, vault, false)).toEqual(["foot", "under"]);
+    expect(where("rotate", { act: "rotate" }, vault, false)).toEqual(["foot", "under"]);
+    expect(where("rename", null, vault, false)).toEqual(["foot", "under"]);
+    // Begun with the switch already, a vault without a recovery key.
     expect(where("enroll", { act: "enroll", type: "token", withRecoveryKey: true }, vault, false)).toEqual(["", ""]);
-    expect(where("remove", { act: "remove", type: "hardware" }, vault, false)).toEqual(["", ""]);
-    expect(where("rotate", { act: "rotate" }, vault, false)).toEqual(["", ""]);
     expect(where("enroll", { act: "enroll", type: "token" }, [{ type: "hardware" }, { type: "hardware" }], false)).toEqual(["", ""]);
+    expect(where("rotate", null, [{ type: "hardware" }, { type: "hardware" }], false)).toEqual(["", ""]);
   });
   it("puts Use recovery key beside Cancel at a blocked PIN where it is offered, and Cancel alone where it is not", () => {
     const blocked = { over: false, view: "blocked" as View, asks: false, again: true, step: S.StepBlocked };
@@ -1090,6 +1138,16 @@ describe("addKinds", () => {
     expect(addKindFor("password", false)).toBe("password");
     expect(addKindFor("recovery", true)).toBe("recovery");
     expect(addKindFor("token", true)).toBe("token");
+  });
+  // Ruled 2026-11-29: Add opens on the list's first entry, never the kind
+  // chosen last time; a command's preset is kept where the list holds it.
+  it("opens on the list's first entry, the YubiKey, unless a command presets the kind", () => {
+    expect(addOpensOn(true)).toBe("token");
+    expect(addOpensOn(false)).toBe("token");
+    expect(addOpensOn(true)).toBe(addKinds(true)[0]);
+    expect(addOpensOn(true, "recovery")).toBe("recovery");
+    expect(addOpensOn(false, "password")).toBe("password");
+    expect(addOpensOn(true, "password")).toBe("token");
   });
 });
 

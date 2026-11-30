@@ -511,7 +511,46 @@ opens the switch's form (no Keys call), and with Password chosen on
 for a YubiKey on a vault with a standalone password is refused
 vault.slot_policy before anything is asked, as the core refuses it; a
 password added to a vault of recovery keys alone turns the switch off at
-its Done, in the same commit as the core's AddSlot."""
+its Done, in the same commit as the core's AddSlot.
+
+The owner's rulings of 2026-11-29. A recovery key's name is optional:
+Keys.BeginEnroll("recovery", "", ...) is admitted and the key added is
+named "Recovery key", as the core names it. Keys.BeginRename(recipientID,
+label, withRecoveryKey) is an act like the others (begin_act "rename"),
+refused as the core refuses it before its ceremony: params for a label over
+120 characters, a password's card, a YubiKey's default asked with the
+recovery key, or a name equal to the one the method has ("" on a recovery
+key already called "Recovery key" among them); vault.slot_not_found;
+vault.tampered. Admitted, it parks at the proof's wait as every act does;
+a YubiKey renamed to its default ("" for a YubiKey) waits for that YubiKey
+alone, its name on every event as insertLabel and on the proof's chip, and
+"no_match" over it is another YubiKey of the vault (token.no_key). Played
+through "proof_done" its Done carries the new name as slotLabel - the
+default is "Recovery key", or for a YubiKey "YubiKey <a serial>" made from
+its recipient ID here, since no card is read - and the card takes it; the
+page closes its dialog and says "Renamed to ..." in the foot. "failed"
+over it is a failure with Start again, and "retireError" an end that
+stands on its dialog with the house's bar:
+
+    POST /mock/preview {"name": "dialog", "scene": "proof_done"}            (over a parked rename)
+    POST /mock/preview {"name": "dialog", "scene": "failed"}
+    POST /mock/preview {"name": "dialog", "scene": "no_match"}              (another YubiKey, a default's)
+
+Every act whose proof would be a YubiKey's takes the recovery key's proof
+(withRecoveryKey, the bound call's last argument; ruled 2026-11-29): Use
+recovery key instead on its proof begins it again with it, which parks at
+the recovery prompt and plays on once the page answers it (play_on), a
+replacement through its keys shown one after another (replace_scene), the
+records import's inspection to its list (the import dialog passes the
+switch: open it, press Continue, then play "pin" with "kind" "records").
+It is refused vault.no_recovery_slot on a vault with no recovery key. The
+reveal never takes it: refused params before anything else, as the core
+refuses it (keys.go RevealRecoveryKey; a showing is a protector's, DESIGN
+5), so its proof offers no switch at any view ("pin" with "kind"
+"reveal" over Show recovery key...). "five_recovery" among VAULT_SHAPES is a YubiKey and five
+recovery keys, for the lock screen's list of IDs (lock the vault, then
+POST /mock/preview {"name": "recovery"}); "unnamed_recovery" a vault
+whose second recovery key was added with no name."""
 import json, os, re, secrets, sys, threading, time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
@@ -3063,12 +3102,12 @@ DIALOG_SCENES = {
 # import and verify). "password" is the password's change, an act of its
 # own since it can re-key the vault (keys.go ChangeEntangledPassword), and
 # "replace" the recovery keys' replacement (ruled 2026-10-27).
-DIALOG_KINDS = ("enroll", "remove", "rotate", "export", "reveal", "entangle", "password", "replace", "records", "toToken")
+DIALOG_KINDS = ("enroll", "remove", "rotate", "export", "reveal", "entangle", "password", "replace", "records", "toToken", "rename")
 
 # The acts whose commit writes the slot region, through the core's
 # landChange: each passes Phase "commit" once its proof has passed and
 # ends with After, the vault as it left it (types.go CeremonyState).
-COMMITS = ("enroll", "remove", "password", "entangle", "rotate", "replace")
+COMMITS = ("enroll", "remove", "password", "entangle", "rotate", "replace", "rename")
 
 # A scene's own act, for a scene played without a "kind" (dialog_scene).
 SCENE_KINDS = {"choose_on": "entangle", "replaced": "replace"}
@@ -3138,7 +3177,7 @@ def dialog_scene(body):
         act, applies = act_of(kind, []), kind == "replace"
     if "rekey" in body:
         act["rekey"] = bool(body["rekey"])
-    carry = {"rekey": act["rekey"], "without": act["without"]}
+    carry = dict({"rekey": act["rekey"], "without": act["without"]}, **only_fields(act))
     carry.update({k: body[k] for k in ("rekey", "without", "keepCount") if k in body})
     end = {k: body[k] for k in END_KNOBS if k in body}
     tail = {}
@@ -3149,6 +3188,13 @@ def dialog_scene(body):
     for step, extra in steps:
         ev = dict({"method": method}, **carry)
         ev.update(extra)
+        if carry.get("insertLabel"):
+            # A default's proof is that YubiKey's own; another one is No
+            # match, the core's token.no_key (keys.go acquireUnlocked only).
+            if ev.get("slotLabel"):
+                ev["slotLabel"] = carry["insertLabel"]
+            if step == "no_match":
+                ev.update(slotLabel="", error="token.no_key")
         if step == "done" and kind in COMMITS + ("export",):
             ev.update(tail)
             events += end_events(act, ev, end, applies)
@@ -3202,7 +3248,7 @@ def replace_scene(body):
     cancel_at = str(body.get("cancel_at", ""))
     fail = str(body.get("fail") or "")
     method = proof_of(act)
-    proof = _TOUCHED if method == "token" else [("password", {"promptId": "dpw-r"}), ("deriving", {})]
+    proof = _TOUCHED if method == "token" else [] if method == "recovery" else [("password", {"promptId": "dpw-r"}), ("deriving", {})]
     base = {"method": method, "rekey": True, "keepCount": n}
     end = {k: body[k] for k in END_KNOBS if k in body}
 
@@ -3214,6 +3260,12 @@ def replace_scene(body):
         raise Cancelled()
 
     def run(release):
+        if method == "recovery":
+            # Use recovery key instead (ruled 2026-11-29): the cells, which
+            # the page answers, then the derivation, as play_on asks them.
+            ask("replace", "recovery", "recovery", prompt_id="drk-r", **base)
+            emit_ceremony("replace", "deriving", **base)
+            pause(gap)
         for step, extra in proof:
             emit_ceremony("replace", step, **dict(base, **extra))
             pause(gap)
@@ -3348,14 +3400,24 @@ def begin_act(kind):
             if e is not None:
                 return e
         state["act"] = act
-        base = {"rekey": act["rekey"], "without": act["without"]}
+        base = dict({"rekey": act["rekey"], "without": act["without"]}, **only_fields(act))
         method = proof_of(act)
-        if method == "recovery":
+        if method == "recovery" and kind == "replace":
+            replace_scene({})
+        elif method == "recovery":
             play_on(act, base)
         else:
             emit_ceremony(kind, "waiting_for_key", method=method, readerCount=0, **base)
         return None
     return begin
+
+
+def only_fields(act):
+    """The fields a YubiKey renamed to its default carries on every event
+    (keys.go BeginRename): insertLabel, that YubiKey's name, which its wait
+    says; nothing for any other act."""
+    slot = _slot(act.get("only") or "")
+    return {"insertLabel": slot["label"]} if slot is not None else {}
 
 
 def end_act():
@@ -3435,31 +3497,41 @@ def act_of(kind, args):
     first event), the backup's path, the recovery-key switch. Kept as
     state["act"] while its ceremony runs, so that its scenes and its Done
     carry what the page asked for."""
-    a = list(args) + ["", "", ""]
+    # Every act's last argument is withRecoveryKey since 2026-11-29.
+    a = list(args) + ["", "", "", ""]
     act = {"kind": kind, "rekey": False, "rekeyAsked": False, "without": "", "backup": "", "recovery": False}
     if kind == "enroll":
         act.update(type=str(a[0] or "token"), label=str(a[1] or ""), recovery=bool(a[2]))
     elif kind == "remove":
         rid = str(a[0] or "")
-        act.update(recipientId=rid, rekey=bool(a[1]), backup=str(a[2] or ""))
+        act.update(recipientId=rid, rekey=bool(a[1]), backup=str(a[2] or ""), recovery=bool(a[3]))
         slot = _slot(rid)
         if act["rekey"] and slot is not None and slot["type"] == "hardware":
             act["without"] = rid
     elif kind == "password":
-        act.update(rekey=bool(a[0]), backup=str(a[1] or ""))
+        act.update(rekey=bool(a[0]), backup=str(a[1] or ""), recovery=bool(a[2]))
     elif kind == "entangle":
         # Only turning the password on re-keys (keys.go SetEntangled:
         # rekeys := on && rekey); turning it off with a re-key or a backup
         # asked is refused (refusal_of).
-        act.update(on=bool(a[0]), rekeyAsked=bool(a[1]), rekey=bool(a[0]) and bool(a[1]), backup=str(a[2] or ""))
+        act.update(on=bool(a[0]), rekeyAsked=bool(a[1]), rekey=bool(a[0]) and bool(a[1]), backup=str(a[2] or ""), recovery=bool(a[3]))
     elif kind in ("rotate", "replace"):
         # A re-key is the act itself, not a choice beside it: Rekey stays
         # false for kind rotate and is always true for a replacement.
-        act.update(backup=str(a[0] or ""), rekey=kind == "replace")
+        act.update(backup=str(a[0] or ""), rekey=kind == "replace", recovery=bool(a[1]))
     elif kind == "export":
-        act["backup"] = str(a[0] or "")
-    elif kind == "reveal":
-        act["recipientId"] = str(a[0] or "")
+        act.update(backup=str(a[0] or ""), recovery=bool(a[1]))
+    elif kind in ("reveal", "records"):
+        act.update(recipientId=str(a[0] or "") if kind == "reveal" else "", recovery=bool(a[1]))
+    elif kind == "rename":
+        # Keys.BeginRename(recipientID, label, withRecoveryKey): an empty
+        # label is the default; a YubiKey's is proved by that YubiKey alone
+        # (only), its serial read from the card that proved (keys.go).
+        rid = str(a[0] or "")
+        act.update(recipientId=rid, label=str(a[1] or ""), recovery=bool(a[2]))
+        slot = _slot(rid)
+        if slot is not None and slot["type"] == "hardware" and not act["label"]:
+            act["only"] = rid
     return act
 
 
@@ -3469,6 +3541,8 @@ def proof_of(act):
     removal takes away, else its password, else - and whenever the user
     said no YubiKey of the vault is at hand - a recovery key."""
     v = state["vault"]
+    if act.get("only"):
+        return "token"
     token = bool(v.get("hasHardwareSlot")) and (not act.get("without") or any(
         s["type"] == "hardware" and s["recipientId"] != act["without"] for s in state["slots"]))
     if act.get("recovery") or not (token or v.get("hasPasswordSlot")):
@@ -3487,8 +3561,15 @@ def refusal_of(act):
     types = [s["type"] for s in slots]
     if kind == "entangle" and not act["on"] and (act["rekeyAsked"] or act["backup"]):
         return Err("params")
-    if kind == "enroll" and (act["type"] == "recovery" and not act["label"]
-                             or act["recovery"] and act["type"] == "password"):
+    # A recovery key's name is optional (ruled 2026-11-29): only a password
+    # proved by a recovery key is refused here.
+    if kind == "enroll" and act["recovery"] and act["type"] == "password":
+        return Err("params")
+    if kind == "rename" and len(act["label"]) > 120:
+        return Err("params")
+    # A showing is a protector's alone (ruled 2026-09-07, kept 2026-11-29):
+    # the recovery key's proof is refused before anything else is asked.
+    if kind == "reveal" and act["recovery"]:
         return Err("params")
     if v.get("state") != "unlocked":
         return None
@@ -3519,6 +3600,18 @@ def refusal_of(act):
         slot = _slot(act["recipientId"])
         code = ("vault.slot_not_found" if slot is None or slot["type"] != "recovery"
                 else None if set(types) - {"recovery"} else "vault.setup_needed")
+    elif kind == "rename":
+        slot = _slot(act["recipientId"])
+        name = act["label"] or ("Recovery key" if slot is not None and slot["type"] == "recovery" else "")
+        code = tampered or ("vault.slot_not_found" if slot is None
+                            else "params" if slot["type"] not in ("hardware", "recovery")
+                            or act.get("only") and act["recovery"]
+                            or name and name == slot["label"] else None)
+    # The recovery key's proof on any act but an enrolment, which has its
+    # own rule above, and the reveal, refused it at the top (keys.go
+    # recoveryProofRefusalLocked).
+    if code is None and act["recovery"] and kind != "enroll" and "recovery" not in types:
+        code = "vault.no_recovery_slot"
     if code is None and act["backup"] and not any(
             s["type"] == "recovery" and s["recipientId"] != act.get("recipientId") for s in slots):
         code = "vault.no_recovery_slot"
@@ -3673,6 +3766,15 @@ VAULT_SHAPES = {
     "two_passwords": (lambda: [_pw("11"), _pw("14", days=20), _rk("12", "Recovery key \u2014 printed, in the safe")], False),
     "recovery_only": (lambda: [_rk("12", "Recovery key \u2014 printed, in the safe"), _rk("13", "Recovery key \u2014 the drawer", 30)], False),
     "recovery_only_on": (lambda: [_rk("12", "Recovery key \u2014 printed, in the safe"), _rk("13", "Recovery key \u2014 the drawer", 30)], True),
+    # The lock screen's list of IDs (ruled 2026-11-29): five to wrap.
+    "five_recovery": (lambda: [
+        {"recipientId": "01" * 16, "type": "hardware", "label": "YubiKey 5C \u2014 desk", "createdAt": NOW - 600000, "removable": True},
+        _rk("c4", "Recovery key"), _rk("6c", "Recovery key \u2014 the drawer", 40), _rk("9a", "Recovery key", 30),
+        _rk("3e", "Recovery key \u2014 office", 20), _rk("b7", "Recovery key", 10)], True),
+    # A second recovery key added with no name: the core's default.
+    "unnamed_recovery": (lambda: [
+        {"recipientId": "01" * 16, "type": "hardware", "label": "YubiKey 5C \u2014 desk", "createdAt": NOW - 600000, "removable": True},
+        _rk("03", "Recovery key \u2014 printed, in the safe"), _rk("5d", "Recovery key", 1)], True),
     "yubikeys": (lambda: [
         {"recipientId": "01" * 16, "type": "hardware", "label": "YubiKey 5C \u2014 desk", "createdAt": NOW - 600000, "removable": True},
         {"recipientId": "02" * 16, "type": "hardware", "label": "YubiKey 5 NFC \u2014 travel", "createdAt": NOW - 500000, "removable": True},
@@ -3916,6 +4018,10 @@ def end_events(act, ev, end, applies):
         step = "recovery"
     elif kind == "records":
         step = "records"
+    elif kind == "reveal" and applies:
+        # The key shown in the recovery key's dialog, which App draws
+        # (keys.go RevealRecoveryKey): the final state, no prompt.
+        step = "recovery"
     out.append((step, lambda: finish_act(act, ev, end, applies)))
     return out
 
@@ -3933,6 +4039,9 @@ def finish_act(act, ev, end, applies):
         out.update(apply_act(act))
     if kind == "records":
         out["slotLabel"] = "mock-incoming"  # the merge's handle (merge.go): IncomingRecords reads no handle here
+    if kind == "reveal" and applies:
+        s = _slot(act.get("recipientId") or "")
+        out.update(slotLabel="/s/" + secrets.token_hex(8), recoveryId=(s or {}).get("recoveryId", ""))
     if end.get("retireError") and not state.get("retire_owed"):
         state["retire_owed"] = True
     note_backup(act, bool(end.get("backedUp")) or kind == "export")
@@ -3952,7 +4061,7 @@ def apply_act(act):
     if kind == "enroll":
         rid = secrets.token_hex(16)
         typ = {"token": "hardware", "password": "password", "recovery": "recovery"}.get(act.get("type"), "hardware")
-        label = act.get("label") or ("Password" if typ == "password" else "YubiKey 21043355")
+        label = act.get("label") or {"password": "Password", "recovery": "Recovery key"}.get(typ, "YubiKey 21043355")
         s = {"recipientId": rid, "type": typ, "label": label, "createdAt": now, "removable": True}
         if typ == "recovery":
             s["recoveryId"] = recovery_id(rid)
@@ -3964,6 +4073,15 @@ def apply_act(act):
         slots.append(s)
     elif kind == "remove":
         slots[:] = [s for s in slots if s["recipientId"] != act.get("recipientId")]
+    elif kind == "rename":
+        # The record wrapped again under its new name, its identity kept
+        # (keystore RenameSlot); the default as the core gives it, a
+        # YubiKey's from a serial this mock makes of its recipient ID.
+        s = _slot(act.get("recipientId") or "")
+        if s is not None:
+            name = act.get("label") or ("Recovery key" if s["type"] == "recovery" else "YubiKey %d" % (int(s["recipientId"][:8], 16) % 100000000))
+            s["label"] = name
+            out = {"slotLabel": name}
     elif kind == "entangle":
         state["entangled"]["on"] = state["vault"]["entangled"] = bool(act.get("on"))
     elif kind == "replace":
@@ -4178,6 +4296,7 @@ METHODS.update({
     3747209322: begin_act("password"),                          # keys.ChangeEntangledPassword
     3877776464: begin_act("replace"),                           # keys.ReplaceRecoveryKeys (new)
     1148297629: begin_act("records"),                           # vault.InspectRecords
+    959936372: begin_act("rename"),                             # keys.BeginRename (ruled 2026-11-29)
 })
 # The first way in's ceremonies, played (see above): they answered None and
 # played nothing before, so a dialog's Continue led nowhere here.

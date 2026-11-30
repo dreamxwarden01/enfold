@@ -14,15 +14,15 @@
   // store's lastAct and chain). Replace recovery keys… is a vault-wide act,
   // so it stands in the section's head; its new keys are shown here, in the
   // recovery key's dialog in keep mode, while its ceremony waits for each.
-  import { Archives, CeremonyStep, Keys, Shell, Vault, errorOf } from "../lib/api";
+  import { Archives, CeremonyStep, Keys, Shell, Vault, asRecoveryProof, errorOf } from "../lib/api";
   import type { AfterFacts, ArchiveSummary, CeremonyState, FileInfo, SlotView } from "../lib/api";
   import { store } from "../lib/state.svelte";
   import { ceremonyCopy, chipCopy, codeText, commandCopy, dialogCopy, importCopy, lockCopy, noticeCopy, pendingCopy, replaceCopy, revealCopy, sinceText, switchCopy, vaultCopy } from "../lib/strings";
   import { backupLine } from "../lib/backup";
-  import { backupLine as backupDone, checkedLine } from "../lib/foot";
+  import { backupLine as backupDone, checkedLine, renamedLine } from "../lib/foot";
   import type { Answer, FollowUp } from "../lib/rekey";
-  import { backupSavedOnClose, ceremonyTitleOf, lastProtector, passwordAlone, passwordRow, primaryOf, questionOf, rekeyLimitOf, removeRule, replaceGreyed, replaceMinutes, switchGreyed, switchShown } from "../lib/rekey";
-  import { addKindFor, addKinds } from "../lib/lockscreen";
+  import { backupSavedOnClose, ceremonyTitleOf, lastProtector, passwordAlone, passwordRow, primaryOf, questionOf, rekeyLimitOf, removeRule, renameNoSwitch, renameShown, replaceGreyed, replaceMinutes, switchGreyed, switchShown } from "../lib/rekey";
+  import { addKindFor, addKinds, addOpensOn } from "../lib/lockscreen";
   import { date, dateTime, leaf, minutesLabel } from "../lib/format";
   import { pending } from "../lib/pending";
   import { fieldMenu } from "../lib/fieldmenu";
@@ -37,6 +37,7 @@
   import RecoveryReveal from "./RecoveryReveal.svelte";
   import PendingLabel from "./PendingLabel.svelte";
   import RenameVaultDialog from "./RenameVaultDialog.svelte";
+  import RenameMethodDialog from "./RenameMethodDialog.svelte";
   import TamperedBar from "./TamperedBar.svelte";
   import NoticeSlot from "./NoticeSlot.svelte";
   import { unfold } from "../lib/motion";
@@ -104,10 +105,23 @@
   // Begun again, an act records no new start: it keeps the chain its first
   // begin recorded (store.noteAct). Whether the act could be begun is the
   // answer, for the recovery-key switch below.
+  //
+  // Every act is also kept begun again proved by a recovery key, for Use
+  // recovery key instead (toRecovery; ruled 2026-11-29: every act whose
+  // proof would be a YubiKey's offers it): the same closure, run inside asRecoveryProof, so that the bound
+  // call its dialog makes asks for the recovery key's proof whatever that
+  // dialog is (lib/api.ts). recovery is the act's own way there where it
+  // has one (an enrolment's and the switch's carry the flag as an
+  // argument), or null where none is offered (the switch with the same
+  // words, a YubiKey renamed to its default, and Show recovery key…, a
+  // showing being a protector's alone: DESIGN §5); Start again keeps the
+  // one the act was begun with.
   let again = $state<(() => Promise<unknown>) | null>(null);
 
-  async function begin(run: () => Promise<unknown>, keep = false): Promise<boolean> {
-    again = () => begin(run, true);
+  async function begin(run: () => Promise<unknown>, keep = false, recovery?: (() => Promise<boolean>) | null): Promise<boolean> {
+    const viaRecovery = recovery === undefined ? () => begin(() => asRecoveryProof(run), true, null) : recovery;
+    toRecovery = viaRecovery;
+    again = () => begin(run, true, viaRecovery);
     if (!keep) {
       store.dismissCeremony();
       heldFollow = null;
@@ -185,8 +199,8 @@
   // same words have no switch: only typing them proves them.
   function startSwitch(o: { label: string; keep: boolean; rekey: boolean }) {
     store.noteAct({ act: "toToken", rekey: o.rekey, keepPassword: o.keep, fromFollow: false });
-    toRecovery = o.keep ? null : () => begin(() => Keys.BeginSwitchToToken(o.label, false, o.rekey, true), true);
-    void begin(() => Keys.BeginSwitchToToken(o.label, o.keep, o.rekey, false));
+    const viaRecovery = o.keep ? null : () => begin(() => Keys.BeginSwitchToToken(o.label, false, o.rekey, true), true, null);
+    void begin(() => Keys.BeginSwitchToToken(o.label, o.keep, o.rekey, false), false, viaRecovery);
   }
 
   // Add an unlock method… with a YubiKey chosen on a vault with a
@@ -205,14 +219,13 @@
   const row = $derived(passwordRow({ on: !!ent?.on, hasHardware: !!st?.hasHardwareSlot, hasStandalone: !!st?.hasPasswordSlot }));
 
   // Add an unlock method…, from the head, or from an end's next step
-  // (follow), which adds the new YubiKey first.
+  // (follow), which adds the new YubiKey first. It always opens on the
+  // list's first entry, the YubiKey, never on the kind chosen last time
+  // (lib/lockscreen addOpensOn; ruled 2026-11-29), with an empty name.
   function openAdd(follow = false) {
     fromFollow = follow;
-    if (follow) {
-      addKind = "token";
-      addLabel = "";
-    }
-    addKind = addKindFor(addKind, !!st?.hasHardwareSlot);
+    addKind = addOpensOn(!!st?.hasHardwareSlot);
+    addLabel = "";
     adding = true;
   }
 
@@ -229,24 +242,56 @@
   // greyed password switch (APP.md §13).
   function addRecoveryKey() {
     fromFollow = false;
-    addKind = "recovery";
+    addKind = addOpensOn(!!st?.hasHardwareSlot, "recovery");
     addLabel = "";
     adding = true;
   }
 
-  // An enrolment begins with a YubiKey of the vault as its proof wherever
+  // Every act begins with a YubiKey of the vault as its proof wherever
   // there is one (keys.go acquireUnlocked). Use recovery key instead begins
-  // it again with a recovery key (ruled 2026-10-27): LastAct carries no
-  // label and again re-runs the act as begun, so the start keeps this
-  // second closure beside it, which keeps the chain and the start as the
-  // first begin recorded them; the switch marks only withRecoveryKey.
+  // it again with a recovery key (ruled 2026-10-27 for an enrolment,
+  // 2026-11-29 for every act): LastAct carries no label and again re-runs
+  // the act as begun, so the start keeps this second closure beside it
+  // (begin), which keeps the chain and the start as the first begin
+  // recorded them; the switch marks only withRecoveryKey.
   let toRecovery = $state<(() => Promise<boolean>) | null>(null);
 
   function startEnroll(kind: "token" | "password" | "recovery", label: string) {
     store.noteAct({ act: "enroll", type: kind, fromFollow });
-    toRecovery = () => begin(() => Keys.BeginEnroll(kind, label, true), true);
-    void begin(() => Keys.BeginEnroll(kind, label, false));
+    void begin(() => Keys.BeginEnroll(kind, label, false), false, () => begin(() => Keys.BeginEnroll(kind, label, true), true, null));
   }
+
+  // ---- Rename… (ruled 2026-11-29) ---------------------------------------------
+
+  // The card whose Rename… was pressed, while its form stands; then, while
+  // its act runs, the name it had, which the ceremony dialog's title says
+  // (the cards are read again before that dialog is gone).
+  let renamingMethod = $state<SlotView | null>(null);
+  let renameFrom = $state("");
+
+  // The form's press: the form closes and the act begins, proved as every
+  // act on the page is (an act with no next step, so none is recorded); a
+  // YubiKey renamed to its default is proved by that YubiKey alone, so its
+  // act keeps no recovery-key switch (lib/rekey.ts renameNoSwitch).
+  function startRename(card: SlotView, label: string) {
+    renamingMethod = null;
+    renameFrom = card.label;
+    store.noteAct(null);
+    const id = card.recipientId;
+    void begin(() => Keys.BeginRename(id, label), false, renameNoSwitch(card, label) ? null : undefined);
+  }
+
+  // The end is quiet (ruled 2026-11-29): a rename's Done closes its dialog
+  // by itself and the foot says the name the core wrote. An end that
+  // carries more (a retirement that did not land) stands on its dialog as
+  // every act's does, and a failure stands with Start again.
+  $effect(() => {
+    const ended = c;
+    if (!ended || ended.kind !== "rename" || ended.step !== CeremonyStep.StepDone || ended.retireError) return;
+    const name = ended.slotLabel;
+    closeCeremony();
+    if (name) store.showDone(renamedLine(name));
+  });
 
   // The ceremony drawn while the switch cancels one and begins the next,
   // so that the dialog stays up until the new one's first event takes its
@@ -714,11 +759,12 @@
            inline rather than behind a ⋯ menu, since at 1024 the row holds
            both with room to spare, and a greyed *Remove…* keeps its reason
            one hover away instead of two presses. Where nothing hovers (a
-           touch screen) they always show. A method cannot be renamed:
-           there is no call for it. -->
+           touch screen) they always show. They fade in and out (app.css
+           .slot-acts; ruled 2026-11-29). A YubiKey and a recovery key
+           have Rename… before Remove…; a password's name is fixed. -->
       <ul class="slots">
         {#each store.slots as m (m.recipientId)}
-          <li class="slot" class:held={removing?.recipientId === m.recipientId}>
+          <li class="slot" class:held={removing?.recipientId === m.recipientId || renamingMethod?.recipientId === m.recipientId}>
             <div class="tile"><svg class="i"><use href="#{slotIcon(m.type)}" /></svg></div>
             <div class="body">
               <b>{m.label}</b>
@@ -726,13 +772,16 @@
             </div>
             <div class="slot-acts">
               {#if m.type === "recovery"}
-                <button type="button" class="btn sm" disabled={!unlocked} title={unlocked ? undefined : greyed} onclick={() => { const id = m.recipientId; store.noteAct(null); void begin(() => Keys.RevealRecoveryKey(id)); }}>{commandCopy.showRecoveryKey}</button>
+                <button type="button" class="btn sm" disabled={!unlocked} title={unlocked ? undefined : greyed} onclick={() => { const id = m.recipientId; store.noteAct(null); void begin(() => Keys.RevealRecoveryKey(id), false, null); }}>{commandCopy.showRecoveryKey}</button>
               {/if}
               {#if switchShown(m, !!st?.hasHardwareSlot)}
                 <!-- Switch to a YubiKey… (ruled 2026-11-07): on the card of
                      the method that goes, beside its Remove…, its
                      description as its title while it can be pressed. -->
                 <button type="button" class="btn sm" disabled={!!switchWhy} title={switchWhy ?? switchCopy.description} onclick={() => openSwitch()}>{commandCopy.switchToYubiKey}</button>
+              {/if}
+              {#if renameShown(m)}
+                <button type="button" class="btn sm" disabled={!unlocked || tampered} title={greyed} onclick={() => (renamingMethod = m)}>{commandCopy.rename}</button>
               {/if}
               <button type="button" class="btn sm" disabled={!m.removable || !unlocked || tampered} title={removeTitle(m)} onclick={() => openRemove(m)}>{commandCopy.removeUnlockMethod}</button>
             </div>
@@ -915,12 +964,12 @@
       <p>{dialogCopy.addUnlockMethod.passwordNext}</p>
     {:else}
       <div class="field">
-        <!-- The placeholder says what an empty field produces — a key is
-             named after its serial number by the core — and a recovery
-             key, which must be named, has none: an invented name there
-             read as a default already filled in. -->
-        <div class="field-top"><label for="ak-label">{addKind === "token" ? dialogCopy.addUnlockMethod.nameKey : dialogCopy.addUnlockMethod.nameRecovery}</label><span class="hint">{addKind === "token" ? dialogCopy.addUnlockMethod.optional : dialogCopy.addUnlockMethod.nameRecoveryHint}</span></div>
-        <input id="ak-label" class="input" bind:value={addLabel} maxlength="120" placeholder={addKind === "token" ? dialogCopy.addUnlockMethod.keyPlaceholder : undefined} use:fieldMenu />
+        <!-- The placeholder says what an empty field produces: a YubiKey
+             is named after its serial number by the core, a recovery key
+             "Recovery key", its ID telling it apart (ruled 2026-11-29: the
+             name is optional for both). -->
+        <div class="field-top"><label for="ak-label">{addKind === "token" ? dialogCopy.addUnlockMethod.nameKey : dialogCopy.addUnlockMethod.nameRecovery}</label><span class="hint">{dialogCopy.addUnlockMethod.optional}</span></div>
+        <input id="ak-label" class="input" bind:value={addLabel} maxlength="120" placeholder={addKind === "token" ? dialogCopy.addUnlockMethod.keyPlaceholder : dialogCopy.addUnlockMethod.recoveryPlaceholder} use:fieldMenu />
       </div>
     {/if}
     {#if addKind === "token" && ent?.on && !addPoints}
@@ -935,7 +984,7 @@
              is (switchGreyed), so a refusal never points back to it. -->
         <button type="button" class="btn accent" disabled={!!switchWhy} title={switchWhy} onclick={() => { adding = false; const label = addLabel; addLabel = ""; openSwitch(label); }}>{commandCopy.switchToYubiKey}</button>
       {:else}
-        <button type="button" class="btn accent" disabled={!addLabel && addKind === "recovery"} title={!addLabel && addKind === "recovery" ? dialogCopy.addUnlockMethod.needName : undefined} onclick={() => { adding = false; const kind = addKind, label = addKind === "password" ? "Password" : addLabel; startEnroll(kind, label); addLabel = ""; }}>{dialogCopy.addUnlockMethod.primary}</button>
+        <button type="button" class="btn accent" onclick={() => { adding = false; const kind = addKind, label = addKind === "password" ? "Password" : addLabel.trim(); startEnroll(kind, label); addLabel = ""; }}>{dialogCopy.addUnlockMethod.primary}</button>
       {/if}
       <button type="button" class="btn" onclick={() => (adding = false)}>{dialogCopy.cancel}</button>
     {/snippet}
@@ -978,6 +1027,11 @@
   <RenameVaultDialog name={vaultName} onclose={() => (renaming = false)} />
 {/if}
 
+{#if renamingMethod}
+  {@const card = renamingMethod}
+  <RenameMethodDialog {card} onclose={() => (renamingMethod = null)} onrename={(label) => startRename(card, label)} />
+{/if}
+
 {#if rotating}
   <!-- The body says what authorises the act: one unlock method proves it
        is you, a YubiKey wherever the vault has one (keys.go
@@ -1014,8 +1068,8 @@
     <RecoveryReveal url={c.slotLabel} kind={c.kind} vaultName={store.vaultName} recoveryId={c.recoveryId ?? ""} keep={{ promptId: c.promptId, index: c.keepIndex, count: c.keepCount, replaces: replacesLine(c) }} oncancel={() => void Vault.CancelUnlock()} />
   {/key}
 {:else if shownC}
-  <Dialog title={ceremonyTitleOf(shownC, recoveryKeys)} onclose={escapeCeremony} dismissable={store.ceremonyIsOver && !held}>
-    <CeremonyPanel c={shownC} onclose={closeCeremony} onagain={again ? () => void again?.() : undefined} {follow} onrecovery={(shownC.kind === "enroll" || shownC.kind === "toToken") && toRecovery ? () => void switchToRecovery() : undefined} />
+  <Dialog title={ceremonyTitleOf(shownC, recoveryKeys, renameFrom)} names={shownC.kind === "rename" ? [renameFrom] : []} onclose={escapeCeremony} dismissable={store.ceremonyIsOver && !held}>
+    <CeremonyPanel c={shownC} onclose={closeCeremony} onagain={again ? () => void again?.() : undefined} {follow} onrecovery={toRecovery ? () => void switchToRecovery() : undefined} />
   </Dialog>
 {/if}
 

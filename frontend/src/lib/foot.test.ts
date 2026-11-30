@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FileOutcome, OpView } from "./api";
 import { Code } from "./api";
-import { DONE_WAITING, backupLine, checkedLine, clearsDone, doneLine, fraction, latestOp, nextDone, pageOps, progressCaption, railMark, sayDone, standingNotices, staysUnlocked, timeLeft, track } from "./foot";
+import { DONE_WAITING, backupLine, checkedLine, renamedLine, clearsDone, doneLine, fraction, latestOp, nextDone, pageOps, progressCaption, railMark, sayDone, standingNotices, staysUnlocked, timeLeft, track } from "./foot";
 import type { Track } from "./foot";
 import { codeText, dialogCopy, doneCopy, footCopy, pendingCopy, reclaimedText, resultsCopy } from "./strings";
 
@@ -361,6 +361,14 @@ describe("the other endings the foot says", () => {
     expect(none).toEqual({ tone: "neutral", text: "No archive was checked" });
     expect(none.text).not.toMatch(/present/);
     expect(checkedLine({ probed: 0, missing: 0 }).tone).not.toBe("ok");
+  });
+
+  // An unlock method's Rename… ends quietly (ruled 2026-11-29): the foot
+  // says the name the core wrote, the default's included, with no action.
+  it("says the name an unlock method was renamed to", () => {
+    expect(renamedLine("Paper")).toEqual({ tone: "ok", text: "Renamed to Paper" });
+    expect(renamedLine("Recovery key").text).toBe("Renamed to Recovery key");
+    expect(renamedLine("YubiKey 35678166")).not.toHaveProperty("action");
   });
 
   it("says where a backup went, with the way to it", () => {

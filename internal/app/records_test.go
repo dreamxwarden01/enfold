@@ -84,7 +84,7 @@ func (h *harness) newArchive(name string) (string, string) {
 func (h *harness) exportBackup(path string) *Error {
 	h.t.Helper()
 	h.rec.reset()
-	if e := h.c.ExportBackup(path); e != nil {
+	if e := h.c.ExportBackup(path, false); e != nil {
 		return e
 	}
 	p := h.rec.waitCeremony(h.t, StepPassword, true)
@@ -100,7 +100,7 @@ func (h *harness) exportBackup(path string) *Error {
 func (h *harness) inspectRecords(path string) string {
 	h.t.Helper()
 	h.rec.reset()
-	if e := h.c.InspectRecords(path); e != nil {
+	if e := h.c.InspectRecords(path, false); e != nil {
 		h.t.Fatalf("inspect records: %v", e)
 	}
 	p := h.rec.waitCeremony(h.t, StepPassword, true)

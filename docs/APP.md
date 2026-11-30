@@ -437,6 +437,9 @@ WaitingForKey ──1 reader──▶ Probing ──match, password slot──�
     as the note on the step they wait in (WaitingForKey; Deriving, after the password): "the YubiKey
     is still answering the cancelled request — touch it, or pull it out, to end that now". Then
     they go on as if it had never been there: the card opened afresh, the PIN asked again.
+    An act begun again with a recovery key's proof after its YubiKey's proof was cancelled (the
+    page's switch, every act of the Vault page since 2026-11-29) is such a typed credential: it
+    begins at once, never `ceremony.in_progress`, and waits the touch out before it asks.
 - **A pulled key answers with Win32 codes first** (DESIGN trap 26). For a moment after the key
   is pulled — before the resource manager has noticed the reader go — the CCID driver fails the
   request on the wire with a Win32 device error, `ERROR_GEN_FAILURE` (0x1f) or
@@ -504,6 +507,14 @@ WaitingForKey ──1 reader──▶ Probing ──match, password slot──�
   core handles today (a byte path into the keystore was weighed and not taken: R4's normaliser
   takes a string, and a second one for this act would be one more place the same words could
   derive two keys). A recovery key's proof keeps nothing.
+- A recovery key typed — at the lock screen, for an act's proof, for an import or an incoming
+  file's own key — is parsed into one buffer the ceremony owns (`kdf.ParseRecoveryDigitsInto`,
+  the digits gathered in a fixed array zeroed as the parse returns) and handed to
+  `keystore.Unlock` by pointer, read in place and never copied into the credential: the buffer is
+  erased before every ask, right after every unlock it was handed to, whether the key opened or
+  was refused and asked again, and when the ceremony's flow returns, which covers a cancel or a
+  lock between the parse and the unlock (the rename audit of 2026-11-29, H3). As for a password,
+  the string the digits arrive as cannot be zeroed in Go.
 - No rotation is deferred (FORMAT §8), so there is no rewrap loop and no `SwapKey` between
   tokens at the lock screen. A recovered generation that is not the superblock's is reported
   through the vault's `Tampered` state with the tampering reason (FORMAT §6.2, R25) — a spliced
@@ -1697,23 +1708,31 @@ sentinel of every package with a catch-all `internal` — and services are regis
   vault never depends on a key that does not work, and a key in the reader is never enrolled by
   merely being there (ruling 2026-09-07, third hardware test) →
   `AddSlot`. A key's label left empty is its serial number ("YubiKey 12345678"), which tells one
-  from another; a password's is "Password"; a recovery key needs a name.
+  from another; a password's is "Password"; a recovery key's is "Recovery key" (since
+  2026-11-29, as the vault's first is: the key's ID, not its name, tells two apart).
   Sub-states mirror §2.2 plus `ManagementKey`, and `SwapKey` in two senses: the proving YubiKey
   to come out (no note), and a YubiKey that already unlocks the vault to come out
   (`vault.duplicate_slot` as the note, above). `BeginEnroll(recovery, label)` adds a recovery
   slot and shows its digits: the reveal, below.
 - **The reveal.** Every showing of a recovery key — after a create, after enrolling one, and
-  `RevealRecoveryKey(recipientID)` from the Vault page — ends its ceremony at
+  `RevealRecoveryKey(recipientID, withRecoveryKey)` from the Vault page — ends its ceremony at
   `StepRecovery` (a replacement's new recovery keys, shown before its commit, stand
   at `StepKeepKey` instead, §13) with the one-time URL in `SlotLabel` (§4) and the
   same dialog on the page, whichever view it is on. `RevealRecoveryKey` is a ceremony
   (`kind: reveal`; the dialog's title "Show the recovery key") that recovers the VMK
   through a protector exactly as a slot change does — the YubiKey's PIN and touch,
-  or the password; never the recovery key (the ruling: a protector authorises the
-  showing) — then unwraps the slot's escrow record (FORMAT R38), checks it against the slot's
-  own public key, and mints the URL. What can be refused before any prompt is:
-  `vault.slot_not_found` (not an active recovery slot), `vault.setup_needed` (a vault with
-  no protector — the reveal would have to ask the recovery key); after the unlock,
+  or the password, never a recovery key (DESIGN §5, the ruling of 2026-09-07, kept on
+  2026-11-29 as the third exception to *A recovery key proves every act*, below) — then unwraps
+  the slot's escrow record (FORMAT R38), checks it against the slot's own public key, and mints
+  the URL. What can be refused before any prompt is: `params` for `withRecoveryKey` true, before
+  anything else and on every vault, as any bad request is; `vault.slot_not_found` (not an active recovery slot), `vault.setup_needed` (a vault with
+  no protector — the reveal would have to ask the recovery key). That check releases the state
+  mutex before the act begins, so the rule is held twice more inside it (the rename audit of
+  2026-11-29, H1): the reveal's proof is a protector's alone (`actOpts.protectorOnly`), so a
+  vault whose last YubiKey or password went in between ends the act `vault.setup_needed` before
+  anything is asked, never with the recovery key the fallback of a vault with no protector would
+  ask; and before the escrow record is opened the act requires that the handle was opened by an
+  active YubiKey or standalone password record (`OpenedBy`), refusing any other. After the unlock,
   `vault.escrow_mismatch` (the kept key does not open its slot: refused, never shown). It writes
   nothing, but it holds the handle while the VMK is recovered (`keystore.Unlock` is not a read of
   the file's shared handle), so — as for a slot change — it waits for a running save, verify,
@@ -1747,11 +1766,59 @@ sentinel of every package with a catch-all `internal` — and services are regis
   a save after the digits were shown does not need the ceremony again; a token in a bound call
   is a capability to a value the page already fetched, not the value. Every recovery slot has
   its record from the commit that made it (FORMAT R38, registry version 3 only).
-- `RemoveSlot(recipientID, rekey, backupPath)` (refused before any ceremony, from the cached
+- **A recovery key proves every act** (ruled 2026-11-29) whose proof would be a YubiKey's. Each
+  act of the Vault page ends its call with `withRecoveryKey`: `RemoveSlot`, `RotateNow`,
+  `SetEntangled`, `ChangeEntangledPassword`, `ReplaceRecoveryKeys`, `RevealRecoveryKey`,
+  `ExportBackup`, `Vault.InspectRecords` and `BeginRename`, as `BeginEnroll` and
+  `BeginSwitchToToken` already did; true proves with one of the vault's recovery keys through
+  the one recovery path of the proof (`acquireUnlocked`), no card opened, and is refused before
+  the ceremony with `vault.no_recovery_slot` on a vault that holds none (after `vault.tampered`
+  where the act refuses a tampered vault) and with `params` at the three exceptions: the switch
+  with the same words, a YubiKey renamed to its default, and the reveal, a showing being a
+  protector's alone (DESIGN §5); the reveal keeps the argument so that a page asking it is
+  refused aloud rather than proved by a protector in silence. The core takes it on a vault with no YubiKey as
+  well (a password vault), where `BeginEnroll` answers `params`. With one standalone password no
+  reach is added: such a recovery key could already give that vault a YubiKey through *Switch to
+  a YubiKey…*. With a second standalone password the switch is refused (`vault.slot_policy`), so
+  there the removal of a password, the re-key, the replacement, the backup and *Rename…* by a
+  recovery key are authority the core gives since 2026-11-29 (§13); the page offers none of it,
+  its switch wanting a YubiKey. The checks before an act's ceremony on the vault's state release
+  the state mutex before the act begins, and most are skipped while the vault is not yet
+  Unlocked (the reveal refuses `vault.needs_unlock` itself; the arguments' checks are never
+  skipped); those that guard a rule the keystore would not itself refuse are
+  decided again inside the act from the handle that proved, before anything is asked of a card,
+  shown or written (the sweep of the rename audit of 2026-11-29): the reveal's protector (above),
+  the replacement's protector and freeze (§13), a YubiKey's default name and its one YubiKey
+  (`BeginRename`, below) and `BeginEnroll`'s refusal of a recovery key's proof on a vault with no
+  YubiKey. The rest spare a doomed prompt, the keystore refusing the same thing at the commit,
+  save two older gaps the audit's second pass named, closed by the change after this one: an
+  import's and a creation's "a vault is already here" (with a creation's `vault.kept` and
+  `archives.open`), decided before the hold that creates the ceremony and not under it, and a
+  removal's "another recovery key stays for the backup asked for", decided before the proof
+  alone; `FinishSetup` decides its own under the one hold that creates its
+  ceremony, and what another process changed in the file since is refused from the file
+  (`vault.slot_policy`, `vault.setup_password_on`).
+- `BeginRename(recipientID, label, withRecoveryKey)` (since 2026-11-29) is the act of kind
+  `rename`: a YubiKey's or a recovery key's new name. The name is inside the record's
+  authenticated wrap (FORMAT §6.1, R14), so the act proves first and then lands one commit that
+  re-wraps that record alone under the name, offline, its recipient ID, date, public keys and
+  escrow kept and the vault's key and generation untouched (`keystore.RenameSlot`), R41's
+  retirement after it; a name equal to the record's writes nothing. An empty `label` is the
+  default: "Recovery key" for a recovery key; for a YubiKey its serial's name, which only the
+  card can tell, so that act proves with that YubiKey alone — its slot the proof's only one,
+  named from the first event in `InsertLabel`, another YubiKey `NoMatch` (`token.no_key`) — and
+  the serial is read from the card that proved. Refused before any ceremony: `params` for an ID
+  that does not parse, a label `keystore.CheckLabel` refuses, the name the record has, the
+  standalone password's record (its name is fixed) and `withRecoveryKey` with a YubiKey's
+  default; `vault.tampered`, `vault.slot_not_found`, `token.no_service` (a YubiKey's default),
+  `vault.no_recovery_slot`. The default is decided again inside the act from the handle that
+  proved, so an unlock that ends between the check and the act cannot pass the exception by.
+  At `Done`, `SlotLabel` is the name the record now has.
+- `RemoveSlot(recipientID, rekey, backupPath, withRecoveryKey)` (refused before any ceremony, from the cached
   facts that grey *Remove*, with `vault.tampered`, `vault.slot_not_found` or the invariant's
-  reason; `rekey` re-keys the vault in the same commit, §13), `RotateNow(backupPath)`,
-  `ReplaceRecoveryKeys(backupPath)` (every recovery slot replaced and the vault re-keyed in one
-  ceremony and one commit, §13), `ExportBackup(path)` (which records `lastExportAt`, §13; the
+  reason; `rekey` re-keys the vault in the same commit, §13), `RotateNow(backupPath, withRecoveryKey)`,
+  `ReplaceRecoveryKeys(backupPath, withRecoveryKey)` (every recovery slot replaced and the vault re-keyed in one
+  ceremony and one commit, §13), `ExportBackup(path, withRecoveryKey)` (which records `lastExportAt`, §13; the
   "Export" of earlier drafts) — a `backupPath` that is not empty exports a backup inside the
   act's own ceremony after its change and its retiring commit, skipped while that retirement is
   still owed (§2.1), and the act still ends done when that export fails or is skipped; every
@@ -2202,8 +2269,9 @@ enrolment's second half, where the new YubiKey is asked for its PIN alone under 
 YubiKey's PIN", its own label on the chip (ruled 2026-11-06: the vault's password is not asked
 there, §3 Keys, and the form drew its field whenever the reader had been seen empty between the
 halves). The last try's bar there says its consequence alone — "Last try. A wrong PIN now blocks
-this YubiKey's PIN until it is reset." — save in the proof of *Add an unlock method…*, where §13's
-*The recovery-key proof* offers the recovery key: there the bar names the way out, "Last try. A
+this YubiKey's PIN until it is reset." — save where §13's *The recovery-key proof* offers the
+recovery key (every act's proof on a vault with a YubiKey and a recovery key, ruled 2026-11-29;
+an enrolment's alone before): there the bar names the way out, "Last try. A
 wrong PIN now blocks this YubiKey's PIN; your recovery key can prove it is you instead.", with
 *Use recovery key*, a small standard button, inside it as on the lock screen, and the button under
 the form goes (ruled 2026-11-06, overturning 2026-10-27's "neither of them a PIN's"). Blocked
@@ -2213,11 +2281,12 @@ sentence on a danger bar, what it means and, in an unlock, the way out — "It w
 PIN until it is reset; your recovery key still opens the vault." — and *Use recovery key*
 (accent) beside *Cancel* (ruled 2026-10-17; it was a title over a grey line, then a bar alone,
 then a lead that named no YubiKey over a caption and a bar that split one sentence). A dialog's
-Blocked is the same, save where the way out is offered: in the proof of *Add an unlock method…*
+Blocked is the same, save where the way out is offered: in the proof of any act that offers it
 (§13 *The recovery-key proof*) the bar reads "It will not accept a PIN until it is reset; your
 recovery key can prove it is you instead." over *Use recovery key* (accent) beside *Cancel*, as
-on the lock screen; wherever the switch is not offered (any other act, an enrolment's second
-half, a vault without a recovery key, an enrolment already begun with the switch) it says its
+on the lock screen; wherever the switch is not offered (an enrolment's second half, a vault
+without a recovery key, an act already begun with the switch, a YubiKey renamed to its default,
+*Show recovery key…*) it says its
 meaning alone, "It will not accept a PIN until it is reset.", over *Cancel* alone (ruled
 2026-11-06; a dialog offered no recovery key at a blocked PIN before). Where the dialog's
 Blocked or No match offers the way out and replaces the view that held the focus, the focus
@@ -2227,11 +2296,12 @@ bar's sentence, since its view crosses in without a role of its own (2026-11-06;
 to the document before).
 
 **The recovery key's step** (ruled 2026-10-17): the vault's name and "Type or paste the 48 digits
-from the sheet. The key ID at its top says which sheet it is.", the vault's recovery keys as a
-quiet list, the ID first, then the name's own words — "0303-0303 · printed, in the safe" — the
-kind the name repeats and the date left out, the date said only for a key named by its kind
-alone, "0404-0404 · added 2026-10-10" (ruled 2026-10-17; each line repeated "Recovery key —" and
-carried its date at the row's end, noisier than a list that says which sheet) — and the eight cells (Forms,
+from the sheet. The key ID at its top says which sheet it is.", the vault's recovery keys by ID
+alone — no date, no name — as an inline list in the mono face, several IDs to a line, each ID one
+run that never breaks inside itself (`white-space: nowrap`), so a long list wraps between IDs
+only (five IDs take two lines at 1086 × 694 and at 866 × 554), and Narrator reads them as a list,
+"This vault's recovery key IDs" (ruled 2026-11-29; from 2026-10-17 each line was the ID and the
+name's own words, the date said for a key named by its kind alone) — and the eight cells (Forms,
 below), drawn at the sub size in mono, unspaced, 40 px tall, four to a row — the six digits
 72 px wide in a cell of about 90, so its corners stay clear: a finished group that checks out
 wears a small accent tick in its top-right corner, 2 px in, one that fails a 2 px danger
@@ -2974,9 +3044,14 @@ line's *Unlock* while locked. Three sections, in the order they are read:
   vault with a YubiKey instead, use Switch to a YubiKey… on this card." after it, or on a
   YubiKey's card "To remove this YubiKey, add a new one or a recovery key first: the vault
   always keeps at least 2 unlock methods.", on the vault's last YubiKey's with "A password can
-  be added once the YubiKey is gone." after it, ruled 2026-11-07) — shown on hover and focus,
-  staying while that card's dialog is up, and always shown where nothing hovers. A method cannot
-  be renamed: no call does it. Then the rule line, then the *Password with every YubiKey* row
+  be added once the YubiKey is gone." after it, ruled 2026-11-07), and *Rename…* before it on a
+  YubiKey's card and a recovery key's (never on a password's, whose name is fixed; §13 *Rename…*,
+  ruled 2026-11-29) — shown on hover and focus, fading in over 160 ms and out over 220 ms on a
+  linear curve, a ruled exception to *Motion*'s "entering eases out" (ruled 2026-11-29: the
+  120 ms fade on the entering curve they had since phase 4a read as abrupt, that curve putting
+  most of an opacity change in its first frames; nothing under reduced motion, both durations
+  being zeroed there), still reachable by Tab, staying while that card's dialog is up,
+  and always shown where nothing hovers. Then the rule line, then the *Password with every YubiKey* row
   (§13; it read *Entangled password*), whose line names a vault with no YubiKey (§13).
 - **This vault**: *Name*, with *Rename…* beside it, a hyperlink button — the only place the name
   is edited — opening *Rename the vault*, a one-field form whose line reads "The name this PC
@@ -3547,11 +3622,15 @@ password opens the vault by itself, so the vault is only as strong as the passwo
 copy of the vault file can try passwords against it.** A YubiKey keeps it stronger: choose YubiKey
 above.", and, while the password with every YubiKey is on, the line "Password with every YubiKey
 ends here, since the vault has no YubiKey for it to go with." (ruled 2026-11-07, option A; the
-core ends the switch in the same commit, §13). A YubiKey's name is
-optional, in the create dialog and the enrol dialog alike, and its empty field says what an empty
-field produces — "Named after its serial number", the core's "YubiKey 12345678" — never an
-invented name that reads as a default already filled in; a recovery key's, which must be named,
-shows no placeholder at all (ruled 2026-10-14).
+core ends the switch in the same commit, §13). *Add an unlock method…* always opens on the list's
+first entry, the YubiKey, never on the kind chosen the last time; a command that presets a kind
+(*Add a recovery key*, an end's next step) opens on that one (ruled 2026-11-29). A YubiKey's name
+is optional, in the create dialog and the enrol dialog alike, and its empty field says what an
+empty field produces — "Named after its serial number", the core's "YubiKey 12345678" — never an
+invented name that reads as a default already filled in (ruled 2026-10-14). A recovery key's name
+is optional too, its field read as the YubiKey's — the hint "Optional", the placeholder "Recovery
+key", the core's default — and the primary never greyed for an empty name: the key's ID tells
+recovery keys apart (ruled 2026-11-29; it had to be named, its field with no placeholder).
 
 **Notices and their tiers** (ruled 2026-10-18, direction 9 of the design review: every notice
 was one amber bar, so a possible attack, a weakened guarantee and a repair that heals itself
@@ -3817,7 +3896,9 @@ answers at once and settles when left), *leave* 100 ms, *fast* 140 ms (enter), *
 (the only long one: a change of scene), *settle* 320 ms (the one deliberate pause, below),
 *gap* 60 ms (what arrives waits this long for what leaves), and *wash* 1200 ms (`--dur-wash`,
 the fade of a row an operation added, *Lists* below; ruled 2026-10-26). Entering eases out
-(`cubic-bezier(0.2, 0, 0, 1)`); a thing that travels away eases in; a crossfade's exit eases
+(`cubic-bezier(0.2, 0, 0, 1)`), save the Vault page's cards' commands, which fade on a linear
+curve, 160 ms in and 220 ms out (ruled 2026-11-29, *Vault page*: on the entering curve the fade
+read as none at all in the real window); a thing that travels away eases in; a crossfade's exit eases
 *out* — fast first, 80 ms for a page — so that no two texts share a spot at readable opacity,
 which is what a ghost is. Nothing travels more than 12 px; one thing moves at a time, staggered
 by at most 40 ms; nothing loops but the touch rings, the 14 px waiting ring of a preview on
@@ -4286,7 +4367,8 @@ transition starts, the tokens collapse to 0 — and the settle with them.
   no title line of its own: the dialog's title names the act (ruled 2026-10-14, after the title
   was printed twice). Its views are the lock screen's, chosen by the same rule and turned the
   same way: the key art while a YubiKey is waited for — "Insert a YubiKey that already unlocks
-  this vault" over the vault's YubiKeys by name, with "The new unlock method comes next." for an
+  this vault" over the vault's YubiKeys by name (a YubiKey renamed to its default: that one
+  alone), with "The new unlock method comes next." for an
   enrolment alone (the other acts prove it is you and say nothing of a next step) — two YubiKeys
   and one that is not the vault's as on the lock screen, the YubiKey's name as a chip, the PIN's
   fields with their reserved lines and the retries' inks, the last try's bar, a blocked PIN's
@@ -5008,7 +5090,8 @@ itself. Use Switch to a YubiKey… on the password's card." should the core's re
 page. The form, *Switch to a YubiKey?* (520 px, a form that opens on the checked answer of its
 password's question, its height not changing with the answers; where the window is too short its
 body scrolls under the fixed foot, as every dialog's does — 777 px of body in a 580 px view at
-1086 × 694 and a 440 px one at 866 × 554, the bar and its tick within the first 330 px), says
+1086 × 694 and a 440 px one at 866 × 554, the bar and its tick within the first 330 px; the
+owner accepted the scroll, 2026-11-27), says
 everything before anything is asked: "From now on the vault opens with a YubiKey and a password
 together: the YubiKey's PIN, then the password, then a touch. The password stops opening it by
 itself. The recovery key stays as it is." ("The recovery keys stay as they are."); while
@@ -5249,8 +5332,9 @@ time the session runs on, never a stored value the core clamps), ends the replac
 nothing changed; the backup block, unticked as it opens (ruled 2026-11-07; it was always
 ticked), its reason saying that every earlier backup then opens only
 with replaced recovery keys; and *Replace recovery keys* (accent; *Replace recovery key* for
-one) or *Replace, then back up*, and *Cancel*. `Keys.ReplaceRecoveryKeys(backupPath)` is one
-ceremony of kind `replace`: the proof (a YubiKey, else the password; never a recovery key);
+one) or *Replace, then back up*, and *Cancel*. `Keys.ReplaceRecoveryKeys(backupPath,
+withRecoveryKey)` is one ceremony of kind `replace`: the proof (a YubiKey, else the password,
+or a recovery key by the user's word, ruled 2026-11-29: *Use recovery key instead* below);
 then, for each old recovery key in the order the page lists them, a new recovery key made with
 the old one's label, its ID none that another unlock method or another new recovery key shows
 (FORMAT §18.4), and shown in the recovery key's dialog in keep mode (§6) until the user has kept
@@ -5279,52 +5363,104 @@ them to the user. Its next step is *Change…* where the password is on and was 
 earlier in the chain; otherwise it offers none. The backups card then says, until a new backup
 is recorded, that the last one "opens only with recovery keys this vault no longer has".
 
-**The recovery-key proof** (ruled 2026-10-27, narrowing 2026-10-17's "the dialogs offer no
-recovery key"). An act on this page proves with a recovery key in two cases only, besides a
-vault whose methods are all recovery keys, which proves every act with one as before, and
-besides *Switch to a YubiKey…* with a new password, which may be proved by one of the vault's
-recovery keys instead of the password (ruled 2026-11-07: `withRecoveryKey`, refused with
-`params` beside the same words, which only their typing proves). A
-re-keying removal of the vault's only YubiKey, with no standalone password: the YubiKey removed
-is not asked for and nothing else proves, so the proof is one of the vault's recovery keys, its
-note saying why ("One of this vault's recovery keys proves it is you, since the YubiKey being
-removed is not asked for."). And *Add an unlock method…* adding a YubiKey or a recovery key on a
-vault that has a YubiKey and a recovery key: wherever its proof waits on the user with the
+**The recovery-key proof** (ruled 2026-11-29, overturning 2026-10-17's "the dialogs offer no
+recovery key" and 2026-10-27's two cases). What a recovery key opens did not change: it has
+always opened the vault's key by itself, at the lock screen as in any reader of the format, and
+so everything the vault holds. What changed is what the app lets its holder do. Before, they
+reached the app's acts through the cases that existed (a removal of the vault's only YubiKey,
+an enrolment with no YubiKey at hand, *Switch to a YubiKey…* with a new password) and through a
+YubiKey of their own added first; but on a vault whose password with every YubiKey is on and
+unknown to them, the YubiKey they add inherits that password, so while the vault kept two or
+more YubiKeys they could not change or turn off the password, re-key the vault or remove a
+YubiKey; with one YubiKey they could, but only by first removing it with a re-keying removal,
+which a recovery key proved (2026-10-27), the vault of recovery keys alone it left proving the
+rest. On a vault with a second standalone password and no YubiKey they reached no act at all:
+the switch and a YubiKey's enrolment are refused there (`vault.slot_policy`), and a recovery
+key's proof of an enrolment is refused on a vault with no YubiKey (`params`, §3). Since
+2026-11-29 the app gives them the acts themselves: on a vault with two or more YubiKeys these
+are new authority, as is every act a vault of two passwords admits (§3), and on a vault with one
+YubiKey they no longer cost that YubiKey its place. The acts are: changing
+or turning off the password with every YubiKey without its current words, re-keying, replacing
+the recovery keys, exporting a backup and removing any unlock method the invariant allows (and,
+beside them, *Rename…* and the records import), all but the three exceptions below. Every act on
+this page whose proof would be a YubiKey's — *Add an unlock method…*, *Remove…* (a YubiKey's or a
+recovery key's), *Re-key vault…*, *Change…*, *Turn on…* and *Turn off…*, *Replace recovery keys…*,
+*Export backup…* and *Rename…*, and the records import's proof (*Import archives from a
+backup…*) — offers *Use recovery key instead* on a vault that holds a recovery key and a YubiKey that may prove it (not
+the one a re-keying removal leaves out), by one placement rule (`lib/lockscreen`
+`offersRecoverySwitch`, `recoverySwitchAt`): wherever the proof waits on the user with the
 YubiKey — the wait for a YubiKey of the vault, the PIN's form, alone or with the vault's
 password, after a wrong PIN too, and the vault's password asked alone after an accepted PIN and
 a wrong password — stands *Use recovery key instead*, a standard button (§6, Controls); on the
 last try the attention bar carries *Use recovery key* in its place, as the lock screen's does,
 and it is not drawn twice; at *No match* and at a blocked PIN *Use recovery key* is the accent
 beside *Cancel*, as on the lock screen, No match keeping the step's own line and Blocked's bar
-naming the way out (§6 names these exceptions) (ruled 2026-11-06, widening 2026-10-27's wait and
-*No match*). Never while the YubiKey is read, touched or derived from, never on the password
-prompt the merged form answers by itself, never in the second half (a blocked PIN there has
-*Cancel* alone), never for another act; pressed, the act is cancelled, the page waits until it
-has ended, as the lock screen's own switch does, and begins it again with `BeginEnroll(kind,
-label, true)`, the dialog staying up throughout, and the
-proof is the recovery key ("Your recovery key proves it is you instead of a YubiKey. The new
-YubiKey comes next."; reworded 2026-11-06 for the owner to confirm: it read "since no YubiKey of this vault is at hand"
-until the switch stood at a blocked PIN and under the password asked alone, where the YubiKey
-is still in the reader). A new YubiKey then comes at once, with no YubiKey to
+naming the way out (§6 names these exceptions) (ruled 2026-11-06 for an enrolment, widening
+2026-10-27's wait and *No match*). Never while the YubiKey is read, touched or derived from, never
+on the password prompt the merged form answers by itself, never in an enrolment's second half (a
+blocked PIN there has *Cancel* alone). The three exceptions: *Switch to a YubiKey…* with the
+same words, which only their typing proves (with a new password its proof is the vault's
+password, typed, and the switch stands under that form; ruled 2026-11-07); a YubiKey renamed to
+its default, which that YubiKey alone proves, its serial read from the card that proved; and
+*Show recovery key…*, whose wait, PIN's form, last try's bar, Blocked and No match all stand
+without it, as before 2026-11-29: a showing is a YubiKey's or the password's, never a recovery
+key's (DESIGN §5, the ruling of 2026-09-07, kept on 2026-11-29; the core answers `params`, §3).
+Pressed, the act is cancelled, the page waits until it has ended, as the lock screen's own switch does,
+and begins the same act again with `withRecoveryKey`, the last argument of every act's call
+(§3) — through the very closure its dialog handed the page (`lib/api.ts` `asRecoveryProof`) —
+the dialog staying up throughout, and the proof is the recovery key, its note saying the plain
+thing once: "Your recovery key proves it is you instead of a YubiKey.", with the act's own next
+step after it where it has one ("The new YubiKey comes next.", "The new recovery key comes
+next.", "You choose the password next." for *Change…* and *Turn on…*). A vault whose methods are
+all recovery keys proves with one, as before, every act it admits ("This vault has only its
+recovery keys, so one of them proves it is you."); it admits neither a showing nor *Replace
+recovery keys…*, both refused `vault.setup_needed` (no YubiKey or password to authorise a
+showing, none left to show a new key again), and both decided again inside the act from the
+handle that proved, so that an unlock or a removal that lands after the check changes neither
+(the rename audit of 2026-11-29, H1 and H2); its setup is *Finish setup*. A re-keying removal of the vault's
+only YubiKey, with no standalone password, proves with one too, its note saying why
+("One of this vault's recovery keys proves it is you, since the YubiKey being removed is not
+asked for."). The records import's proof is drawn by the merge dialog, which passes the switch
+the same way: pressed, the
+inspection is cancelled and `Vault.InspectRecords` begun again inside `asRecoveryProof`, the
+cancelled state held on the panel until the new one's first event, and taken once (*Start
+again* keeps the recovery key's proof; the switch is not offered again); this vault's recovery
+key proves it, and the file's own, when one is asked, is asked after it (§3). After an enrolment of a YubiKey proved so, a new YubiKey then comes at once, with no YubiKey to
 take out first — unless a YubiKey of the vault is in the reader, which is waited out as any
 YubiKey that already unlocks the vault is (§3 Keys, ruled 2026-11-06) — and the end says the
 next step: "Now remove the lost YubiKey: Remove… on its card asks why, and re-keys the vault
 when it was lost." A new recovery key is shown as any added
 one is, its caption saying "48 digits. They can be shown again from the Vault page only after
 you add a YubiKey or a password and prove it."; *Remove…* on the lost YubiKey is then enabled,
-which is how a user with no spare YubiKey yet withdraws the lost one. No other act, and no moment
-of these two but the proof's waits on the user, offers a recovery key; the showing of a recovery
-key is still authorised by a YubiKey or a password and never by a recovery key (DESIGN §5),
-though that YubiKey may itself have been added with a recovery key, which is why the replacement
-asks for unknown unlock methods to be removed. So the case the feature exists for — one YubiKey, lost, and one recovery
+which is how a user with no spare YubiKey yet withdraws the lost one. No moment of an act but the
+proof's waits on the user offers a recovery key; a YubiKey added with a recovery key is why the
+replacement asks for unknown unlock methods to be removed. So the case the feature exists for — one YubiKey, lost, and one recovery
 key — goes: unlock with the recovery key; add the new YubiKey, proving with the recovery key;
 remove the lost one, answered *Lost, stolen, or I am not sure*, proving with the new YubiKey and
 re-keying; with the password on, change it; then replace the recovery key. With no new YubiKey
 yet, a second recovery key added the same way lets the lost one be removed now.
 
 **The recovery key's ID** (FORMAT §18.4) is on the sheet, in the text file and at the reveal; the
-recovery prompt lists the vault's recovery slots as *label · ID · date* (`SlotView.CreatedAt`)
-so the right sheet is picked before a digit is typed.
+lock screen's recovery prompt lists the vault's recovery keys by ID alone (§6; ruled 2026-11-29,
+it listed *label · ID · date*) so the right sheet is picked before a digit is typed.
+
+**Rename…** (ruled 2026-11-29). Each YubiKey's and each recovery key's card has *Rename…*; the
+password's has none, its name being fixed. It opens the house's small rename form, *Rename
+<name>*: *Name*, holding the current name, all of it selected, bounded as every label is (120
+characters), with *Restore default*, a small standard button that empties it, and a placeholder
+that says what an empty name gives ("Recovery key"; "Named after its serial number"): an empty
+name is the default, here as at *Add an unlock method…*, and the name sent is trimmed. *Rename*
+is greyed while the name would not change (the one it has; the empty name on a recovery key
+already called "Recovery key"). The label is inside the record's authenticated wrap (FORMAT
+§6), so a rename is an act with a proof like every other on the page, under the dialog title
+*Rename <name>*: `Keys.BeginRename(recipientID, label, withRecoveryKey)` (§3) re-wraps that one
+record under the new label in one commit, the record keeping its identity — its recipient ID,
+its date, a recovery key's ID and escrow — and the vault its key and generation, landed as
+every slot-region change is, with no format change. A YubiKey renamed to its default is proved
+with that YubiKey, whose wait names it, another YubiKey being *No match* and no recovery key
+offered; the core reads its serial from the card that proved, "YubiKey <serial>". The end is
+quiet: the dialog closes by itself and the foot says "Renamed to <name>"; an end that carries
+more (a retirement that did not land) stands on its dialog, and a failure has *Start again*.
 
 **`lastExportAt`** is the settings file's (§3): an object `{vaultId, at, gen, recovery}` — the
 hex `vault_id` of the vault exported, Unix seconds, and since 2026-10-27 the VMK generation
@@ -5402,8 +5538,8 @@ its own R25 hash), `Vault.MergeRecords(handle, ids)` (a registry write on the se
 and `Vault.DiscardRecords(handle)`, `Keys.EntangledState()`, `Keys.SetEntangled(on, rekey,
 backupPath)` and `Keys.ChangeEntangledPassword(rekey, backupPath)` (ceremonies of kind
 `entangle` and, since 2026-10-27, `password`), since 2026-10-27
-`Keys.ReplaceRecoveryKeys(backupPath)` (a ceremony of kind `replace`) and the third argument of
-`Keys.BeginEnroll(kind, label, withRecoveryKey)` (the standalone password and the
+`Keys.ReplaceRecoveryKeys(backupPath, withRecoveryKey)` (a ceremony of kind `replace`) and the
+third argument of `Keys.BeginEnroll(kind, label, withRecoveryKey)` (the standalone password and the
 first way in are the only `Choose` prompts, each typed twice on the page and sent once under the
 one prompt — the first way in's in two fields of the create, restore or finish-setup dialog,
 which answer the ceremony's first `Choose` prompt from there, the rest in a second field under

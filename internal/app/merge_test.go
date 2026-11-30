@@ -121,7 +121,7 @@ func (h *harness) settleLock() {
 func (h *harness) inspectForeign(f *foreign) string {
 	h.t.Helper()
 	h.rec.reset()
-	if e := h.c.InspectRecords(f.path); e != nil {
+	if e := h.c.InspectRecords(f.path, false); e != nil {
 		h.t.Fatalf("inspect records: %v", e)
 	}
 	p := h.rec.waitCeremony(h.t, StepPassword, true)
@@ -239,7 +239,7 @@ func TestInspectRecordsOpensWithAHistoryVMK(t *testing.T) {
 		t.Fatal(e)
 	}
 	h.rec.reset()
-	if e := h.c.RotateNow(""); e != nil {
+	if e := h.c.RotateNow("", false); e != nil {
 		t.Fatalf("rotate: %v", e)
 	}
 	p := h.rec.waitCeremony(t, StepPassword, true)
@@ -271,7 +271,7 @@ func TestInspectRecordsAsksTheRecoveryKeyForALaterGeneration(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.rec.reset()
-	if e := h.c.RotateNow(""); e != nil {
+	if e := h.c.RotateNow("", false); e != nil {
 		t.Fatalf("rotate: %v", e)
 	}
 	p := h.rec.waitCeremony(t, StepPassword, true)
@@ -293,7 +293,7 @@ func TestInspectRecordsAsksTheRecoveryKeyForALaterGeneration(t *testing.T) {
 	h.rec.reset()
 	h.unlockWithPassword()
 	h.rec.reset()
-	if e := h.c.InspectRecords(later); e != nil {
+	if e := h.c.InspectRecords(later, false); e != nil {
 		t.Fatal(e)
 	}
 	pw := h.rec.waitCeremony(t, StepPassword, true)
@@ -325,7 +325,7 @@ func TestInspectRecordsReportsNotThisVaultRatherThanCorruption(t *testing.T) {
 	})
 	f.commit()
 	h.rec.reset()
-	if e := h.c.InspectRecords(other); e != nil {
+	if e := h.c.InspectRecords(other, false); e != nil {
 		t.Fatal(e)
 	}
 	p := h.rec.waitCeremony(t, StepPassword, true)

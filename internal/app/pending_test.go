@@ -311,7 +311,7 @@ func TestPendingTouchOfASlotChangeHoldsTheHandle(t *testing.T) {
 	// The next slot change — another kind — adopts: Touch at once, no PIN.
 	h.rec.reset()
 	before := len(h.rec.snapshot())
-	if e := h.c.ExportBackup(h.dir + "/backup.eks"); e != nil {
+	if e := h.c.ExportBackup(h.dir+"/backup.eks", false); e != nil {
 		t.Fatal(e)
 	}
 	touch := h.rec.waitCeremony(t, StepTouch, false)

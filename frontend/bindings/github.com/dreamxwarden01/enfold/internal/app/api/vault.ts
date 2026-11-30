@@ -95,10 +95,11 @@ export function InspectFile(path: string): $CancellablePromise<app$0.FileInfo> {
 /**
  * InspectRecords opens a backup or a vault over a staged copy for a merge:
  * a ceremony for this vault's VMK, ending with a handle in the ceremony
- * state's slotLabel. Nothing of that file is installed.
+ * state's slotLabel. Nothing of that file is installed. withRecoveryKey
+ * proves with one of this vault's recovery keys.
  */
-export function InspectRecords(path: string): $CancellablePromise<void> {
-    return $Call.ByID(1148297629, path);
+export function InspectRecords(path: string, withRecoveryKey: boolean): $CancellablePromise<void> {
+    return $Call.ByID(1148297629, path, withRecoveryKey);
 }
 
 /**

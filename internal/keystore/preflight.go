@@ -155,6 +155,36 @@ func fits(slots []format.SlotRecord, stand format.SlotRecord) error {
 	return nil
 }
 
+// admitRename is RenameSlot's preflight, for the record slots[idx] taking
+// label: the label (ErrParams), then the region's room for the record's
+// encoding under it (ErrFull), measured on the very encodings the commit
+// would write — the re-wrap changes no field's size, only the label's
+// length moves. Nothing secret is read and nothing derived.
+func admitRename(slots []format.SlotRecord, idx int, label string) error {
+	if err := CheckLabel(label); err != nil {
+		return err
+	}
+	n := format.MinSlotRegionLen
+	for i := range slots {
+		s := slots[i]
+		if i == idx {
+			s.Label = label
+		}
+		b, err := s.Encode()
+		if err != nil {
+			if i == idx {
+				return fmt.Errorf("%w: %v", ErrParams, err)
+			}
+			return err
+		}
+		n += len(b)
+	}
+	if n > format.SlotRegionSize {
+		return ErrFull
+	}
+	return nil
+}
+
 // CanAddSlot is AddSlot's verdict on spec decided from the records and the
 // header alone, with no VMK: nil when nothing in them refuses it. A
 // HardwareSlot's PublicKey may be nil — asked before the YubiKey has made

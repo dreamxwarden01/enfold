@@ -17,28 +17,12 @@
   import { store } from "../lib/state.svelte";
   import { ceremonyCopy } from "../lib/strings";
   import { nextMark } from "../lib/forms";
-  import { recoveryWords } from "../lib/format";
   import { RECOVERY_GROUPS, RECOVERY_GROUP_LEN, RECOVERY_SEPARATORS, recoveryGroupMarks, recoveryGroupProblem } from "../lib/validate";
-
-  // A recovery slot as the prompt lists it: ID first, then the label's own
-  // words, so the right sheet is picked before a digit is typed — the ID
-  // is what the sheet prints at its top (APP.md §13, ruled 2026-10-17;
-  // FORMAT.md §18.4). A quiet list: the kind the label repeats and the
-  // date are left out, the date kept only for a key with no words of its
-  // own (lib/format recoveryWords). The ID is derived by the core, once.
-  interface RecoverySlotLine {
-    label: string;
-    id: string;
-    createdAt: number;
-  }
 
   interface Props {
     promptId: string;
     note?: string;
     button?: string;
-    // slots: the vault's recovery keys, when the key asked for is one of
-    // them. Empty where it is another file's.
-    slots?: RecoverySlotLine[];
     // error: what the core said about the last key under this prompt.
     error?: string;
     // heading: the field's own label row. The lock screen's panel says
@@ -51,7 +35,7 @@
     // form (SecretInput's formId; APP.md §6, Controls).
     formId?: string;
   }
-  let { promptId, note = "", button = "Continue", slots = [], error = "", heading = true, cancel = null, formId }: Props = $props();
+  let { promptId, note = "", button = "Continue", error = "", heading = true, cancel = null, formId }: Props = $props();
   let groups = $state<string[]>(Array(RECOVERY_GROUPS).fill(""));
   let cells: HTMLInputElement[] = $state([]);
   let pressed = $state(false);
@@ -187,16 +171,6 @@
     <!-- The hint becomes the count of groups typed once typing starts. -->
     <div class="field-top"><span class="t-strong">Recovery key</span><span class="hint">{typed > 0 && progress ? progress : "48 digits, in 8 groups."}</span></div>
   {/if}
-  {#if slots.length}
-    <!-- Which sheet: the digits' checksum catches a mistyped group, the
-         ID catches the wrong sheet (FORMAT.md §18.4). -->
-    <ul class="keylist">
-      {#each slots as s (s.label + s.id + s.createdAt)}
-        {@const words = recoveryWords(s.label, s.createdAt)}
-        <li>{#if s.id}<span class="kl-id">{s.id}</span>{#if words}<span aria-hidden="true">·</span>{/if}{/if}{#if words}<span class="kl-label">{words}</span>{/if}</li>
-      {/each}
-    </ul>
-  {/if}
   <!-- A refused key is the key's fault, not a group's: the line under the
        cells says so, described to the whole group, and each cell keeps its
        own judgement (ruled 2026-10-17; every cell underlined read as eight
@@ -256,10 +230,6 @@
 
 <style>
   .cells { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s2); }
-  .keylist { list-style: none; margin: 0 0 var(--s2); padding: 0; display: flex; flex-direction: column; gap: var(--s1); }
-  .keylist li { display: flex; align-items: baseline; gap: var(--s2); font: var(--t-cap); color: var(--ink-2); min-width: 0; }
-  .kl-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .kl-id { font-family: var(--font-mono); letter-spacing: 0.04em; color: var(--ink); flex: none; }
   /* The digits at the sub size in mono, read back against paper (APP.md
      §6, ruled 2026-10-17): 20 px in a 40 px cell, four to a row, unspaced
      as the mock's — the mono's own advance keeps them apart — so the six

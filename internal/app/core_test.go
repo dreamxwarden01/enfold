@@ -1552,7 +1552,7 @@ func TestEnrollPasswordAndRemove(t *testing.T) {
 		t.Fatalf("enrollment locked the vault: %s", st.State)
 	}
 	h.rec.reset()
-	if e := h.c.RemoveSlot(second, false, ""); e != nil {
+	if e := h.c.RemoveSlot(second, false, "", false); e != nil {
 		t.Fatal(e)
 	}
 	p3 := h.rec.waitCeremony(t, StepPassword, true)

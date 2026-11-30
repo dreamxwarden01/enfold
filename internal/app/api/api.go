@@ -96,9 +96,10 @@ func (v *Vault) FinishSetup(kind, label string, entangle bool) error {
 
 // InspectRecords opens a backup or a vault over a staged copy for a merge:
 // a ceremony for this vault's VMK, ending with a handle in the ceremony
-// state's slotLabel. Nothing of that file is installed.
-func (v *Vault) InspectRecords(path string) error {
-	return asErr(v.c.InspectRecords(path))
+// state's slotLabel. Nothing of that file is installed. withRecoveryKey
+// proves with one of this vault's recovery keys.
+func (v *Vault) InspectRecords(path string, withRecoveryKey bool) error {
+	return asErr(v.c.InspectRecords(path, withRecoveryKey))
 }
 
 // IncomingRecords is the record list behind a merge handle, with whether
@@ -394,41 +395,57 @@ func (k *Keys) EntangledState() app.EntangledState { return k.c.EntangledState()
 // SetEntangled turns the vault's password on or off; turning it on asks
 // for the new password in the ceremony, and rekey re-keys the vault in the
 // same commit. Turning it off takes neither rekey nor a backup.
-func (k *Keys) SetEntangled(on, rekey bool, backupPath string) error {
-	return asErr(k.c.SetEntangled(on, rekey, backupPath))
+// withRecoveryKey, here and in every act below that takes it, proves with
+// one of the vault's recovery keys instead of a YubiKey (ruled 2026-11-29).
+func (k *Keys) SetEntangled(on, rekey bool, backupPath string, withRecoveryKey bool) error {
+	return asErr(k.c.SetEntangled(on, rekey, backupPath, withRecoveryKey))
 }
 
 // ChangeEntangledPassword replaces the vault's password; a ceremony, and the
 // old password is never a field. rekey re-keys the vault in the same commit;
 // a backupPath that is not empty exports a backup inside the ceremony, after
 // the change.
-func (k *Keys) ChangeEntangledPassword(rekey bool, backupPath string) error {
-	return asErr(k.c.ChangeEntangledPassword(rekey, backupPath))
+func (k *Keys) ChangeEntangledPassword(rekey bool, backupPath string, withRecoveryKey bool) error {
+	return asErr(k.c.ChangeEntangledPassword(rekey, backupPath, withRecoveryKey))
 }
 
 // RemoveSlot removes an unlock method; rekey re-keys the vault in the same
 // commit; backupPath as above.
-func (k *Keys) RemoveSlot(recipientID string, rekey bool, backupPath string) error {
-	return asErr(k.c.RemoveSlot(recipientID, rekey, backupPath))
+func (k *Keys) RemoveSlot(recipientID string, rekey bool, backupPath string, withRecoveryKey bool) error {
+	return asErr(k.c.RemoveSlot(recipientID, rekey, backupPath, withRecoveryKey))
+}
+
+// BeginRename gives a YubiKey or a recovery key a new name: a ceremony that
+// proves first, then one commit re-wrapping that record under the name. An
+// empty label is the default ("Recovery key"; a YubiKey's serial's name,
+// proved with that YubiKey alone, so withRecoveryKey is refused there).
+func (k *Keys) BeginRename(recipientID, label string, withRecoveryKey bool) error {
+	return asErr(k.c.BeginRename(recipientID, label, withRecoveryKey))
 }
 
 // RotateNow re-keys the vault; backupPath as above.
-func (k *Keys) RotateNow(backupPath string) error { return asErr(k.c.RotateNow(backupPath)) }
+func (k *Keys) RotateNow(backupPath string, withRecoveryKey bool) error {
+	return asErr(k.c.RotateNow(backupPath, withRecoveryKey))
+}
 
 // ReplaceRecoveryKeys makes as many new recovery keys as the vault has,
 // shows each to be kept, and on the user's confirmation replaces every old
 // one and re-keys the vault in one commit; backupPath as above. The digits
 // arrive over the one-time URL, never here.
-func (k *Keys) ReplaceRecoveryKeys(backupPath string) error {
-	return asErr(k.c.ReplaceRecoveryKeys(backupPath))
+func (k *Keys) ReplaceRecoveryKeys(backupPath string, withRecoveryKey bool) error {
+	return asErr(k.c.ReplaceRecoveryKeys(backupPath, withRecoveryKey))
 }
 
-func (k *Keys) ExportBackup(path string) error { return asErr(k.c.ExportBackup(path)) }
+func (k *Keys) ExportBackup(path string, withRecoveryKey bool) error {
+	return asErr(k.c.ExportBackup(path, withRecoveryKey))
+}
 
 // RevealRecoveryKey shows a recovery slot's key again, after a protector
-// unlock; the digits arrive over the one-time URL, never here.
-func (k *Keys) RevealRecoveryKey(recipientID string) error {
-	return asErr(k.c.RevealRecoveryKey(recipientID))
+// unlock (a YubiKey or the password); withRecoveryKey is refused params,
+// since a showing is never a recovery key's (DESIGN §5). The digits arrive
+// over the one-time URL, never here.
+func (k *Keys) RevealRecoveryKey(recipientID string, withRecoveryKey bool) error {
+	return asErr(k.c.RevealRecoveryKey(recipientID, withRecoveryKey))
 }
 
 // SaveRecoveryKey writes the key behind a reveal's handle to a path the

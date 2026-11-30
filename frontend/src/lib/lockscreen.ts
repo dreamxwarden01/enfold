@@ -521,8 +521,8 @@ export function typedProofLeads(f: { way: Way; shows: string; choose?: boolean; 
 
 // FootButton is one of a dialog ceremony's foot-band buttons, in their
 // order: the act first, the way out after it. "recovery" is Use recovery
-// key, the act at an enrolment's No match and at its blocked PIN where the
-// switch is offered; "another", Switch to a YubiKey…'s Use another YubiKey
+// key, the act at a proof's No match and at its blocked PIN where the
+// switch is offered (offersRecoverySwitch); "another", Switch to a YubiKey…'s Use another YubiKey
 // where the YubiKey inserted was refused in a way another could pass
 // (anotherAsked).
 export type FootButton = "continue" | "again" | "recovery" | "another" | "cancel" | "close";
@@ -534,11 +534,10 @@ export type FootButton = "continue" | "again" | "recovery" | "another" | "cancel
 // Cancel, as the lock screen's failure does, where the page can begin the
 // act again; anything else over has Close alone. At No match, where the
 // recovery-key switch is offered (recovery, offersRecoverySwitch), the
-// lock screen's own row: Use recovery key, then Cancel (ruled 2026-10-27,
-// the one exception to a dialog's No match holding Cancel alone). A
-// blocked PIN in the same proof has the same row, as the lock screen's
-// Blocked view does (ruled 2026-11-06, R8); without the switch it keeps
-// Cancel alone.
+// lock screen's own row: Use recovery key, then Cancel (ruled 2026-10-27
+// for an enrolment, 2026-11-29 for every act but the reveal). A blocked PIN in the same
+// proof has the same row, as the lock screen's Blocked view does (ruled
+// 2026-11-06, R8); without the switch either keeps Cancel alone.
 export function dialogFoot(f: { over: boolean; view: View; asks: boolean; again: boolean; recovery?: boolean; another?: boolean; step?: CeremonyStep }): FootButton[] {
   if (f.over) return f.view === "failed" && f.again ? ["again", "cancel"] : ["close"];
   if (f.another) return ["another", "cancel"];
@@ -606,8 +605,8 @@ export function endsWithMore(
 
 // provesFirst: the acts that prove it is you with an unlock method the
 // vault already has, so that their wait names the vault's YubiKeys (APP.md
-// §13).
-const PROVES_FIRST = new Set(["enroll", "remove", "rotate", "export", "reveal", "entangle", "password", "records", "replace"]);
+// §13); an unlock method's Rename… among them (ruled 2026-11-29).
+const PROVES_FIRST = new Set(["enroll", "remove", "rotate", "export", "reveal", "entangle", "password", "records", "replace", "rename"]);
 export function provesFirst(kind: string): boolean {
   return PROVES_FIRST.has(kind);
 }
@@ -622,34 +621,50 @@ export function choosesVaultPassword(kind: string): boolean {
 // before the change landed leaves the file as it was, and no backup is
 // written before the change — unless the save could not be confirmed or
 // another writer changed the file, which Broken says in its own words.
-const CHANGES = new Set(["remove", "password", "entangle", "rotate", "replace", "toToken"]);
+const CHANGES = new Set(["remove", "password", "entangle", "rotate", "replace", "toToken", "rename"]);
 export function nothingChanged(c: { kind: string; error?: string }): boolean {
   return CHANGES.has(c.kind) && c.error !== Code.CodeIndeterminate && c.error !== Code.CodeConflict;
 }
 
-// offersRecoverySwitch: Use recovery key instead is offered through an
-// enrolment's proof, and Use recovery key at its No match and its blocked
-// PIN (ruled 2026-10-27; where in the proof, recoverySwitchAt, ruled
-// 2026-11-06): an enrolment of a YubiKey or a recovery key, begun without
-// the switch, in its first half (the proof), on a vault
-// whose unlock methods hold a YubiKey and a recovery key. Never for another
-// act, whose dialog holds Cancel alone at No match (APP.md §6).
+// offersRecoverySwitch: Use recovery key instead is offered through the
+// proof of every act on the Vault page whose proof would be a YubiKey's,
+// and Use recovery key at its No match and its blocked PIN (ruled
+// 2026-11-29, widening 2026-10-27's enrolment; where in the proof,
+// recoverySwitchAt, ruled 2026-11-06): an act that proves first
+// (provesFirst), begun without the switch, in its first half (the proof),
+// on a vault whose unlock methods hold a recovery key and a YubiKey that
+// may prove it — not the one a re-keying removal leaves out (without),
+// which the core never asks for. The lock screen has always taken a
+// recovery key, and whoever holds one could already reach every act
+// through the cases that existed (the owner, 2026-11-29).
 //
-// Switch to a YubiKey… with a new password offers it too (ruled
-// 2026-11-07, O4): its proof is the vault's password, typed, so the switch
-// stands under that form (recoverySwitchAt's password asked alone) and the
-// recovery key proves it instead; never with the same words, which only
-// their typing proves, and never in its second half.
+// An enrolment keeps its own record of the switch (a, the act the page
+// began: withRecoveryKey once taken) and offers it for a YubiKey or a
+// recovery key only, since the core refuses a password's (keys.go
+// BeginEnroll). The three exceptions: Switch to a YubiKey… with the same
+// words, which only their typing proves (ruled 2026-11-07, O4; with a new
+// password its proof is the vault's password, typed, and the switch stands
+// under that form); a YubiKey renamed to its default, which is proved by
+// that YubiKey alone, its serial read from the card that proved
+// (insertLabel names it; ruled 2026-11-29): a recovery key has no serial to
+// give; and Show recovery key…, at every view and step, since a showing is
+// a YubiKey's or the password's and never a recovery key's (DESIGN §5, the
+// owner's ruling of 2026-09-07, kept 2026-11-29; the core refuses it,
+// keys.go RevealRecoveryKey).
 export function offersRecoverySwitch(
-  c: { kind: string },
+  c: { kind: string; insertLabel?: string; without?: string; choose?: boolean },
   a: { act: string; type?: string; withRecoveryKey?: boolean; keepPassword?: boolean } | null | undefined,
-  slots: readonly { type: string }[],
+  slots: readonly { type: string; recipientId?: string }[],
   second: boolean,
 ): boolean {
+  if (c.kind === "reveal") return false;
   if (c.kind === "toToken") return !!a && a.act === "toToken" && !a.withRecoveryKey && !a.keepPassword && !second;
-  if (c.kind !== "enroll" || !a || a.act !== "enroll" || a.withRecoveryKey || second) return false;
-  if (a.type !== "token" && a.type !== "recovery") return false;
-  return slots.some((s) => s.type === "hardware") && slots.some((s) => s.type === "recovery");
+  // A password being chosen (a change's, turning it on) is past the proof:
+  // the form there is the new password's, not the vault's asked again.
+  if (second || c.choose || !provesFirst(c.kind)) return false;
+  if (c.kind === "enroll" && (!a || a.act !== "enroll" || a.withRecoveryKey || (a.type !== "token" && a.type !== "recovery"))) return false;
+  if (c.kind === "rename" && c.insertLabel) return false;
+  return slots.some((s) => s.type === "hardware" && !(c.without && s.recipientId === c.without)) && slots.some((s) => s.type === "recovery");
 }
 
 // SwitchAt is where a dialog's ceremony draws the recovery-key switch:
@@ -776,10 +791,20 @@ export function addKinds(hasHardware: boolean): AddKind[] {
   return hasHardware ? ["token", "recovery"] : ["token", "password", "recovery"];
 }
 
-// addKindFor: the choice the list opens on, from the one remembered: a
-// remembered Password on a vault with a YubiKey falls back to the YubiKey.
+// addKindFor: the choice the list keeps while the dialog stands: a Password
+// chosen on a vault that has gained a YubiKey meanwhile falls back to the
+// YubiKey.
 export function addKindFor(kind: AddKind, hasHardware: boolean): AddKind {
   return addKinds(hasHardware).includes(kind) ? kind : "token";
+}
+
+// addOpensOn: the entry Add an unlock method… opens on (ruled 2026-11-29):
+// the list's first, the YubiKey, never the kind chosen the last time; a
+// command that presets a kind (Add a recovery key…, an end's next step)
+// opens on that one, where the list holds it.
+export function addOpensOn(hasHardware: boolean, preset?: AddKind): AddKind {
+  const kinds = addKinds(hasHardware);
+  return preset && kinds.includes(preset) ? preset : kinds[0];
 }
 
 // finishGreyed: the lock screen's Finish setting up… on a vault whose

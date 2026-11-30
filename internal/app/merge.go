@@ -55,15 +55,23 @@ type incomingSet struct {
 // first half of MergeRecords, which the barrier holds, so the barrier holds
 // it at its begin: an owed retirement refuses it before the proof and the
 // choice of archives rather than at the merge's write after both (FORMAT
-// R41, ruled 2026-10-27).
-func (c *Core) InspectRecords(path string) *Error {
+// R41, ruled 2026-10-27). withRecoveryKey proves with one of this vault's
+// recovery keys (ruled 2026-11-29); the incoming file's own key, when one
+// is asked, is asked after it.
+func (c *Core) InspectRecords(path string, withRecoveryKey bool) *Error {
 	if path == "" {
 		return coded(CodeParams)
 	}
 	if _, err := os.Stat(path); err != nil {
 		return c.fileError("inspect records", err)
 	}
-	return c.beginAs("records", actOpts{allowTampered: true}, func(cer *ceremony, unl *keystore.Unlocked) error {
+	c.mu.Lock()
+	e := c.recoveryProofRefusalLocked(withRecoveryKey, true)
+	c.mu.Unlock()
+	if e != nil {
+		return e
+	}
+	return c.beginAs("records", actOpts{allowTampered: true, recoveryProof: withRecoveryKey}, func(cer *ceremony, unl *keystore.Unlocked) error {
 		staged, serr := c.stage(path, c.inspectName())
 		if serr != nil {
 			return c.fileError("inspect records", serr)
@@ -139,7 +147,7 @@ func (cer *ceremony) foreignByItsOwnKey(unl *keystore.Unlocked, other *keystore.
 	if err != nil {
 		return nil, err
 	}
-	own, err := cer.unlockFile(other, keystore.RecoveryCredential{Key: rk}, nil)
+	own, err := cer.unlockFile(other, rk, nil) // erased once the keystore has answered (unlockWithCred)
 	if err != nil {
 		return nil, err
 	}

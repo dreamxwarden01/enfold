@@ -346,7 +346,7 @@ func (h *harness) confirmReplacement() {
 func (h *harness) replaceOnPassword(backupPath string) ([]string, CeremonyState) {
 	h.t.Helper()
 	h.rec.reset()
-	if e := h.c.ReplaceRecoveryKeys(backupPath); e != nil {
+	if e := h.c.ReplaceRecoveryKeys(backupPath, false); e != nil {
 		h.t.Fatalf("replace: %v", e)
 	}
 	h.proveWithPassword()
@@ -360,7 +360,7 @@ func (h *harness) replaceOnPassword(backupPath string) ([]string, CeremonyState)
 func (h *harness) removeOnPassword(id string, rekey bool, backupPath string) CeremonyState {
 	h.t.Helper()
 	h.rec.reset()
-	if e := h.c.RemoveSlot(id, rekey, backupPath); e != nil {
+	if e := h.c.RemoveSlot(id, rekey, backupPath, false); e != nil {
 		h.t.Fatalf("remove: %v", e)
 	}
 	h.proveWithPassword()
@@ -734,16 +734,16 @@ func TestRemoveSlotIsRefusedBeforeTheProof(t *testing.T) {
 		t.Fatal("the fixture: the password is removable")
 	}
 	mark := h.mark()
-	if e := h.c.RemoveSlot(pw.RecipientID, true, ""); !isCode(e, CodeInvariant) {
+	if e := h.c.RemoveSlot(pw.RecipientID, true, "", false); !isCode(e, CodeInvariant) {
 		t.Fatalf("a removal the invariant forbids: %v", e)
 	}
-	if e := h.c.RemoveSlot(strings.Repeat("ab", 16), true, ""); !isCode(e, CodeSlotNotFound) {
+	if e := h.c.RemoveSlot(strings.Repeat("ab", 16), true, "", false); !isCode(e, CodeSlotNotFound) {
 		t.Fatalf("an unknown slot: %v", e)
 	}
 	h.c.mu.Lock()
 	h.c.vault.tampered, h.c.vault.tamperedReason = keystore.ErrTampered, CodeTamperedHash
 	h.c.mu.Unlock()
-	if e := h.c.RemoveSlot(strings.Repeat("ab", 16), true, ""); !isCode(e, CodeVaultTampered) {
+	if e := h.c.RemoveSlot(strings.Repeat("ab", 16), true, "", false); !isCode(e, CodeVaultTampered) {
 		t.Fatalf("the freeze answers first: %v", e)
 	}
 	h.noCeremonySince(mark, "a refused removal")
@@ -765,7 +765,7 @@ func TestRemovingTheOnlyYubiKeyProvesWithARecoveryKey(t *testing.T) {
 	h, _, digits := setup()
 	a := h.slot("A").RecipientID
 	h.rec.reset()
-	if e := h.c.RemoveSlot(a, true, ""); e != nil {
+	if e := h.c.RemoveSlot(a, true, "", false); e != nil {
 		t.Fatal(e)
 	}
 	first := h.rec.waitFor(t, EventVaultCeremony, func(x any) bool {
@@ -792,7 +792,7 @@ func TestRemovingTheOnlyYubiKeyProvesWithARecoveryKey(t *testing.T) {
 	h2, cards2, _ := setup()
 	cards2.setReaders()
 	h2.rec.reset()
-	if e := h2.c.RemoveSlot(h2.slot("A").RecipientID, false, ""); e != nil {
+	if e := h2.c.RemoveSlot(h2.slot("A").RecipientID, false, "", false); e != nil {
 		t.Fatal(e)
 	}
 	wait := h2.rec.waitCeremony(t, StepWaitingForKey, false)
@@ -910,20 +910,20 @@ func TestBackupRefusals(t *testing.T) {
 	reserved := filepath.Join(h.dir, stagingName(incomingPrefix))
 	inData := filepath.Join(h.c.deps.DataDir, "backup.eks")
 	for _, p := range []string{reserved, inData} {
-		if e := h.c.RemoveSlot(second, true, p); !isCode(e, CodeParams) {
+		if e := h.c.RemoveSlot(second, true, p, false); !isCode(e, CodeParams) {
 			t.Fatalf("a backup at %s: %v", p, e)
 		}
-		if e := h.c.RotateNow(p); !isCode(e, CodeParams) {
+		if e := h.c.RotateNow(p, false); !isCode(e, CodeParams) {
 			t.Fatalf("a re-key's backup at %s: %v", p, e)
 		}
-		if e := h.c.ReplaceRecoveryKeys(p); !isCode(e, CodeParams) {
+		if e := h.c.ReplaceRecoveryKeys(p, false); !isCode(e, CodeParams) {
 			t.Fatalf("a replacement's backup at %s: %v", p, e)
 		}
 	}
-	if e := h.c.SetEntangled(false, true, ""); !isCode(e, CodeParams) {
+	if e := h.c.SetEntangled(false, true, "", false); !isCode(e, CodeParams) {
 		t.Fatalf("turning the password off with a re-key: %v", e)
 	}
-	if e := h.c.SetEntangled(false, false, filepath.Join(h.dir, "b.eks")); !isCode(e, CodeParams) {
+	if e := h.c.SetEntangled(false, false, filepath.Join(h.dir, "b.eks"), false); !isCode(e, CodeParams) {
 		t.Fatalf("turning the password off with a backup: %v", e)
 	}
 	h.noCeremonySince(mark, "a refused backup")
@@ -936,7 +936,7 @@ func TestBackupRefusals(t *testing.T) {
 		keystore.HardwareSlot{PublicKey: pubA, Label: "A"}, keystore.HardwareSlot{PublicKey: pubB, Label: "B"}, r)
 	hw.unlockWithToken()
 	mark = hw.mark()
-	if e := hw.c.RemoveSlot(hw.slot("Paper").RecipientID, false, filepath.Join(hw.dir, "b.eks")); !isCode(e, CodeNoRecoverySlot) {
+	if e := hw.c.RemoveSlot(hw.slot("Paper").RecipientID, false, filepath.Join(hw.dir, "b.eks"), false); !isCode(e, CodeNoRecoverySlot) {
 		t.Fatalf("a backup with no recovery key left: %v", e)
 	}
 	hw.noCeremonySince(mark, "a backup with no recovery key")
@@ -1257,7 +1257,7 @@ func TestChangeEntangledPasswordAndRekey(t *testing.T) {
 	h.unlockWithToken()
 	mark := h.mark()
 	h.rec.reset()
-	if e := h.c.ChangeEntangledPassword(true, ""); e != nil {
+	if e := h.c.ChangeEntangledPassword(true, "", false); e != nil {
 		t.Fatal(e)
 	}
 	h.answerTokenUnlock("123456")
@@ -1312,7 +1312,7 @@ func TestChangeEntangledPasswordWithoutRekey(t *testing.T) {
 	h.unlockWithToken()
 	mark := h.mark()
 	h.rec.reset()
-	if e := h.c.ChangeEntangledPassword(false, ""); e != nil {
+	if e := h.c.ChangeEntangledPassword(false, "", false); e != nil {
 		t.Fatal(e)
 	}
 	h.answerTokenUnlock("123456")
@@ -1334,7 +1334,7 @@ func TestTurnOnAndRekey(t *testing.T) {
 	h.unlockWithToken()
 	mark := h.mark()
 	h.rec.reset()
-	if e := h.c.SetEntangled(true, true, ""); e != nil {
+	if e := h.c.SetEntangled(true, true, "", false); e != nil {
 		t.Fatal(e)
 	}
 	h.answerTokenUnlock("123456")
@@ -1369,7 +1369,7 @@ func TestTurnOnAndRekey(t *testing.T) {
 	plain, _, _ := entangledHarness(t, "")
 	plain.unlockWithToken()
 	plain.rec.reset()
-	if e := plain.c.SetEntangled(true, false, ""); e != nil {
+	if e := plain.c.SetEntangled(true, false, "", false); e != nil {
 		t.Fatal(e)
 	}
 	plain.answerTokenUnlock("123456")
@@ -1388,7 +1388,7 @@ func TestRotateNowBacksUpAfter(t *testing.T) {
 	path := filepath.Join(h.dir, "backup.eks")
 	rotate := func() CeremonyState {
 		h.rec.reset()
-		if e := h.c.RotateNow(path); e != nil {
+		if e := h.c.RotateNow(path, false); e != nil {
 			t.Fatal(e)
 		}
 		h.proveWithPassword()
@@ -1460,7 +1460,7 @@ func TestVaultErrMapsAFileThatDoesNotOpen(t *testing.T) {
 	}
 	before := fileBytes(t, h.vault)
 	h.rec.reset()
-	if e := h.c.RotateNow(""); e != nil {
+	if e := h.c.RotateNow("", false); e != nil {
 		t.Fatal(e)
 	}
 	h.proveWithPassword()
@@ -1482,7 +1482,7 @@ func TestInspectFileSaysReKeyedSince(t *testing.T) {
 		t.Fatal(e)
 	}
 	h.rec.reset()
-	if e := h.c.RotateNow(""); e != nil {
+	if e := h.c.RotateNow("", false); e != nil {
 		t.Fatal(e)
 	}
 	h.proveWithPassword()
@@ -1532,7 +1532,7 @@ func TestReplaceRecoveryKeysIsOneCeremony(t *testing.T) {
 	before := fileBytes(t, h.vault)
 	mark := h.mark()
 	h.rec.reset()
-	if e := h.c.ReplaceRecoveryKeys(""); e != nil {
+	if e := h.c.ReplaceRecoveryKeys("", false); e != nil {
 		t.Fatal(e)
 	}
 	h.proveWithPassword()
@@ -1605,7 +1605,7 @@ func TestReplaceRecoveryKeysKeepsTheCountAndTheLabels(t *testing.T) {
 	h, _ := replaceHarness(t)
 	olds := h.recoveryViews()
 	h.rec.reset()
-	if e := h.c.ReplaceRecoveryKeys(""); e != nil {
+	if e := h.c.ReplaceRecoveryKeys("", false); e != nil {
 		t.Fatal(e)
 	}
 	h.proveWithPassword()
@@ -1683,7 +1683,7 @@ func TestReplaceRecoveryKeysCancelledChangesNothing(t *testing.T) {
 			before := fileBytes(t, h.vault)
 			mark := h.mark()
 			h.rec.reset()
-			if e := h.c.ReplaceRecoveryKeys(""); e != nil {
+			if e := h.c.ReplaceRecoveryKeys("", false); e != nil {
 				t.Fatal(e)
 			}
 			h.proveWithPassword()
@@ -1789,14 +1789,14 @@ func TestReplaceRecoveryKeysRefusedBeforeTheProof(t *testing.T) {
 	only := rekeyHarness(t, nil, "", d1, r1, r2)
 	only.unlockWithRecovery(d1)
 	mark := only.mark()
-	if e := only.c.ReplaceRecoveryKeys(""); !isCode(e, CodeSetupNeeded) {
+	if e := only.c.ReplaceRecoveryKeys("", false); !isCode(e, CodeSetupNeeded) {
 		t.Fatalf("recovery keys alone: %v", e)
 	}
 	only.noCeremonySince(mark, "a refused replacement")
 
 	c2, rec2 := hardwareOnlyCore(t)
 	n := len(rec2.snapshot())
-	if e := c2.ReplaceRecoveryKeys(""); !isCode(e, CodeNoRecoverySlot) {
+	if e := c2.ReplaceRecoveryKeys("", false); !isCode(e, CodeNoRecoverySlot) {
 		t.Fatalf("no recovery key: %v", e)
 	}
 	for _, e := range rec2.snapshot()[n:] {
@@ -1808,13 +1808,13 @@ func TestReplaceRecoveryKeysRefusedBeforeTheProof(t *testing.T) {
 	h := newHarness(t, nil, nil)
 	h.unlockWithPassword()
 	mark = h.mark()
-	if e := h.c.ReplaceRecoveryKeys(filepath.Join(h.c.deps.DataDir, "b.eks")); !isCode(e, CodeParams) {
+	if e := h.c.ReplaceRecoveryKeys(filepath.Join(h.c.deps.DataDir, "b.eks"), false); !isCode(e, CodeParams) {
 		t.Fatalf("a backup in the data folder: %v", e)
 	}
 	h.c.mu.Lock()
 	h.c.vault.tampered, h.c.vault.tamperedReason = keystore.ErrTampered, CodeTamperedHash
 	h.c.mu.Unlock()
-	if e := h.c.ReplaceRecoveryKeys(""); !isCode(e, CodeVaultTampered) {
+	if e := h.c.ReplaceRecoveryKeys("", false); !isCode(e, CodeVaultTampered) {
 		t.Fatalf("tampered: %v", e)
 	}
 	h.noCeremonySince(mark, "a refused replacement")
@@ -2006,7 +2006,7 @@ func TestTheLostYubiKeyScenario(t *testing.T) {
 		h.c.SubmitSecret("password", pw.PromptID, password)
 	}
 	h.rec.reset()
-	if e := h.c.RemoveSlot(hexID(ridA), true, ""); e != nil {
+	if e := h.c.RemoveSlot(hexID(ridA), true, "", false); e != nil {
 		t.Fatal(e)
 	}
 	wait := h.rec.waitFor(t, EventVaultCeremony, func(x any) bool {
@@ -2024,7 +2024,7 @@ func TestTheLostYubiKeyScenario(t *testing.T) {
 	keep(ridA, ridR)
 
 	h.rec.reset()
-	if e := h.c.ChangeEntangledPassword(true, ""); e != nil {
+	if e := h.c.ChangeEntangledPassword(true, "", false); e != nil {
 		t.Fatal(e)
 	}
 	answerB("the first password")
@@ -2036,7 +2036,7 @@ func TestTheLostYubiKeyScenario(t *testing.T) {
 	keep(ridA, ridR)
 
 	h.rec.reset()
-	if e := h.c.ReplaceRecoveryKeys(""); e != nil {
+	if e := h.c.ReplaceRecoveryKeys("", false); e != nil {
 		t.Fatal(e)
 	}
 	answerB("the second password")
@@ -2109,7 +2109,7 @@ func TestRemovingAPasswordProvesWithThePassword(t *testing.T) {
 	h.unlockWithPassword()
 	mark := h.mark()
 	h.rec.reset()
-	if e := h.c.RemoveSlot(h.slot("Password").RecipientID, true, ""); e != nil {
+	if e := h.c.RemoveSlot(h.slot("Password").RecipientID, true, "", false); e != nil {
 		t.Fatal(e)
 	}
 	first := h.rec.waitFor(t, EventVaultCeremony, func(x any) bool {
@@ -2143,7 +2143,7 @@ func lostOnlyHarness(t *testing.T, password string) (*harness, *fakeCards) {
 	h := rekeyHarness(t, cards, password, d1, keystore.HardwareSlot{PublicKey: pubA, Label: "A"}, r1, r2)
 	h.unlockWithToken()
 	h.rec.reset()
-	if e := h.c.RemoveSlot(h.slot("A").RecipientID, true, ""); e != nil {
+	if e := h.c.RemoveSlot(h.slot("A").RecipientID, true, "", false); e != nil {
 		t.Fatal(e)
 	}
 	h.answerRecovery(d1)
@@ -2225,13 +2225,13 @@ func newBarrierVault(t *testing.T) *barrierVault {
 	}
 	v.backup = filepath.Join(h.dir, "backup.eks")
 	h.rec.reset()
-	if e := h.c.ExportBackup(v.backup); e != nil {
+	if e := h.c.ExportBackup(v.backup, false); e != nil {
 		t.Fatal(e)
 	}
 	h.answerTokenUnlock("123456")
 	h.done()
 	h.rec.reset()
-	if e := h.c.InspectRecords(v.backup); e != nil {
+	if e := h.c.InspectRecords(v.backup, false); e != nil {
 		t.Fatal(e)
 	}
 	h.answerTokenUnlock("123456")
@@ -2248,7 +2248,7 @@ func newBarrierVault(t *testing.T) *barrierVault {
 	v.f = installSwitch(t)
 	h.c.seams.committed = func() { v.f.set(everyRegion) }
 	h.rec.reset()
-	if e := h.c.RemoveSlot(h.slot("R2").RecipientID, false, ""); e != nil {
+	if e := h.c.RemoveSlot(h.slot("R2").RecipientID, false, "", false); e != nil {
 		t.Fatal(e)
 	}
 	h.answerTokenUnlock("123456")
@@ -2341,17 +2341,17 @@ func TestARegistryMutationWhileOwedFinishesFirst(t *testing.T) {
 		t.Fatalf("the refused delete removed the file: %v", err)
 	}
 	exportPath := filepath.Join(h.dir, "second.eks")
-	refused("ExportBackup", func() *Error { return h.c.ExportBackup(exportPath) }, CodeRetireOwed)
+	refused("ExportBackup", func() *Error { return h.c.ExportBackup(exportPath, false) }, CodeRetireOwed)
 	if _, err := os.Stat(exportPath); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal("the refused export left a file")
 	}
-	refused("InspectRecords", func() *Error { return h.c.InspectRecords(v.backup) }, CodeRetireOwed)
-	refused("RemoveSlot", func() *Error { return h.c.RemoveSlot(h.slot("B").RecipientID, false, "") }, CodeRetireOwed)
-	refused("RotateNow", func() *Error { return h.c.RotateNow("") }, CodeRetireOwed)
-	refused("ChangeEntangledPassword", func() *Error { return h.c.ChangeEntangledPassword(false, "") }, CodeRetireOwed)
-	refused("SetEntangled", func() *Error { return h.c.SetEntangled(false, false, "") }, CodeRetireOwed)
+	refused("InspectRecords", func() *Error { return h.c.InspectRecords(v.backup, false) }, CodeRetireOwed)
+	refused("RemoveSlot", func() *Error { return h.c.RemoveSlot(h.slot("B").RecipientID, false, "", false) }, CodeRetireOwed)
+	refused("RotateNow", func() *Error { return h.c.RotateNow("", false) }, CodeRetireOwed)
+	refused("ChangeEntangledPassword", func() *Error { return h.c.ChangeEntangledPassword(false, "", false) }, CodeRetireOwed)
+	refused("SetEntangled", func() *Error { return h.c.SetEntangled(false, false, "", false) }, CodeRetireOwed)
 	refused("BeginEnroll", func() *Error { return h.c.BeginEnroll(EnrollOptions{Kind: EnrollRecovery, Label: "x"}) }, CodeRetireOwed)
-	refused("ReplaceRecoveryKeys", func() *Error { return h.c.ReplaceRecoveryKeys("") }, CodeRetireOwed)
+	refused("ReplaceRecoveryKeys", func() *Error { return h.c.ReplaceRecoveryKeys("", false) }, CodeRetireOwed)
 	closeAll(t, h)
 	refused("MergeRecords", func() *Error { return h.c.MergeRecords(v.handle, v.ids) }, CodeRetireOwed)
 
@@ -2439,14 +2439,14 @@ func TestARegistryMutationWhileOwedFinishesFirst(t *testing.T) {
 		what string
 		call func() *Error
 	}{
-		{"ExportBackup", func() *Error { return h.c.ExportBackup(exportPath) }},
-		{"InspectRecords", func() *Error { return h.c.InspectRecords(v.backup) }},
-		{"RemoveSlot", func() *Error { return h.c.RemoveSlot(h.slot("B").RecipientID, false, "") }},
-		{"RotateNow", func() *Error { return h.c.RotateNow("") }},
-		{"ChangeEntangledPassword", func() *Error { return h.c.ChangeEntangledPassword(false, "") }},
-		{"SetEntangled", func() *Error { return h.c.SetEntangled(false, false, "") }},
+		{"ExportBackup", func() *Error { return h.c.ExportBackup(exportPath, false) }},
+		{"InspectRecords", func() *Error { return h.c.InspectRecords(v.backup, false) }},
+		{"RemoveSlot", func() *Error { return h.c.RemoveSlot(h.slot("B").RecipientID, false, "", false) }},
+		{"RotateNow", func() *Error { return h.c.RotateNow("", false) }},
+		{"ChangeEntangledPassword", func() *Error { return h.c.ChangeEntangledPassword(false, "", false) }},
+		{"SetEntangled", func() *Error { return h.c.SetEntangled(false, false, "", false) }},
 		{"BeginEnroll", func() *Error { return h.c.BeginEnroll(EnrollOptions{Kind: EnrollRecovery, Label: "x"}) }},
-		{"ReplaceRecoveryKeys", func() *Error { return h.c.ReplaceRecoveryKeys("") }},
+		{"ReplaceRecoveryKeys", func() *Error { return h.c.ReplaceRecoveryKeys("", false) }},
 	}
 	for _, b := range begins {
 		h.rec.reset()
@@ -2707,7 +2707,7 @@ func TestATamperedVaultThatOwesStaysReadable(t *testing.T) {
 		if _, e := h.c.CreateArchive(filepath.Join(h.dir, "c.enf"), "C", compressionNormal); e != nil {
 			t.Fatalf("a create on a Tampered vault that owes nothing: %v", e)
 		}
-		if e := h.c.RemoveSlot(strings.Repeat("ab", 16), false, ""); !isCode(e, CodeVaultTampered) {
+		if e := h.c.RemoveSlot(strings.Repeat("ab", 16), false, "", false); !isCode(e, CodeVaultTampered) {
 			t.Fatalf("a removal on a Tampered vault: %v", e)
 		}
 	})
@@ -2785,8 +2785,8 @@ func TestATamperedVaultThatOwesStaysReadable(t *testing.T) {
 		refused("CreateArchive", create)
 		refused("ForgetArchive", func() *Error { return h.c.ForgetArchive(id) })
 		refused("RotateKey", func() *Error { _, e := h.c.RotateKey(id); return e })
-		refused("InspectRecords", func() *Error { return h.c.InspectRecords(backup) })
-		refused("ExportBackup", func() *Error { return h.c.ExportBackup(filepath.Join(h.dir, "b2.eks")) })
+		refused("InspectRecords", func() *Error { return h.c.InspectRecords(backup, false) })
+		refused("ExportBackup", func() *Error { return h.c.ExportBackup(filepath.Join(h.dir, "b2.eks"), false) })
 		if o := h.add(t, id, rootID, PolicySkip, h.src(t, "three.txt", "three")); o.Error != "" {
 			t.Fatalf("an add: %+v", o)
 		}
@@ -3176,7 +3176,7 @@ func TestTheBackupWaitsForACompleteRetirement(t *testing.T) {
 	if stamp != nil || h.c.LastExportAt() != 0 {
 		t.Fatalf("the stamp moved: %+v", stamp)
 	}
-	if e := h.c.ExportBackup(path); !isCode(e, CodeRetireOwed) {
+	if e := h.c.ExportBackup(path, false); !isCode(e, CodeRetireOwed) {
 		t.Fatalf("an export while owed: %v", e)
 	}
 	h.c.seams.failAt = nil
@@ -3209,7 +3209,7 @@ func TestADeleteHoldsSlotChangesWhileItRemovesTheFile(t *testing.T) {
 	go func() { done <- h.c.DeleteArchive(id, true) }()
 	<-entered
 	second := h.slot("Second").RecipientID
-	if e := h.c.RemoveSlot(second, true, ""); !isCode(e, CodeOpRunning) {
+	if e := h.c.RemoveSlot(second, true, "", false); !isCode(e, CodeOpRunning) {
 		t.Fatalf("a removal during a delete: %v", e)
 	}
 	close(release)
@@ -3236,7 +3236,7 @@ func TestTheCommittedFactsRideTheEnd(t *testing.T) {
 		keystore.HardwareSlot{PublicKey: pubA, Label: "A"}, keystore.HardwareSlot{PublicKey: pubB, Label: "B"}, r)
 	h.unlockWithToken()
 	h.rec.reset()
-	if e := h.c.RemoveSlot(h.slot("Paper").RecipientID, true, ""); e != nil {
+	if e := h.c.RemoveSlot(h.slot("Paper").RecipientID, true, "", false); e != nil {
 		t.Fatal(e)
 	}
 	h.answerTokenUnlock("123456")
@@ -3355,7 +3355,7 @@ func TestTheBarrierLeavesACeremonysHandleAlone(t *testing.T) {
 				<-release
 			}
 			h.rec.reset()
-			if e := h.c.RemoveSlot(h.slot("Second").RecipientID, false, ""); e != nil {
+			if e := h.c.RemoveSlot(h.slot("Second").RecipientID, false, "", false); e != nil {
 				t.Fatal(e)
 			}
 			h.proveWithPassword()
@@ -3419,7 +3419,7 @@ func TestTheBarrierLeavesACeremonysHandleAlone(t *testing.T) {
 		f := installSwitch(t)
 		h.c.seams.committed = func() { f.set(everyRegion) }
 		h.rec.reset()
-		if e := h.c.RemoveSlot(h.slot("two").RecipientID, false, ""); e != nil {
+		if e := h.c.RemoveSlot(h.slot("two").RecipientID, false, "", false); e != nil {
 			t.Fatal(e)
 		}
 		h.answerTokenUnlock("123456")
@@ -3435,7 +3435,7 @@ func TestTheBarrierLeavesACeremonysHandleAlone(t *testing.T) {
 		card.holdTouch = true
 		card.mu.Unlock()
 		h.rec.reset()
-		if e := h.c.RevealRecoveryKey(h.slot("one").RecipientID); e != nil {
+		if e := h.c.RevealRecoveryKey(h.slot("one").RecipientID, false); e != nil {
 			t.Fatalf("a reveal while owed: %v", e)
 		}
 		pin := h.rec.waitCeremony(t, StepPIN, true)
@@ -3448,7 +3448,7 @@ func TestTheBarrierLeavesACeremonysHandleAlone(t *testing.T) {
 		h.waitStatus(func(s VaultStatus) bool { return s.PendingTouch && s.Ceremony == nil })
 		before := fileBytes(t, h.vault)
 		mark := h.mark()
-		if e := h.c.RotateNow(""); !isCode(e, CodeCeremonyRunning) {
+		if e := h.c.RotateNow("", false); !isCode(e, CodeCeremonyRunning) {
 			t.Fatalf("a re-key under the pending touch: %v", e)
 		}
 		h.noCeremonySince(mark, "the re-key under the pending touch")
@@ -3464,7 +3464,7 @@ func TestTheBarrierLeavesACeremonysHandleAlone(t *testing.T) {
 		card.giveUp()
 		h.waitStatus(func(s VaultStatus) bool { return !s.PendingTouch })
 		mark = h.mark()
-		if e := h.c.RotateNow(""); !isCode(e, CodeRetireOwed) {
+		if e := h.c.RotateNow("", false); !isCode(e, CodeRetireOwed) {
 			t.Fatalf("a re-key once the touch is over: %v", e)
 		}
 		h.noCeremonySince(mark, "the re-key refused by the barrier")
@@ -3473,7 +3473,7 @@ func TestTheBarrierLeavesACeremonysHandleAlone(t *testing.T) {
 		card.holdTouch = false
 		card.mu.Unlock()
 		h.rec.reset()
-		if e := h.c.RotateNow(""); e != nil {
+		if e := h.c.RotateNow("", false); e != nil {
 			t.Fatalf("a re-key once the fault is gone: %v", e)
 		}
 		h.answerTokenUnlock("123456")
@@ -3553,7 +3553,7 @@ func TestALostYubiKeyWithNoSpareIsWithdrawn(t *testing.T) {
 	}
 	waitIdle(t, h)
 	h.rec.reset()
-	if e := h.c.RemoveSlot(a, true, ""); e != nil {
+	if e := h.c.RemoveSlot(a, true, "", false); e != nil {
 		t.Fatal(e)
 	}
 	first := h.rec.waitFor(t, EventVaultCeremony, func(x any) bool {
@@ -3606,7 +3606,7 @@ func TestFinishSetupRetiresBeforeItsFirstWayIn(t *testing.T) {
 	}
 	h.c.seams.failAt = failRetire
 	h.rec.reset()
-	if e := h.c.RemoveSlot(hexID(ridA), true, ""); e != nil {
+	if e := h.c.RemoveSlot(hexID(ridA), true, "", false); e != nil {
 		t.Fatal(e)
 	}
 	h.answerRecovery(d1)
@@ -3721,7 +3721,7 @@ func TestANewArchiveIsWrappedAtItsPublication(t *testing.T) {
 	}()
 	<-at
 	h.rec.reset()
-	if e := h.c.RotateNow(""); e != nil {
+	if e := h.c.RotateNow("", false); e != nil {
 		t.Fatalf("a re-key while the create waits: %v", e)
 	}
 	h.proveWithPassword()
@@ -3759,7 +3759,7 @@ func TestAReKeyDropsTheMergeHandles(t *testing.T) {
 	handle := h.inspectForeign(f)
 	waitIdle(t, h)
 	h.rec.reset()
-	if e := h.c.RotateNow(""); e != nil {
+	if e := h.c.RotateNow("", false); e != nil {
 		t.Fatal(e)
 	}
 	h.proveWithPassword()
@@ -3806,7 +3806,7 @@ func TestWritesDuringACommitLeaveTheHandleAlone(t *testing.T) {
 		<-release
 	}
 	h.rec.reset()
-	if e := h.c.RemoveSlot(h.slot("Second").RecipientID, false, ""); e != nil {
+	if e := h.c.RemoveSlot(h.slot("Second").RecipientID, false, "", false); e != nil {
 		t.Fatal(e)
 	}
 	var (

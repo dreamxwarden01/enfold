@@ -1967,12 +1967,26 @@ tbody tr.up .fname { color: var(--ink-2); }
    at its right, shown on hover and while focus is inside the card, and
    held while its dialog is up (.held). Hidden by opacity, not visibility,
    so Tab still reaches them and shows them; where nothing hovers (a touch
-   screen) they always show. */
-.slot-acts { display: flex; gap: var(--s2); align-self: center; flex: none; opacity: 0; transition: opacity var(--dur-hover) var(--ease-enter); }
-.slot:hover .slot-acts, .slot:focus-within .slot-acts, .slot.held .slot-acts { opacity: 1; }
+   screen) they always show. They fade in and out (ruled 2026-11-29, the
+   owner found them abrupt): until then they faded over 120 ms on the
+   entering curve, which puts most of an opacity change in its first
+   frames and so reads as a snap. A fade of opacity alone reads as one only
+   when it moves evenly, so the curve here is linear: 160 ms in (--dur-out)
+   and 220 ms out (--dur-move), the leave the slower as a hovered control
+   settles more slowly than it answers (APP.md section 6, Motion). The
+   leave is declared on the base rule and the arrival's duration on the
+   shown state, as the controls' hover is; reduced motion zeroes both. */
+.slot-acts { display: flex; gap: var(--s2); align-self: center; flex: none; opacity: 0; transition: opacity var(--dur-move) linear; }
+.slot:hover .slot-acts, .slot:focus-within .slot-acts, .slot.held .slot-acts { opacity: 1; transition-duration: var(--dur-out); }
 @media (hover: none) {
   .slot-acts { opacity: 1; }
 }
+/* An unlock method's Rename… form (ruled 2026-11-29): the name's field
+   and its Restore default on one row, the button at its own width, centred
+   on the field's line. */
+.rm-row { display: flex; align-items: center; gap: var(--s2); }
+.rm-row .input { flex: 1; min-width: 0; }
+.rm-row .btn { flex: none; }
 .slot .warnline { display: flex; align-items: center; gap: var(--s2); margin-top: var(--s2); padding: var(--s1) var(--s2); border-radius: var(--r-ctl); background: var(--attention-wash); border: 1px solid var(--attention-line); color: var(--ink); font: var(--t-cap); }
 .slot .warnline .i { color: var(--attention); }
 .rule { display: flex; align-items: center; gap: var(--s2); min-height: 20px; color: var(--ink-2); font: var(--t-cap); }

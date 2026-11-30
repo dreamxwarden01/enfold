@@ -343,7 +343,9 @@ record, and the session's cached keys cannot — but it makes a VMK exposure a r
 exposure, and one that rotation does not cure (§5 Revocation, trap 11). What it adds is a
 *second showing*, from the Vault page, after a ceremony that recovers the VMK through a YubiKey
 or a password — never through the recovery key itself (the ruling: a protector authorises the
-showing), and never through the session's cached keys, which do not include the VMK (the user's
+showing; kept on 2026-11-29, when the other acts of the Vault page, two aside, came to take a
+recovery key's proof), and never through the session's cached keys, which do not include the
+VMK (the user's
 ruling, 2026-09-07: "the KWK cannot open it, so a protector must open the VMK to authorise a
 showing"). Every showing — the first one included — offers the same three ways out: the digits
 saved as a text file that the core writes (the page passes a place, never the digits), printed,
@@ -440,9 +442,29 @@ commit, adds them, removes every old one and rotates, so no new recovery key is 
 a VMK an exposed recovery key still opens; the removal and the password change point to it in
 one chain, the password first, saying when it is needed. Where no YubiKey can prove a slot
 change — the vault's only YubiKey is the one removed, or the user says at the enrolment that it
-is lost — a recovery key may (ruled 2026-10-27). It still never authorises a showing of an
-escrowed recovery key, though a YubiKey enrolled with it can: so the replacement also asks the
-user to remove any unlock method they did not add.
+is lost — a recovery key may (ruled 2026-10-27). Since 2026-11-29 every act of the Vault page
+whose proof would be a YubiKey's takes a recovery key by the user's word instead (*Use recovery
+key instead*), as the lock screen always has (the owner). A recovery key has always opened the
+vault's key by itself, and so everything the vault holds; what the ruling adds is the app's
+authority. Through the cases above and a YubiKey of their own added first, its holder already
+reached most acts of a vault whose password is off; but where the password is on with every
+YubiKey and unknown to them, the YubiKey they add inherits it, and while two or more YubiKeys
+stood they could not change or turn off that password, re-key, or remove a YubiKey; with one,
+only by removing it first with a re-keying removal (the case above). On a vault of two
+standalone passwords and no YubiKey they reached no act, a YubiKey being unable to join it.
+Since 2026-11-29 the app gives a recovery key, with no YubiKey given up first, the authority of
+changing or turning off the password with every YubiKey without its current words, re-keying,
+replacing the recovery keys, exporting a backup and removing any unlock method the invariant
+allows. Two acts keep a YubiKey's or the
+password's proof: the switch to a YubiKey with the same words, which only their typing proves,
+and a YubiKey renamed to its default, whose serial only that YubiKey can give. A recovery key
+still never authorises a showing of an escrowed recovery key (the ruling of 2026-09-07, kept on
+2026-11-29: one paper key would otherwise show every other), held by two locks, since it is the
+rule that must not fail: the showing's proof never asks a recovery key, even where the vault's
+last YubiKey or password went after the act was asked for, and the escrow is opened only for a
+handle a YubiKey or the password opened (the rename audit of 2026-11-29). A YubiKey enrolled
+with a recovery key can show one: so the replacement also asks the user to remove any unlock
+method they did not add.
 
 No rotation is deferred since Revision 2: every way in is re-wrapped from stored public keys
 and the kept `K_P`, so a rotation that commits re-wraps every way in at once (`FORMAT.md` §8);

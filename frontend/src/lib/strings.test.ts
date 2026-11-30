@@ -762,6 +762,31 @@ describe("the re-key question and the replacement (DESIGN §5, ruled 2026-10-27)
     expect(vaultCopy.rulePassword).toBe("At least 2 unlock methods are always kept, one of them a recovery key. To open the vault with a YubiKey instead, use Switch to a YubiKey… on this card.");
     expect(codeText(Code.CodeSlotPolicy)).toBe("A YubiKey cannot be added beside a password that opens the vault by itself. Use Switch to a YubiKey… on the password's card.");
   });
+  // Ruled 2026-11-29: Rename…, the optional name, the recovery proof on
+  // every act and the lock screen's list, in the house voice and the
+  // glossary's words, each short (one sentence where one is needed).
+  it("says Rename…, the optional name and the recovery proof in the glossary's words", () => {
+    const r = dialogCopy.renameMethod;
+    const said = [r.title("YubiKey 5C"), r.name, r.restore, r.recoveryPlaceholder, r.keyPlaceholder, r.primary, dialogCopy.addUnlockMethod.recoveryPlaceholder, dialogCopy.addUnlockMethod.optional, doneCopy.renamed("Paper"), ceremonyCopy.doneTitle.rename, ceremonyCopy.phaseLead.rename, ceremonyCopy.recoveryNote.instead, ceremonyCopy.recoveryNote.choosePassword, lockCopy.recoveryIdsLabel];
+    for (const s of said) {
+      expect(s, s).not.toMatch(/n't|'re|'ll|'ve|it's/i);
+      expect(s, s).not.toMatch(/\b(the|this|a) key\b|^key\b/i);
+      expect(s.split(/(?<=[.?!])\s+/).length, s).toBeLessThanOrEqual(2);
+    }
+    expect(r.title("YubiKey 5C")).toBe("Rename YubiKey 5C");
+    expect(r.restore).toBe("Restore default");
+    expect(r.primary).toBe("Rename");
+    expect(r.recoveryPlaceholder).toBe("Recovery key");
+    expect(r.keyPlaceholder).toBe(dialogCopy.addUnlockMethod.keyPlaceholder);
+    expect(dialogCopy.addUnlockMethod.recoveryPlaceholder).toBe("Recovery key");
+    expect(doneCopy.renamed("Paper")).toBe("Renamed to Paper");
+    expect(ceremonyCopy.recoveryNote.instead).toBe("Your recovery key proves it is you instead of a YubiKey.");
+    for (const k of ["enroll", "enrollRecovery", "choosePassword"]) expect(ceremonyCopy.recoveryNote[k].startsWith(ceremonyCopy.recoveryNote.instead + " "), k).toBe(true);
+    // A recovery key no longer must be named: its gate and its hint are gone.
+    expect("needName" in dialogCopy.addUnlockMethod).toBe(false);
+    expect("nameRecoveryHint" in dialogCopy.addUnlockMethod).toBe(false);
+    expect(commandCopy.rename).toBe("Rename…");
+  });
   it("says why a recovery key proves it, by cause", () => {
     const n = ceremonyCopy.recoveryNote;
     expect(n.enroll).toBe("Your recovery key proves it is you instead of a YubiKey. The new YubiKey comes next.");

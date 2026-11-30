@@ -131,8 +131,8 @@ describe("the dialogs that may re-key, read as source", () => {
     expect(k).toContain('store.noteAct({ act: "remove", type: target.type, rekey, fromFollow: false })');
     expect(k).toContain('store.noteAct({ act: "rotate", rekey: true, fromFollow: false })');
     expect(k).toContain('store.noteAct({ act: "enroll", type: kind, fromFollow })');
-    // An export and a reveal have no next step.
-    expect(k.split("store.noteAct(null)").length - 1).toBe(2);
+    // An export, a reveal and a rename have no next step.
+    expect(k.split("store.noteAct(null)").length - 1).toBe(3);
     expect(k).toContain("store.noteRecoverySwitch()");
     const e = src("EntangledDialog");
     expect(e).toContain('store.noteAct({ act: m === "on" ? "on" : "password", rekey, fromFollow })');
@@ -142,7 +142,7 @@ describe("the dialogs that may re-key, read as source", () => {
 
   it("draws the panel by the tested predicates, never by lists or lookups of its own", () => {
     const c = src("CeremonyPanel");
-    for (const f of ["provesFirst(c.kind)", "choosesVaultPassword(c.kind)", "doneTitleOf(c)", "phaseLeadOf(c)", "recoveryNoteOf(c, store.lastAct, recoveryKeys)", "failedNotes(c)", "offersRecoverySwitch(c, store.lastAct, store.slots, second)", "endsWithMore(c,"]) {
+    for (const f of ["provesFirst(c.kind)", "choosesVaultPassword(c.kind)", "doneTitleOf(c)", "phaseLeadOf(c)", "recoveryNoteOf(c, store.lastAct, recoveryKeys, provers.length)", "failedNotes(c)", "offersRecoverySwitch(c, store.lastAct, store.slots, second)", "endsWithMore(c,"]) {
       expect(c, f).toContain(f);
     }
     expect(c).not.toContain('c.kind === "entangle"');
@@ -180,7 +180,7 @@ describe("the dialogs that may re-key, read as source", () => {
 
   it("titles the ceremony dialog by its kind, a replacement by its count", () => {
     const k = src("KeysPage");
-    expect(k).toContain("ceremonyTitleOf(shownC, recoveryKeys)");
+    expect(k).toContain("ceremonyTitleOf(shownC, recoveryKeys, renameFrom)");
     expect(k).not.toContain("vaultCopy.ceremonyTitle[");
   });
 
@@ -284,7 +284,11 @@ describe("the dialogs that may re-key, read as source", () => {
     const k = src("KeysPage");
     expect(markup("KeysPage")).toContain("{#each addKinds(!!st?.hasHardwareSlot) as k (k)}<option value={k}>{dialogCopy.addUnlockMethod[k]}</option>{/each}");
     expect(k).not.toContain("passwordNotHere");
-    expect(k).toContain("addKind = addKindFor(addKind, !!st?.hasHardwareSlot);");
+    // Add opens on the list's first entry, and a preset where a command
+    // gives one (ruled 2026-11-29); never the kind chosen last time.
+    expect(k).toContain("addKind = addOpensOn(!!st?.hasHardwareSlot);");
+    expect(k).toContain('addKind = addOpensOn(!!st?.hasHardwareSlot, "recovery");');
+    expect(k).not.toMatch(/addKind = addKindFor\(addKind, !!st\?\.hasHardwareSlot\);\n\s*adding = true/);
   });
 
   // Switch to a YubiKey… (ruled 2026-11-07): the form's gate, its primary's
@@ -305,7 +309,7 @@ describe("the dialogs that may re-key, read as source", () => {
     expect(w).not.toMatch(/type="password"/);
     const k = src("KeysPage");
     expect(k).toContain("Keys.BeginSwitchToToken(o.label, o.keep, o.rekey, false)");
-    expect(k).toContain("toRecovery = o.keep ? null : () => begin(() => Keys.BeginSwitchToToken(o.label, false, o.rekey, true), true);");
+    expect(k).toContain("const viaRecovery = o.keep ? null : () => begin(() => Keys.BeginSwitchToToken(o.label, false, o.rekey, true), true, null);");
     expect(k).toContain('store.noteAct({ act: "toToken", rekey: o.rekey, keepPassword: o.keep, fromFollow: false });');
     expect(markup("KeysPage")).toContain("{#if switchShown(m, !!st?.hasHardwareSlot)}");
     expect(markup("KeysPage")).toContain("disabled={!!switchWhy} title={switchWhy ?? switchCopy.description}");

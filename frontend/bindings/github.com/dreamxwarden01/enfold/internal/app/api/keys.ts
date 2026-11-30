@@ -27,6 +27,16 @@ export function BeginEnroll(kind: string, label: string, withRecoveryKey: boolea
 }
 
 /**
+ * BeginRename gives a YubiKey or a recovery key a new name: a ceremony that
+ * proves first, then one commit re-wrapping that record under the name. An
+ * empty label is the default ("Recovery key"; a YubiKey's serial's name,
+ * proved with that YubiKey alone, so withRecoveryKey is refused there).
+ */
+export function BeginRename(recipientID: string, label: string, withRecoveryKey: boolean): $CancellablePromise<void> {
+    return $Call.ByID(959936372, recipientID, label, withRecoveryKey);
+}
+
+/**
  * BeginSwitchToToken switches a password vault to a YubiKey, the password
  * going on as the vault's, asked after the YubiKey's PIN, in one commit:
  * keepPassword carries it over in the same words, typed once as the proof,
@@ -45,8 +55,8 @@ export function BeginSwitchToToken(label: string, keepPassword: boolean, rekey: 
  * a backupPath that is not empty exports a backup inside the ceremony, after
  * the change.
  */
-export function ChangeEntangledPassword(rekey: boolean, backupPath: string): $CancellablePromise<void> {
-    return $Call.ByID(3747209322, rekey, backupPath);
+export function ChangeEntangledPassword(rekey: boolean, backupPath: string, withRecoveryKey: boolean): $CancellablePromise<void> {
+    return $Call.ByID(3747209322, rekey, backupPath, withRecoveryKey);
 }
 
 /**
@@ -66,16 +76,16 @@ export function EntangledState(): $CancellablePromise<app$0.EntangledState> {
     return $Call.ByID(898464716);
 }
 
-export function ExportBackup(path: string): $CancellablePromise<void> {
-    return $Call.ByID(3159373965, path);
+export function ExportBackup(path: string, withRecoveryKey: boolean): $CancellablePromise<void> {
+    return $Call.ByID(3159373965, path, withRecoveryKey);
 }
 
 /**
  * RemoveSlot removes an unlock method; rekey re-keys the vault in the same
  * commit; backupPath as above.
  */
-export function RemoveSlot(recipientID: string, rekey: boolean, backupPath: string): $CancellablePromise<void> {
-    return $Call.ByID(1280438677, recipientID, rekey, backupPath);
+export function RemoveSlot(recipientID: string, rekey: boolean, backupPath: string, withRecoveryKey: boolean): $CancellablePromise<void> {
+    return $Call.ByID(1280438677, recipientID, rekey, backupPath, withRecoveryKey);
 }
 
 /**
@@ -84,23 +94,25 @@ export function RemoveSlot(recipientID: string, rekey: boolean, backupPath: stri
  * one and re-keys the vault in one commit; backupPath as above. The digits
  * arrive over the one-time URL, never here.
  */
-export function ReplaceRecoveryKeys(backupPath: string): $CancellablePromise<void> {
-    return $Call.ByID(3877776464, backupPath);
+export function ReplaceRecoveryKeys(backupPath: string, withRecoveryKey: boolean): $CancellablePromise<void> {
+    return $Call.ByID(3877776464, backupPath, withRecoveryKey);
 }
 
 /**
  * RevealRecoveryKey shows a recovery slot's key again, after a protector
- * unlock; the digits arrive over the one-time URL, never here.
+ * unlock (a YubiKey or the password); withRecoveryKey is refused params,
+ * since a showing is never a recovery key's (DESIGN §5). The digits arrive
+ * over the one-time URL, never here.
  */
-export function RevealRecoveryKey(recipientID: string): $CancellablePromise<void> {
-    return $Call.ByID(207819850, recipientID);
+export function RevealRecoveryKey(recipientID: string, withRecoveryKey: boolean): $CancellablePromise<void> {
+    return $Call.ByID(207819850, recipientID, withRecoveryKey);
 }
 
 /**
  * RotateNow re-keys the vault; backupPath as above.
  */
-export function RotateNow(backupPath: string): $CancellablePromise<void> {
-    return $Call.ByID(332274822, backupPath);
+export function RotateNow(backupPath: string, withRecoveryKey: boolean): $CancellablePromise<void> {
+    return $Call.ByID(332274822, backupPath, withRecoveryKey);
 }
 
 /**
@@ -115,9 +127,11 @@ export function SaveRecoveryKey(handle: string, path: string): $CancellablePromi
  * SetEntangled turns the vault's password on or off; turning it on asks
  * for the new password in the ceremony, and rekey re-keys the vault in the
  * same commit. Turning it off takes neither rekey nor a backup.
+ * withRecoveryKey, here and in every act below that takes it, proves with
+ * one of the vault's recovery keys instead of a YubiKey (ruled 2026-11-29).
  */
-export function SetEntangled(on: boolean, rekey: boolean, backupPath: string): $CancellablePromise<void> {
-    return $Call.ByID(2247223905, on, rekey, backupPath);
+export function SetEntangled(on: boolean, rekey: boolean, backupPath: string, withRecoveryKey: boolean): $CancellablePromise<void> {
+    return $Call.ByID(2247223905, on, rekey, backupPath, withRecoveryKey);
 }
 
 export function Slots(): $CancellablePromise<app$0.SlotView[] | null> {

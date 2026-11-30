@@ -167,7 +167,7 @@ const (
 // CeremonyState is the ceremony as the panel shows it.
 type CeremonyState struct {
 	Seq  uint64 `json:"seq"`
-	Kind string `json:"kind"` // unlock | create | enroll | remove | rotate | export | import | setup | verify | reveal | records | entangle | password | replace | toToken
+	Kind string `json:"kind"` // unlock | create | enroll | remove | rotate | export | import | setup | verify | reveal | records | entangle | password | replace | toToken | rename
 	// Method is the way in this ceremony took: token | password | recovery.
 	// The lock screen's wording follows the way in chosen, not whether a
 	// secret was asked — with the vault's password on, a token unlock asks
@@ -192,7 +192,8 @@ type CeremonyState struct {
 	// unlocks the vault, as the unlock method RemoveLabel names, and is
 	// waited out until it leaves (enrollToken, waitOutEnrolled; APP.md §3
 	// Keys, ruled 2026-11-06); without it, RemoveLabel is the YubiKey that
-	// proved, to be taken out.
+	// proved, to be taken out. InsertLabel is also, on every state of a
+	// rename to the default, the one YubiKey that may prove it (BeginRename).
 	RemoveLabel string `json:"removeLabel,omitempty"`
 	InsertLabel string `json:"insertLabel,omitempty"`
 	// Verify, at Done: how many archives the backup's registry names.

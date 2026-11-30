@@ -472,10 +472,56 @@ export function backupSavedOnClose(c: { kind: string; step: string; backedUp?: b
 
 // ceremonyTitleOf is the ceremony dialog's title, by kind: the act it names,
 // a replacement's in the singular for one key (its keepCount, or before the
-// first key is shown, the cards' count).
-export function ceremonyTitleOf(c: { kind: string; keepCount?: number }, recoveryKeys: number): string {
+// first key is shown, the cards' count), and a rename's the form's own title
+// with the name the method had when it was begun (renaming), which the
+// cards read again before the dialog is gone.
+export function ceremonyTitleOf(c: { kind: string; keepCount?: number }, recoveryKeys: number, renaming = ""): string {
   if (c.kind === "replace") return (c.keepCount || recoveryKeys) === 1 ? vaultCopy.ceremonyTitle.replaceOne : vaultCopy.ceremonyTitle.replace;
+  if (c.kind === "rename") return dialogCopy.renameMethod.title(renaming);
   return vaultCopy.ceremonyTitle[c.kind] ?? vaultCopy.ceremonyTitle.export;
+}
+
+// ---- Rename… (ruled 2026-11-29) -----------------------------------------------
+
+// DEFAULT_RECOVERY_NAME: the name the core gives a recovery key named with
+// nothing (keys.go defaultRecoveryLabel), at Add and at Rename….
+export const DEFAULT_RECOVERY_NAME = "Recovery key";
+
+// renameShown: Rename… stands on a YubiKey's card and a recovery key's,
+// never on a password's, whose name is fixed (keystore RenameSlot refuses
+// it).
+export function renameShown(card: { type: string }): boolean {
+  return card.type === "hardware" || card.type === "recovery";
+}
+
+// renameAsked is the name the form sends: the field's, trimmed, a name of
+// spaces being the empty name, which is the default (the core keeps a name
+// as typed, so the page trims).
+export function renameAsked(value: string): string {
+  return value.trim();
+}
+
+// renameGreyed: the form's Rename is greyed while the name would not change:
+// the one it has, or, for a recovery key already called by the default,
+// the empty name that is that default (the core answers params to both).
+// A YubiKey's empty name is never greyed: its default is named after the
+// serial the card gives, which the page does not know, and a default equal
+// to the name it has writes nothing and still ends Done.
+export function renameGreyed(value: string, card: { type: string; label: string }): boolean {
+  const v = renameAsked(value);
+  if (v === card.label) return true;
+  return v === "" && card.type === "recovery" && card.label === DEFAULT_RECOVERY_NAME;
+}
+
+// renamePlaceholder: what the form's empty field gives, by kind.
+export function renamePlaceholder(type: string): string {
+  return type === "recovery" ? dialogCopy.renameMethod.recoveryPlaceholder : dialogCopy.renameMethod.keyPlaceholder;
+}
+
+// renameNoSwitch: a YubiKey renamed to its default is proved by that YubiKey
+// alone (ruled 2026-11-29), so its act carries no recovery-key switch.
+export function renameNoSwitch(card: { type: string }, label: string): boolean {
+  return card.type === "hardware" && label === "";
 }
 
 // removeRule is a card's greyed Remove… where the two-method rule stops it:
@@ -563,24 +609,36 @@ export function passwordAlone(kind: string, slots: readonly { type: string }[]):
 // ---- The proof ---------------------------------------------------------------
 
 // recoveryNoteOf is the recovery view's note in a dialog, by why a recovery
-// key proves it: a YubiKey the removal takes away is not asked for; the user
-// chose the recovery key instead of a YubiKey (Use recovery key instead, on
-// the wait, the PIN's form, a blocked PIN or the password asked alone), by
-// the kind the enrolment adds; the kinds that always ask a recovery key (a
-// backup's test, an import, the merge's inspection), theirs; any other act
+// key proves it: the kinds that always ask a recovery key (a backup's test,
+// an import, the merge's inspection), theirs; the user chose the recovery
+// key instead of a YubiKey (Use recovery key instead, on the wait, the
+// PIN's form, a blocked PIN or the password asked alone; ruled 2026-11-29
+// for every act but the reveal), said once with the act's own next step where it has one
+// — the kind an enrolment adds, the password a change or turning it on
+// chooses; a YubiKey the removal takes away is not asked for; any other act
 // proves with one because every unlock method is a recovery key, with what
 // comes next for an enrolment, in the singular where the vault has one
 // recovery key (recoveryKeys: a vault never set up, whose Vault page adds
-// its first unlock method). Never by kind alone: adding a password to a
-// vault of recovery keys would read "instead of a YubiKey".
-export function recoveryNoteOf(c: { kind: string; without?: string }, a: LastAct | null, recoveryKeys: number): string {
+// its first unlock method). The switch is known by the act the page began
+// (a.withRecoveryKey) or, for an act whose start records none, by the
+// vault: yubiKeys counts the YubiKeys that may prove it (not the one a
+// re-keying removal leaves out), and the core proves with one of them
+// wherever there is one unless the switch was pressed (keys.go
+// acquireUnlocked). Never by kind alone: adding a password to a vault of
+// recovery keys would read "instead of a YubiKey".
+export function recoveryNoteOf(c: { kind: string; without?: string }, a: LastAct | null, recoveryKeys: number, yubiKeys = 0): string {
   const n = ceremonyCopy.recoveryNote;
-  if (c.without) return n.remove;
   // Switch to a YubiKey… with a new password, proved by a recovery key
   // (ruled 2026-11-07): the recovery key stands in for the password.
   if (c.kind === "toToken") return switchCopy.recoveryNote;
-  if (c.kind === "enroll" && a?.act === "enroll" && a.withRecoveryKey) return a.type === "recovery" ? n.enrollRecovery : n.enroll;
   if (c.kind === "verify" || c.kind === "import" || c.kind === "records") return n[c.kind];
+  const instead = yubiKeys > 0 || (c.kind === "enroll" && a?.act === "enroll" && !!a.withRecoveryKey);
+  if (instead) {
+    if (c.kind === "enroll") return a?.type === "recovery" ? n.enrollRecovery : n.enroll;
+    if (c.kind === "password" || (c.kind === "entangle" && a?.act === "on")) return n.choosePassword;
+    return n.instead;
+  }
+  if (c.without) return n.remove;
   return (recoveryKeys === 1 ? n.onlyOne : n.only) + (c.kind === "enroll" ? n.nextMethod : "");
 }
 

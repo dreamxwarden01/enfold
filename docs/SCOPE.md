@@ -38,7 +38,10 @@ consequences worth stating up front:
   agree with, the entangled password is optional, and a password as the only way in is not
   the recommended one)
 - Recovery key: 48 digits, BitLocker encoding with its checksum; kept once more under the VMK
-  (`FORMAT.md` R38) so it can be shown again after a YubiKey or password unlock; every showing
+  (`FORMAT.md` R38) so it can be shown again after a YubiKey or password unlock, never a
+  recovery key's (ruled 2026-09-07, kept on 2026-11-29, when the Vault page's other acts whose
+  proof would be a YubiKey's came to take a recovery key by the user's word, the switch to a
+  YubiKey with the same words and a YubiKey renamed to its default excepted too); every showing
   offers save as a text file, print, or written down, each counting at once with no second
   confirmation (ruled 2026-09-09, superseding 2026-09-07's; held for every showing on
   2026-10-27, a replacement of the recovery keys included, which asks once, before its commit,
@@ -87,7 +90,9 @@ consequences worth stating up front:
 - The retained VMK, KWK and K_P allocations, and a replacement's new recovery keys until the
   replacement ends, live in pages the process allocates outside the Go heap, `VirtualLock`ed and
   erased explicitly; every other secret buffer the application owns is zeroed best-effort when
-  it is done with; automatic Windows Error Reporting is off for the process. Not `memguard`
+  it is done with — a recovery key typed to unlock or to prove an act among them, parsed into a
+  buffer its ceremony owns and erased before every retry and on every way out (`APP.md` §2.2);
+  automatic Windows Error Reporting is off for the process. Not `memguard`
   (ruled 2026-09-13 on an outside feasibility pass: in a Go program every secret crosses into
   crypto/aes, HKDF, Argon2 and ML-KEM as a plain slice the library copies, so an enclave
   protects nothing past that first call, and its guard pages, canaries

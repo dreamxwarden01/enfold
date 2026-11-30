@@ -209,7 +209,7 @@ export interface CeremonyState {
     "seq": number;
 
     /**
-     * unlock | create | enroll | remove | rotate | export | import | setup | verify | reveal | records | entangle | password | replace | toToken
+     * unlock | create | enroll | remove | rotate | export | import | setup | verify | reveal | records | entangle | password | replace | toToken | rename
      */
     "kind": string;
 
@@ -252,7 +252,8 @@ export interface CeremonyState {
      * unlocks the vault, as the unlock method RemoveLabel names, and is
      * waited out until it leaves (enrollToken, waitOutEnrolled; APP.md §3
      * Keys, ruled 2026-11-06); without it, RemoveLabel is the YubiKey that
-     * proved, to be taken out.
+     * proved, to be taken out. InsertLabel is also, on every state of a
+     * rename to the default, the one YubiKey that may prove it (BeginRename).
      */
     "removeLabel"?: string;
     "insertLabel"?: string;

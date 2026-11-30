@@ -14,8 +14,8 @@
   //      merge on the copy, so the row and the write cannot disagree.
   // Nothing of that file is installed, and the handle dies with the
   // dialog, with a lock trigger, or with the merge that consumes it.
-  import { CeremonyStep, Vault, errorOf } from "../lib/api";
-  import type { FileInfo, IncomingRecord } from "../lib/api";
+  import { CeremonyStep, Vault, asRecoveryProof, errorOf } from "../lib/api";
+  import type { CeremonyState, FileInfo, IncomingRecord } from "../lib/api";
   import { store } from "../lib/state.svelte";
   import { chipCopy, codeText, dialogCopy, importCopy, lockCopy, pendingCopy, vaultCopy } from "../lib/strings";
   import { pending } from "../lib/pending";
@@ -103,17 +103,71 @@
   // keep: begun again from the panel's Start again (CeremonyPanel onagain;
   // ruled 2026-10-17) — the failed ceremony stays on the panel until the
   // new one's first event takes its place, so the box does not fall back
-  // to the proof screen and return.
-  async function read(keep = false) {
+  // to the proof screen and return. byRecovery: the proof is one of this
+  // vault's recovery keys, by the user's word (Use recovery key instead):
+  // the bound call is made inside asRecoveryProof (lib/api.ts), and Start
+  // again keeps it, as the Vault page's acts do (KeysPage begin).
+  let byRecovery = $state(false);
+  async function read(keep = false): Promise<boolean> {
     if (!keep) store.dismissCeremony();
     reading = true;
     try {
-      await Vault.InspectRecords(path);
+      await (byRecovery ? asRecoveryProof(() => Vault.InspectRecords(path)) : Vault.InspectRecords(path));
+      return true;
     } catch (e) {
       reading = false;
       fail(e);
+      return false;
     }
   }
+
+  // Use recovery key instead (ruled 2026-11-29: the records import's proof
+  // offers it as every act's does whose proof would be a YubiKey's; where it
+  // stands is the panel's, lib/lockscreen offersRecoverySwitch): the
+  // ceremony is cancelled and the inspection begun again proved by a
+  // recovery key, in this same dialog. Taken once: the panel is then given
+  // no switch. The cancelled state is held on the panel until the new
+  // ceremony's first event takes its place, as KeysPage switchToRecovery
+  // holds it, so the dialog does not fall back to the proof screen.
+  let held = $state<CeremonyState | null>(null);
+  let holdUntilNew = false;
+  async function switchToRecovery() {
+    if (byRecovery || !cer) return;
+    held = cer;
+    await Vault.CancelUnlock().catch(() => {});
+    await untilDropped();
+    byRecovery = true;
+    holdUntilNew = true;
+    const begun = await read(true);
+    if (!begun) release();
+    else setTimeout(() => holdUntilNew && release(), 2000);
+  }
+  function release() {
+    holdUntilNew = false;
+    held = null;
+  }
+  // The cancelled ceremony is gone from the store, or ended, or 8 s have
+  // passed (KeysPage untilDropped; Lock.svelte untilLocked).
+  function untilDropped(): Promise<void> {
+    return new Promise((resolve) => {
+      const started = Date.now();
+      const tick = () => {
+        if (!store.ceremony || store.ceremonyIsOver) return resolve();
+        if (Date.now() - started > 8000) return resolve();
+        setTimeout(tick, 50);
+      };
+      tick();
+    });
+  }
+  // The ceremony on the panel: the store's, or the one the switch holds.
+  const shownC = $derived(cer ?? held);
+  $effect(() => {
+    if (cer && holdUntilNew) release();
+  });
+  // A lock ends the hold with every dialog's ceremony.
+  $effect(() => {
+    if (!store.unlocked && held) release();
+  });
 
   async function merge() {
     const handle = store.merge?.handle;
@@ -136,6 +190,7 @@
   // Closing discards: the handle is the core's, and it is dropped there as
   // well as here. A ceremony still running is cancelled the way any is.
   function close() {
+    release();
     if (cer && cer.step !== CeremonyStep.StepDone && cer.step !== CeremonyStep.StepFailed) void Vault.CancelUnlock();
     if (store.merge) store.discardMerge();
     onclose();
@@ -184,8 +239,10 @@
 
 <!-- Esc is the Cancel, and nothing while the merge is being
      written: a cancel under a running merge dropped the handle the
-     merge was using (APP.md §7). -->
-<Dialog title={importCopy.archivesTitle} wide onclose={merging ? undefined : close}>
+     merge was using (APP.md §7). Nothing either while the switch holds
+     the cancelled ceremony: the next is about to take its place, as on
+     the Vault page (KeysPage escapeCeremony). -->
+<Dialog title={importCopy.archivesTitle} wide onclose={merging || held ? undefined : close}>
   {#if listed}
     <p class="t-sub">{importCopy.archivesBody}</p>
     <!-- The file failed its own R25 check: a fact about the file, not about
@@ -213,8 +270,8 @@
       {/each}
       {#if rows.length === 0}<div class="empty">That file has no archive this vault could take.</div>{/if}
     </div>
-  {:else if cer}
-    <CeremonyPanel c={cer} onclose={close} onagain={() => void read(true)} />
+  {:else if shownC}
+    <CeremonyPanel c={shownC} onclose={close} onagain={() => void read(true)} onrecovery={byRecovery ? undefined : () => void switchToRecovery()} />
   {:else if reading}
     <p class="t-sub">Opening a copy of the file…</p>
   {:else}
@@ -260,11 +317,11 @@
            alone, greyed. Cancel discards what was read. -->
       <button type="button" class="btn accent" disabled={merging || sum.total === 0} onclick={merge} use:pending={{ on: merging, armed: (b) => (mergeArmed = b) }}><PendingLabel armed={mergeArmed} rest={importCopy.archivesPrimary(sum.total)} busy={pendingCopy.merging} /></button>
       <button type="button" class="btn" disabled={merging} onclick={close}>{dialogCopy.cancel}</button>
-    {:else if !cer && !reading}
+    {:else if !shownC && !reading}
       <!-- What happens next is the unlock that opens the file. -->
       <button type="button" class="btn accent" disabled={!looked} onclick={() => void read()}>{lockCopy.continue}</button>
       <button type="button" class="btn" onclick={close}>{dialogCopy.cancel}</button>
-    {:else if !cer}
+    {:else if !shownC}
       <!-- staging: nothing to cancel yet in the core -->
       <button type="button" class="btn" onclick={close}>{dialogCopy.cancel}</button>
     {/if}

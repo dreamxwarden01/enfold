@@ -41,10 +41,19 @@ type PasswordCredential struct {
 	Password string
 }
 
-// RecoveryCredential opens a recovery slot.
+// RecoveryCredential opens a recovery slot. Unlock takes it as a value or as
+// a pointer: a value is copied into the Credential interface, where no
+// caller can reach the copy to erase it, so a caller that erases the key
+// after the unlock (the app's ceremony, for a key the user typed) hands in a
+// pointer to storage it owns, which the keystore reads in place and never
+// keeps (SCOPE.md: every secret buffer the application owns is zeroed
+// best-effort).
 type RecoveryCredential struct {
 	Key kdf.RecoveryKey
 }
+
+// Erase zeroes the key.
+func (c *RecoveryCredential) Erase() { kdf.Zero(c.Key[:]) }
 
 // HardwareCredential opens the hardware slot enrolled for Token, with the
 // vault's entangled password when the slot region header's entangle is 1
@@ -332,7 +341,7 @@ func recoveryRecord(r kdf.RecoveryKey, label string, vaultID [16]byte) (format.S
 	if _, err := rand.Read(s.SlotSalt[:]); err != nil {
 		return s, err
 	}
-	skX, dk, err := recoveryKeys(&s, r, vaultID)
+	skX, dk, err := recoveryKeys(&s, &r, vaultID)
 	if err != nil {
 		return s, err
 	}
@@ -367,7 +376,7 @@ func passwordKeys(s *format.SlotRecord, pw []byte, vaultID [16]byte) (*ecdh.Priv
 
 // recoveryKeys derives a recovery slot's key pair from R and the record's
 // slot_salt.
-func recoveryKeys(s *format.SlotRecord, r kdf.RecoveryKey, vaultID [16]byte) (*ecdh.PrivateKey, *mlkem.DecapsulationKey1024, error) {
+func recoveryKeys(s *format.SlotRecord, r *kdf.RecoveryKey, vaultID [16]byte) (*ecdh.PrivateKey, *mlkem.DecapsulationKey1024, error) {
 	seedX, seedK, err := kdf.HybridSeeds(kdf.HybridRecovery, r[:], kdf.SlotSalt(s.SlotSalt), vaultID, s.RecipientID)
 	if err != nil {
 		return nil, nil, err
@@ -504,14 +513,15 @@ func openSlot(s *format.SlotRecord, c Credential, kp *[32]byte, vaultID [16]byte
 		return openHybrid(s, kdf.HybridPassword, skX, dk, vaultID)
 
 	case RecoveryCredential:
-		if s.Type != format.SlotRecovery {
-			return zero, 0, ErrNoSlot
+		return openRecovery(s, &cr.Key, vaultID)
+
+	case *RecoveryCredential:
+		if cr == nil {
+			return zero, 0, fmt.Errorf("%w: a nil recovery credential", ErrParams)
 		}
-		skX, dk, err := recoveryKeys(s, cr.Key, vaultID)
-		if err != nil {
-			return zero, 0, err
-		}
-		return openHybrid(s, kdf.HybridRecovery, skX, dk, vaultID)
+		// Read in place, never copied: the caller's erase of it after the
+		// unlock erases the only copy it handed in.
+		return openRecovery(s, &cr.Key, vaultID)
 
 	case HardwareCredential:
 		if s.Type != format.SlotExternalECDH || cr.Token == nil || !bytes.Equal(s.SlotPubkey, cr.Token.PublicKey()) {
@@ -538,6 +548,19 @@ func openSlot(s *format.SlotRecord, c Credential, kp *[32]byte, vaultID [16]byte
 		return unwrapVMK(s, ik, vaultID)
 	}
 	return zero, 0, fmt.Errorf("%w: unknown credential %T", ErrParams, c)
+}
+
+// openRecovery is openSlot for a recovery key, read through the pointer so
+// that no copy of it is made on the way to the derivation.
+func openRecovery(s *format.SlotRecord, r *kdf.RecoveryKey, vaultID [16]byte) ([32]byte, uint64, error) {
+	if s.Type != format.SlotRecovery {
+		return [32]byte{}, 0, ErrNoSlot
+	}
+	skX, dk, err := recoveryKeys(s, r, vaultID)
+	if err != nil {
+		return [32]byte{}, 0, err
+	}
+	return openHybrid(s, kdf.HybridRecovery, skX, dk, vaultID)
 }
 
 // openHybrid is the software-slot half of openSlot: the X25519 verifier

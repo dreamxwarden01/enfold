@@ -92,13 +92,14 @@
   // §6; ruled 2026-10-17): *PIN and password* on a vault that asks for
   // both, *PIN* alone on one that asks for no password.
   const pinStep = $derived(entangled ? ceremonyCopy.pinAndPassword : ceremonyCopy.pin);
-  // The vault's recovery slots, as the prompt lists them so the right
-  // sheet is picked before a digit is typed (APP.md §13, FORMAT.md §18.4).
-  // Only where the key asked for is this vault's: an import's and a
-  // check's is the incoming file's own.
-  const recoverySlots = $derived(
+  // The vault's recovery keys by ID, as the prompt lists them so the right
+  // sheet is picked before a digit is typed (APP.md §13, FORMAT.md §18.4):
+  // the ID alone, which the sheet prints at its top, no date and no name
+  // (ruled 2026-11-29). Only where the key asked for is this vault's: an
+  // import's and a check's is the incoming file's own.
+  const recoveryIds = $derived(
     c && (c.kind === "unlock" || c.kind === "setup")
-      ? store.slots.filter((s) => s.type === "recovery").map((s) => ({ label: s.label, id: s.recoveryId ?? "", createdAt: s.createdAt }))
+      ? store.slots.filter((s) => s.type === "recovery" && !!s.recoveryId).map((s) => s.recoveryId ?? "")
       : [],
   );
 
@@ -1118,9 +1119,15 @@
                the vault; the header already says *Setting up*. -->
           <div class="lead"><h2 class="t-title">{c.kind === "unlock" || c.kind === "setup" ? vaultName : actLead}</h2><div class="cap">{lockCopy.recoveryLine}</div></div>
           {#if c.kind === "unlock"}{@render pendingOpen()}{/if}
+          {#if recoveryIds.length}
+            <!-- Which sheet: the IDs alone, several to a line, each one
+                 unbroken, and a list to Narrator (ruled 2026-11-29). -->
+            <ul class="rk-ids" aria-label={lockCopy.recoveryIdsLabel}>
+              {#each recoveryIds as id, i (i)}<li>{id}</li>{/each}
+            </ul>
+          {/if}
           <RecoveryInput
             promptId={c.promptId ?? ""}
-            slots={recoverySlots}
             heading={false}
             note={c.kind === "verify" ? ceremonyCopy.recoveryNote.verify : ""}
             button={c.kind === "verify" ? lockCopy.testButton : c.kind === "unlock" ? commandCopy.unlock : lockCopy.continue}
@@ -1291,4 +1298,11 @@
   .gear { margin: -2px 0 -2px var(--s1); padding: 0 var(--s1); color: inherit; }
   .lockbox { position: relative; width: 16px; height: 16px; display: inline-block; }
   .lockbox .padlock { position: absolute; inset: 0; }
+  /* The recovery step lists the vault's recovery keys by ID alone (ruled
+     2026-11-29): no date, no name, several to a line, each ID one run that
+     never breaks inside itself, in the mono face the sheet prints it in.
+     The list wraps between IDs only. It stands 16 from the cells, as it
+     did inside RecoveryInput: the view's 12 and 4 of its own. */
+  .rk-ids { list-style: none; margin: 0 0 var(--s1); padding: 0; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); font: var(--t-cap); color: var(--ink); }
+  .rk-ids li { white-space: nowrap; font-family: var(--font-mono); letter-spacing: 0.04em; }
 </style>

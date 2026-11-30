@@ -6925,3 +6925,34 @@ here" having been decided before the ceremony's hold (the replaced file is kept,
 replaced vault is); and a removal that asked for a backup can land after the recovery key its
 backup needed was removed by an act in between. Neither is reachable from the page, which runs
 one act at a time; both are the core's to refuse.
+
+## 2026-11-30 — The core's gates decide under the hold that acts
+
+The outside audit of the unlock-methods change named two older gaps of one family, and the
+review of their repair found a third: a refusal decided under one hold of the core's mutex and
+acted on under a later one, with nothing decided again in between. None is reachable from the
+page, which runs one act at a time; all three are the core's to refuse.
+
+- **An import or a creation no longer installs over a vault that arrived meanwhile.** Each now
+  decides every refusal from one function at its first gate and again under the hold that
+  creates its ceremony (an import's "a vault is already here" without the replace consent; a
+  creation's kept vault, its damaged file's own place and its open archives), and the install
+  itself refuses an existing file it has no consent to replace, before anything is closed or
+  retired.
+- **An act that takes a backup decides its recovery key again from the handle that proved.** A
+  removal that asked for a backup could land after the recovery key that backup needs had been
+  removed by an act in between, leaving a vault with no recovery key and no backup; the
+  removal, the re-key, and the password's switch-on and change now refuse it first in their
+  bodies, before anything is asked or written.
+- **Opening or reopening a vault file decides again under the hold that writes.** An open
+  racing an unlock could set Locked beneath a live session.
+
+The audit of this repair (Codex, gpt-6-astra) confirmed the three and found no new false
+refusal, then listed five more of the same family, all older, all left for one designed change
+rather than five patches — the vault's selection wants a revision that every delayed result is
+checked against: a creation without consent can still overwrite a file another process writes
+between its last look and its rename (exclusive placement would close it); a failed reopen can
+publish its stale failure over a replacement that completed at the same path; a lock's
+deferred refresh can write the old vault's facts over a newly selected one; the selection saved
+to settings can fall behind the selection in memory; and a vault lost while archives were open
+leaves a state from which an import or a selection is not held back by those archives.

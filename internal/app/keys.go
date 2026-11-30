@@ -126,6 +126,9 @@ func (c *Core) SetEntangled(on, rekey bool, backupPath string, withRecoveryKey b
 		// The key that unlocked is not needed any more: K_P is reached
 		// through the VMK, so it is released before any prompt.
 		cer.releaseCard()
+		if e := backupRefusalOf(unl.Keystore(), backupPath, [16]byte{}); e != nil {
+			return e // before the new password is asked
+		}
 		var e *keystore.Entangle
 		if on {
 			pw, err := cer.askNew("password", StepPassword)
@@ -177,6 +180,17 @@ func (c *Core) ChangeEntangledPassword(rekey bool, backupPath string, withRecove
 	}
 	return c.beginAs("password", actOpts{rekey: rekey, recoveryProof: withRecoveryKey}, func(cer *ceremony, unl *keystore.Unlocked) error {
 		cer.releaseCard()
+		// An entangled vault keeps a recovery key by the invariant (FORMAT
+		// §6.4), but another act may turn the switch off and then remove the
+		// last recovery key (two unentangled YubiKeys keep the invariant)
+		// after the pre-check. The commit would refuse that vault anyway, its
+		// switch off, so nothing would land without this check: it spares the
+		// new-password prompt of an act that cannot finish, and keeps every
+		// act with a backup deciding the rule the same way (the review of the
+		// second pass's repair).
+		if e := backupRefusalOf(unl.Keystore(), backupPath, [16]byte{}); e != nil {
+			return e // before the new password is asked
+		}
 		pw, err := cer.askNew("password", StepPassword)
 		if err != nil {
 			return err
@@ -1610,6 +1624,9 @@ func (c *Core) RemoveSlot(recipientID string, rekey bool, backupPath string, wit
 		return e
 	}
 	return c.beginAs("remove", o, func(cer *ceremony, unl *keystore.Unlocked) error {
+		if e := backupRefusalOf(unl.Keystore(), backupPath, rid); e != nil {
+			return e
+		}
 		commit := func() error { return unl.RemoveSlot(rid) }
 		if rekey {
 			commit = func() error { return unl.RemoveSlotAndRotate(rid) }
@@ -1759,6 +1776,9 @@ func (c *Core) RotateNow(backupPath string, withRecoveryKey bool) *Error {
 		return e
 	}
 	return c.beginAs("rotate", actOpts{recoveryProof: withRecoveryKey}, func(cer *ceremony, unl *keystore.Unlocked) error {
+		if e := backupRefusalOf(unl.Keystore(), backupPath, [16]byte{}); e != nil {
+			return e
+		}
 		if err := c.landChange(cer, unl, true, unl.Rotate); err != nil {
 			return err
 		}
@@ -2052,12 +2072,36 @@ func (c *Core) backupRefusalLocked(path string, removed [16]byte) *Error {
 	if c.vault.state != StateUnlocked {
 		return nil // beginAs answers vault.needs_unlock
 	}
-	for _, s := range c.vault.slots {
-		if s.Type == format.SlotRecovery && s.RecipientID != removed {
-			return nil
-		}
+	if !keepsRecovery(c.vault.slots, removed) {
+		return coded(CodeNoRecoverySlot)
+	}
+	return nil
+}
+
+// backupRefusalOf is backupRefusalLocked's "a recovery key stays for the
+// backup" decided again inside the act, from the slots of the handle that
+// proved, first in the body of every act that takes a backup and before
+// anything is asked, shown or written: another act may have removed a
+// recovery key between the pre-check and the ceremony, and the keystore
+// refuses only the export, after the act's own change has landed (the
+// rename audit's second pass of 2026-11-30, K2). The same code as the
+// pre-check's. "" is no backup and refuses nothing.
+func backupRefusalOf(ks *keystore.Keystore, path string, removed [16]byte) *Error {
+	if path == "" || keepsRecovery(ks.Slots(), removed) {
+		return nil
 	}
 	return coded(CodeNoRecoverySlot)
+}
+
+// keepsRecovery reports an active recovery slot among slots other than
+// removed (zero for none): what a backup made after the act would hold.
+func keepsRecovery(slots []keystore.SlotInfo, removed [16]byte) bool {
+	for _, s := range slots {
+		if s.Type == format.SlotRecovery && s.RecipientID != removed {
+			return true
+		}
+	}
+	return false
 }
 
 // backUpAfter writes the backup an act was asked for (APP.md §13), from the
@@ -2469,22 +2513,11 @@ func (c *Core) CreateVault(path, displayName string, first EnrollOptions, replac
 		return coded(CodeTokenNoService)
 	}
 	c.mu.Lock()
-	if e := c.importGateLocked(false); e != nil {
-		c.mu.Unlock()
+	e := c.createRefusalLocked(path)
+	c.mu.Unlock()
+	if e != nil {
 		return e
 	}
-	// One vault (APP.md §2.1): with one kept, a second is never made; with
-	// one damaged, the rebuild is at its own place and nowhere else.
-	if c.vault.state != StateNone || (c.vault.missing != "" && c.vault.damaged && !samePath(path, c.vault.missing)) {
-		c.mu.Unlock()
-		return coded(CodeVaultKept)
-	}
-	if len(c.archives) > 0 {
-		// A save from an open archive would land in the wrong registry.
-		c.mu.Unlock()
-		return coded(CodeArchivesOpen)
-	}
-	c.mu.Unlock()
 	if !replace {
 		// Anything at the destination — a damaged vault, a file, something
 		// that cannot even be looked at — is replaced only knowingly.
@@ -2492,8 +2525,15 @@ func (c *Core) CreateVault(path, displayName string, first EnrollOptions, replac
 			return coded(CodeVaultExists)
 		}
 	}
+	if h := gateHook.Load(); h != nil {
+		(*h)("create")
+	}
 	c.mu.Lock()
-	if e := c.importGateLocked(false); e != nil {
+	// Decided again under the hold that creates the ceremony, from the state
+	// as it is now: a vault may have been installed, found damaged, or an
+	// archive opened since the first gate (the rename audit's second pass of
+	// 2026-11-30, K1). The absent destination is decided again by install.
+	if e := c.createRefusalLocked(path); e != nil {
 		c.mu.Unlock()
 		return e
 	}
@@ -2544,7 +2584,7 @@ func (c *Core) CreateVault(path, displayName string, first EnrollOptions, replac
 		if cut {
 			return ErrTokenCancelled
 		}
-		if err := c.install(staged, path, displayName); err != nil {
+		if err := c.install(staged, path, displayName, replace); err != nil {
 			return err
 		}
 		installed = true
@@ -2563,6 +2603,27 @@ func (c *Core) CreateVault(path, displayName string, first EnrollOptions, replac
 		cer.set(func(s *CeremonyState) { s.Step, s.SlotLabel, s.RecoveryID = StepRecovery, url, rid })
 		return nil
 	})
+	return nil
+}
+
+// createRefusalLocked is everything a creation refuses from the state: the
+// gate; with a vault kept, a second one (vault.kept), and with one damaged,
+// a rebuild anywhere but at its own place (APP.md §2.1); and an open
+// archive, a save from which would land in the wrong registry. CreateVault
+// decides it at its first gate and again under the hold that creates its
+// ceremony, since an import, a Reopen or an unlock may have changed each in
+// between (the rename audit's second pass of 2026-11-30, K1). Caller holds
+// the state mutex.
+func (c *Core) createRefusalLocked(path string) *Error {
+	if e := c.importGateLocked(false); e != nil {
+		return e
+	}
+	if c.vault.state != StateNone || (c.vault.missing != "" && c.vault.damaged && !samePath(path, c.vault.missing)) {
+		return coded(CodeVaultKept)
+	}
+	if len(c.archives) > 0 {
+		return coded(CodeArchivesOpen)
+	}
 	return nil
 }
 

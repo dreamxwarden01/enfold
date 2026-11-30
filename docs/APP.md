@@ -1790,14 +1790,29 @@ sentinel of every package with a catch-all `internal` — and services are regis
   shown or written (the sweep of the rename audit of 2026-11-29): the reveal's protector (above),
   the replacement's protector and freeze (§13), a YubiKey's default name and its one YubiKey
   (`BeginRename`, below) and `BeginEnroll`'s refusal of a recovery key's proof on a vault with no
-  YubiKey. The rest spare a doomed prompt, the keystore refusing the same thing at the commit,
-  save two older gaps the audit's second pass named, closed by the change after this one: an
-  import's and a creation's "a vault is already here" (with a creation's `vault.kept` and
-  `archives.open`), decided before the hold that creates the ceremony and not under it, and a
-  removal's "another recovery key stays for the backup asked for", decided before the proof
-  alone; `FinishSetup` decides its own under the one hold that creates its
-  ceremony, and what another process changed in the file since is refused from the file
-  (`vault.slot_policy`, `vault.setup_password_on`).
+  YubiKey. The rest spare a doomed prompt, the keystore refusing the same thing at the commit.
+  Two older gaps the audit's second pass named (2026-11-30) are closed. An import's and a
+  creation's "a vault is already here" was decided before the hold that creates the ceremony
+  and not under it: each act now decides all of its refusals from the state at its first gate
+  and again under that hold (an import's gate and its `vault.exists` without `replace`; a
+  creation's gate, `vault.kept` with the damaged file's own place, and `vault.archives_open`),
+  the ceremony then holding the state until the install against every act that decides its
+  gate under the hold that writes. A creation's install itself refuses `vault.exists` without
+  `replace`, before anything is closed or retired, for a file put at its place since the gates
+  by the app or another process; an import's final hold leaves its install nothing to refuse,
+  since with a vault configured it passed only with `replace`, and with none, what is at the one
+  place is retired as at first run. `OpenVaultFile` and `Reopen` had the same shape, their gate
+  decided under one hold and the path, the facts and Locked written under a later one (the
+  review of this repair): each now decides its gate again under each hold of the open, before
+  the old handle is closed and before anything is written, so an unlock or a ceremony begun
+  in between is refused (`vault.unlocked`, `ceremony.in_progress`) with nothing written. And a removal's
+  "another recovery key stays for the backup asked for" was decided before the proof alone: every
+  act that takes a backup (the removal, the re-key, turning the vault's password on and
+  changing it) now decides it again from the handle that proved, first in its body, before
+  anything is asked or written, with the pre-check's `vault.no_recovery_slot`; the replacement
+  of the recovery keys always leaves one, and the switch takes no backup. `FinishSetup` decides
+  its own under the one hold that creates its ceremony, and what another process changed in
+  the file since is refused from the file (`vault.slot_policy`, `vault.setup_password_on`).
 - `BeginRename(recipientID, label, withRecoveryKey)` (since 2026-11-29) is the act of kind
   `rename`: a YubiKey's or a recovery key's new name. The name is inside the record's
   authenticated wrap (FORMAT §6.1, R14), so the act proves first and then lands one commit that

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -318,8 +319,21 @@ func (c *Core) retire(path string, vaultPlace bool) (string, error) {
 // "try again", and nil is returned. The previous vault's handle is closed
 // and a pending lock's close waited for first, since a rename cannot
 // pass an open handle; a previous vault kept elsewhere stays where it
-// is. Nothing is deleted by this.
-func (c *Core) install(staged, dst, displayName string) error {
+// is. Nothing is deleted by this. Without mayReplace, anything at dst —
+// whatever Stat does not answer as absent — is refused vault.exists before
+// the handle is closed or anything retired: the third lock of the act's
+// "replaced only knowingly", after its two gates (the rename audit's second
+// pass of 2026-11-30, K1), for a file put there since they were decided.
+// Only a creation without replace passes it false: an import's final hold
+// leaves it nothing to refuse (ImportFile). An outside process that writes dst between this Stat and the rename is
+// the one window left; the rename never empties the place, and the retired
+// copy is what makes a replacement recoverable.
+func (c *Core) install(staged, dst, displayName string, mayReplace bool) error {
+	if !mayReplace {
+		if _, err := os.Stat(dst); !errors.Is(err, fs.ErrNotExist) {
+			return coded(CodeVaultExists)
+		}
+	}
 	c.lockWG.Wait()
 	c.mu.Lock()
 	if old := c.vault.ks; old != nil {
@@ -454,6 +468,32 @@ func (c *Core) importGateLocked(needArchivesClosed bool) *Error {
 	return nil
 }
 
+// gateHook, set by a test, runs just before the final hold of ImportFile and
+// CreateVault, the one that creates the ceremony (kind "import" or
+// "create"): the first gate has released the state mutex by then, so the
+// test lands another import, a creation or an unlock in exactly the window
+// the rename audit's second pass of 2026-11-30 named (K1). It runs too in
+// OpenVaultFile's and Reopen's open (openVaultFileGated), before its first
+// hold (kind "open") and before its last (kind "opened"), the same window in
+// those calls. nil outside tests; an atomic pointer, as beginHook is.
+var gateHook atomic.Pointer[func(kind string)]
+
+// importRefusalLocked is everything an import refuses from the state: the
+// gate, then, with a vault configured, a replacement without replace
+// (vault.exists). ImportFile decides it at its first gate, before anything
+// is staged, and again under the hold that creates its ceremony, since
+// another import may have installed a vault in between (the rename audit's
+// second pass of 2026-11-30, K1). Caller holds the state mutex.
+func (c *Core) importRefusalLocked(replace bool) *Error {
+	if e := c.importGateLocked(true); e != nil {
+		return e
+	}
+	if c.vault.state != StateNone && !replace {
+		return coded(CodeVaultExists)
+	}
+	return nil
+}
+
 // ImportFile makes the keystore file at path the vault kept here, once it
 // has proved itself on a staged copy: a vault by unlocking with method,
 // a backup by the recovery key and then the first way in of the setup
@@ -465,14 +505,10 @@ func (c *Core) importGateLocked(needArchivesClosed bool) *Error {
 // archive.
 func (c *Core) ImportFile(path, displayName string, method UnlockMethod, first EnrollOptions, replace bool) *Error {
 	c.mu.Lock()
-	if e := c.importGateLocked(true); e != nil {
-		c.mu.Unlock()
-		return e
-	}
-	configured := c.vault.state != StateNone
+	e := c.importRefusalLocked(replace)
 	c.mu.Unlock()
-	if configured && !replace {
-		return coded(CodeVaultExists)
+	if e != nil {
+		return e
 	}
 	if keystore.CheckLabel(first.Label) != nil {
 		return coded(CodeParams) // the format's limit and the house's 120 characters, before any ceremony
@@ -509,12 +545,26 @@ func (c *Core) ImportFile(path, displayName string, method UnlockMethod, first E
 		os.Remove(staged)
 		return coded(CodeParams)
 	}
+	if h := gateHook.Load(); h != nil {
+		(*h)("import")
+	}
 	c.mu.Lock()
-	if e := c.importGateLocked(true); e != nil {
+	// Decided again under the hold that creates the ceremony, from the state
+	// as it is now: another import may have installed a vault since the
+	// first gate (the rename audit's second pass of 2026-11-30, K1). From
+	// here the ceremony holds the state, so nothing else installs a vault
+	// before this one's install.
+	if e := c.importRefusalLocked(replace); e != nil {
 		c.mu.Unlock()
 		os.Remove(staged)
 		return e
 	}
+	// The rule just decided is the import's whole consent to replace: with
+	// a vault configured it passed only with replace, and with none,
+	// whatever is at the vault's place (a damaged file, a stray one) is
+	// retired, as at first run. The install is therefore told it may
+	// replace; its own refusal is a creation's (the review of the second
+	// pass's repair).
 	cer := c.newCeremonyLocked("import")
 	cer.commits = true // installs at the vault's place: shutdown waits for it
 	c.vault.state = StateUnlocking
@@ -573,7 +623,7 @@ func (c *Core) ImportFile(path, displayName string, method UnlockMethod, first E
 		if err := cer.check(); err != nil {
 			return err
 		}
-		if err := c.install(staged, c.defaultVaultPath(), displayName); err != nil {
+		if err := c.install(staged, c.defaultVaultPath(), displayName, true); err != nil {
 			return err
 		}
 		installed = true

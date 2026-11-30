@@ -146,17 +146,61 @@ const (
 // the state becomes Locked (or Busy when another process holds it). A
 // handle a Broken state still holds is closed first, and a pending lock's
 // close is waited for, so the open never fails on this process's own lock.
+// It is for the callers that hold the state themselves: the start, before
+// any call, and an act's own install or refresh, under its ceremony.
 func (c *Core) openVaultFile(path, displayName string) error {
+	return c.openVaultFileGated(path, displayName, nil)
+}
+
+// openVaultFileGated is openVaultFile for a caller that decided its gate
+// and released the state mutex: gate, its refusal from the state, is
+// decided again under each hold here, under the first before a handle is
+// closed and under the last before anything is written. An unlock, an
+// import or a creation may begin or land in between, and a gate passed once
+// would then close a live vault's handle, or write Locked and another path
+// under a session or a ceremony (the review of the rename audit's second
+// pass of 2026-11-30, the same shape as its K1). A refusal is returned as
+// the gate gave it, with nothing written. A nil gate is openVaultFile.
+func (c *Core) openVaultFileGated(path, displayName string, gate func() *Error) error {
+	refused := func() error {
+		if gate == nil {
+			return nil
+		}
+		if e := gate(); e != nil {
+			return e
+		}
+		return nil
+	}
+	if gate != nil {
+		if h := gateHook.Load(); h != nil {
+			(*h)("open")
+		}
+	}
 	c.lockWG.Wait()
 	c.mu.Lock()
+	if e := refused(); e != nil {
+		c.mu.Unlock()
+		return e
+	}
 	if old := c.vault.ks; old != nil {
 		c.vault.ks = nil
 		old.Close()
 	}
 	c.mu.Unlock()
 	ks, err := keystore.Open(path)
+	if gate != nil {
+		if h := gateHook.Load(); h != nil {
+			(*h)("opened")
+		}
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if e := refused(); e != nil {
+		if err == nil {
+			ks.Close()
+		}
+		return e
+	}
 	if err != nil {
 		if errors.Is(err, keystore.ErrBusy) {
 			// Busy needs the path, so that "try again" can retry it; the
@@ -362,6 +406,27 @@ func (c *Core) settleRetireLocked(ks *keystore.Keystore, err error) (retireOutco
 	return o, err
 }
 
+// openRefusalLocked is everything OpenVaultFile refuses from the state: a
+// ceremony, a pending touch, the import's gate (save a Busy vault opened
+// again at its own path, the "try again"), and another vault while an
+// archive is open. Caller holds the state mutex.
+func (c *Core) openRefusalLocked(path string) *Error {
+	if c.cer != nil {
+		return coded(CodeCeremonyRunning)
+	}
+	if c.pending != nil {
+		// A pending touch holds the file: opened again when it ends.
+		return coded(CodeTokenPending)
+	}
+	if e := c.importGateLocked(false); e != nil && !(c.vault.state == StateBusy && samePath(path, c.vault.path)) {
+		return e
+	}
+	if c.vault.state != StateNone && len(c.archives) > 0 && !samePath(path, c.vault.path) {
+		return coded(CodeArchivesOpen)
+	}
+	return nil
+}
+
 // OpenVaultFile configures path as the vault — where it is, copying
 // nothing — and reads its facts. Like an import it is refused while an
 // archive is open, whose commits would land in the wrong registry. An
@@ -370,29 +435,23 @@ func (c *Core) OpenVaultFile(path, displayName string) *Error {
 	if reservedName(path) {
 		return coded(CodeParams)
 	}
+	gate := func() *Error { return c.openRefusalLocked(path) }
 	c.mu.Lock()
-	if c.cer != nil {
-		c.mu.Unlock()
-		return coded(CodeCeremonyRunning)
-	}
-	if c.pending != nil {
-		// A pending touch holds the file: opened again when it ends.
-		c.mu.Unlock()
-		return coded(CodeTokenPending)
-	}
-	if e := c.importGateLocked(false); e != nil && !(c.vault.state == StateBusy && samePath(path, c.vault.path)) {
+	if e := gate(); e != nil {
 		c.mu.Unlock()
 		return e
-	}
-	if c.vault.state != StateNone && len(c.archives) > 0 && !samePath(path, c.vault.path) {
-		c.mu.Unlock()
-		return coded(CodeArchivesOpen)
 	}
 	if displayName == "" {
 		displayName = mustString(c.settings.DisplayName, defaultDisplayName)
 	}
 	c.mu.Unlock()
-	if err := c.openVaultFile(path, displayName); err != nil {
+	// The gate is decided again under the open's holds, from the state as
+	// it is then.
+	if err := c.openVaultFileGated(path, displayName, gate); err != nil {
+		var refusal *Error
+		if errors.As(err, &refusal) {
+			return refusal // nothing was written
+		}
 		if errors.Is(err, keystore.ErrBusy) {
 			c.emitState()
 			return coded(CodeVaultBusy)
@@ -809,17 +868,31 @@ func (c *Core) brokenLocked(err error) {
 	c.bump()
 }
 
+// reopenRefusalLocked is everything Reopen refuses from the state: an
+// unlock begun, held or ending, a ceremony, a pending touch and, once
+// Reopen has read the vault's path (path not empty), another vault
+// configured since, which Reopen would otherwise put back. Caller holds the
+// state mutex.
+func (c *Core) reopenRefusalLocked(path string) *Error {
+	if c.vault.state == StateUnlocked || c.vault.state == StateUnlocking || c.vault.state == StateReleasing || c.cer != nil {
+		return coded(CodeCeremonyRunning)
+	}
+	if c.pending != nil {
+		return coded(CodeTokenPending)
+	}
+	if path != "" && !samePath(path, c.vault.path) {
+		return coded(CodeCeremonyRunning)
+	}
+	return nil
+}
+
 // Reopen leaves Broken (or refreshes a Locked vault's facts): the handle
 // is closed and the file reopened.
 func (c *Core) Reopen() *Error {
 	c.mu.Lock()
-	if c.vault.state == StateUnlocked || c.vault.state == StateUnlocking || c.vault.state == StateReleasing || c.cer != nil {
+	if e := c.reopenRefusalLocked(""); e != nil {
 		c.mu.Unlock()
-		return coded(CodeCeremonyRunning)
-	}
-	if c.pending != nil {
-		c.mu.Unlock()
-		return coded(CodeTokenPending)
+		return e
 	}
 	if c.vault.ks != nil {
 		c.vault.ks.Close()
@@ -830,12 +903,24 @@ func (c *Core) Reopen() *Error {
 	if path == "" {
 		return coded(CodeNoVault)
 	}
-	err := c.openVaultFile(path, name) // waits for a pending lock's close
+	// Decided again under the open's holds and under the one that notes a
+	// failure, from the state as it is then: an unlock or a ceremony begun
+	// since, or another vault opened, is not written over.
+	gate := func() *Error { return c.reopenRefusalLocked(path) }
+	err := c.openVaultFileGated(path, name, gate) // waits for a pending lock's close
+	var refusal *Error
+	if errors.As(err, &refusal) {
+		return refusal // nothing was written
+	}
 	if err != nil && !errors.Is(err, keystore.ErrBusy) {
 		// The vault's file refuses to open: said so, as at start, so that
 		// the screen names it — and offers the rebuild when it is damaged
 		// rather than absent (APP.md §2.1).
 		c.mu.Lock()
+		if e := gate(); e != nil {
+			c.mu.Unlock()
+			return e
+		}
 		c.dropFactsLocked(path, name)
 		c.noteMissingLocked(path, err)
 		c.mu.Unlock()

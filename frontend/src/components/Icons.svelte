@@ -21,6 +21,16 @@
     <symbol id="i-chevdown" viewBox="0 0 20 20"><path d="m4.5 7.5 5.5 5.5 5.5-5.5"/></symbol>
     <symbol id="i-check" viewBox="0 0 20 20"><circle cx="10.5" cy="10.5" r="7"/><path d="m7.5 10.5 2 2 4-4.5"/></symbol>
     <symbol id="i-info" viewBox="0 0 20 20"><circle cx="10.5" cy="10.5" r="7"/><path d="M10.5 10v3.5"/><circle cx="10.5" cy="7" r="1" fill="currentColor" stroke="none"/></symbol>
+    <!-- The 'i' beside words (InfoTip; the owner, 2026-11-30: drawn at the size of the text beside
+         it, 14 px beside the 13 px body). Not of the 20-unit hand: a 14-unit grid, one unit to a CSS
+         pixel, so at 100 % every edge of its stem and dot is a whole pixel; the stem and the dot are
+         2 wide and filled, on the axis at 7, so that they stay whole at 150 % too and lose no more
+         than one soft column at 125 %, where 14 px is 17.5 device pixels and no grid lands; the
+         ring is 1 wide on a radius of 6.5, so that at 100 % its left, right, top and bottom edges
+         each fill one whole pixel (0 to 1 and 13 to 14) and none straddles two at half ink (the
+         review of the plain-words build, 2026-12-04). Its weight is its own (stroke-width 1,
+         app.css never sets it), not .i's 1.5. -->
+    <symbol id="i-info-14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="6.5" fill="none" stroke="currentColor" stroke-width="1"/><rect x="6" y="6" width="2" height="4.5" rx="0.5" fill="currentColor" stroke="none"/><rect x="6" y="3" width="2" height="2" rx="1" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-warn" viewBox="0 0 20 20"><path d="M10.5 3.5 17.5 16.5h-14Z"/><path d="M10.5 8v3"/><circle cx="10.5" cy="13.75" r="1" fill="currentColor" stroke="none"/></symbol>
     <!-- The danger tier (lib/notices.ts): the circle of i-info with the exclamation of i-warn, in the same strokes. -->
     <symbol id="i-error" viewBox="0 0 20 20"><circle cx="10.5" cy="10.5" r="7"/><path d="M10.5 6.5V11"/><circle cx="10.5" cy="14" r="1" fill="currentColor" stroke="none"/></symbol>

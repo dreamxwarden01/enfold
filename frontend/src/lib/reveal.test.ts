@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { band, digitsLine, digitsOnly, keepBand, keepTitle, keptSomehow, pickGroups, readbackMark, ways } from "./reveal";
+import { band, digitsOnly, keepBand, keepTitle, keptSomehow, pickGroups, readbackMark, ways } from "./reveal";
 import { staysUnlocked } from "./foot";
 
 const none = { savedTo: "", printed: false, wroteDown: false };
@@ -98,13 +98,6 @@ describe("keep mode's band", () => {
     expect(keepTitle(1, 2)).toBe("New recovery key 1 of 2");
     expect(keepTitle(2, 2)).toBe("New recovery key 2 of 2");
     expect(keepTitle(1, 1)).toBe("Your new recovery key");
-  });
-  it("captions the digits by when the key can be shown again", () => {
-    expect(digitsLine(48)).toBe("48 digits. They can be shown again from the Vault page: unlock, then prove a YubiKey or a password once more.");
-    expect(digitsLine(48, "keep", 2)).toBe("48 digits. Nothing changes until every new recovery key is kept and you confirm.");
-    // One new key is singular (a count of one is singular everywhere).
-    expect(digitsLine(48, "keep", 1)).toBe("48 digits. Nothing changes until this recovery key is kept and you confirm.");
-    expect(digitsLine(48, "later")).toBe("48 digits. They can be shown again from the Vault page only after you add a YubiKey or a password and prove it.");
   });
 });
 

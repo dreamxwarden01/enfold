@@ -6956,3 +6956,78 @@ publish its stale failure over a replacement that completed at the same path; a 
 deferred refresh can write the old vault's facts over a newly selected one; the selection saved
 to settings can fall behind the selection in memory; and a vault lost while archives were open
 leaves a state from which an import or a selection is not held back by those archives.
+
+## 2026-12-05 — Plain words: ten rules for what a screen says, one 'i', and what is never hidden
+
+The owner, after the VMK pass in the real window (2026-11-29): the explanations on the screens are
+too long and too complex; keep them concise and necessary, or put the rest behind a "?" or an
+"i". A read-only study answered it the same day — an inventory of every surface's words (85
+surfaces, 6,363 words), two designs written apart (one that cuts, one that tucks), a critic, and
+a judge who took the second's frame with the first's cuts — and the owner ruled on its mock: the
+wording is about right; the "i" as drawn there was not (2026-11-30: it must sit on the text's
+line at about the text's size; one that leads a paragraph may be larger; the final one must not
+look rough). Built 2026-12-04, the page only; the core is untouched.
+
+- **The ten rules** (APP.md §6 holds them; each has its test). A dialog is a title, a body of at
+  most 2 sentences and 32 words that says what changes for the user, at most one bar, the
+  choices, at most one line beginning "Next:", and the buttons. Mechanism goes — who proves it,
+  in what order, which write — and lives in docs/: *How this works* is gone from the seven Vault
+  forms. Advice waits behind the "i". The next step stands open. A greyed command's title is
+  the way alone, in at most 10 words. Budgets by surface: 60 words open on a dialog, 100 with a
+  question, 30 more per further question or field group, 50 on a Done view, 14 on a row's line.
+- **Never hidden.** What costs access, weakens the vault, cannot be undone or leaves a copy that
+  still opens stands open every time, with its way out beside it: in the body, in the one bar,
+  on the answer's second line, or in the hint under the tick that consents to it. The list is
+  the study's (17 items over 111 surface states), and it is a test. An "i" may add to such a
+  sentence and never hold it alone.
+- **The answer carries its follow-up.** Every option of a re-key question has a second line. The
+  cautious one says the re-key and what to do after it, per state, before the press — a user
+  who answers "it never left my control" wrongly passes no other warning — and Done says the
+  same step again as its Next line with its button, only after the cautious answer. One
+  function now decides both (lib/rekey nextKey), and a test plays 100 form states to their end
+  to hold the line and the Done view to each other.
+- **One way to tuck: the "i"** (InfoTip.svelte). A real button after what it explains and
+  outside the legend and the label, so that Narrator does not repeat it at every radio and a
+  press never toggles a box; opened by a click, Enter or Space, never by hover; one paragraph of
+  at most 50 words in a flyout of the popover layer, so the dialog never changes height; Esc
+  closes it first; one open at a time; at most 2 on a dialog; never on the lock screen or a step
+  that waits for a PIN or a touch. Its glyph by the owner's word: 14 px beside the 13 px body,
+  drawn on whole pixels, its centre on the centre of the text's line (measured within half a
+  pixel at 100, 125 and 150 per cent, in 72 placements), 4 px after the last word, the 24 by 24
+  px press target drawn around it without widening or raising the line. For Narrator it is a
+  toggletip: "About …", expanded or not, and a polite live region that receives the paragraph
+  once on open.
+- **In figures.** Over the 20 surfaces the study rewrote, each in its heaviest state, 2,672 words
+  stood open before; the ruled tables come to 1,462 open and 577 behind an "i" or *Why?*.
+- **Where the ruled words were false, the code decided.** The build was told to use the tables
+  verbatim unless a line was false against the code, and to list every line it wrote itself for
+  the owner's eye. The ones that matter: the Vault page's rule line is "The vault always keeps 2
+  unlock methods, one without the password." — the tables' "one a recovery key" is not the
+  invariant, which asks for two methods with disjoint secrets, and two YubiKeys without the
+  password keep it with no recovery key; a Next line names the proof the ceremony will really
+  ask (the switch with a new password asks the vault's password first, not a recovery key; *Add*
+  asks a YubiKey of the vault or its password where it has one); *Turn on* and *Change* on a
+  vault with no YubiKey do not speak of earlier copies opening "with a YubiKey"; a backup of
+  another vault says that none of this vault's archives are in it; a count of one is singular
+  everywhere. Removing the only password now draws the bar that removing the last YubiKey drew,
+  and its re-keying removal ends in "add a YubiKey or a password", as the form's line says.
+- **The tests are the rules.** A word-budget test ports the study's counter and holds every
+  surface in every listed state (66) to its budgets; a never-hidden test holds the 111 rows, 50
+  from a server render of the component and 61 through the strings the component calls, each
+  with a check that the component still draws that string open; a guards test pins each of
+  those 86 wires to the conditions around it — the review showed that narrowing a bar's
+  condition passed every test before it existed. Hand breaks, each restored, proved all three.
+- **Reviewed through three lenses**, then repaired: the words against the tables; the truth of
+  each sentence against the core, read-only; the control and every screen in the browser.
+
+Left, and said. The hint under the consent tick of *Replace this vault with a copy* now says the
+kept vault "may still open with what its last change removed": the page cannot tell a clearing
+owed after a removal from one owed after an enrolment, or for a remnant alone, where the plain
+"still opens" was false; the exact sentence waits for a fact from the core. Narrator's reading
+of the toggletip inside a modal dialog must be tried by hand (the fallback is aria-describedby
+while open). The first-method cards lost their recovery-key caption in every dialog that shares
+them, the creation's and the finished setup's among them, since the Next line says it; an
+enrolment's Done view lost its line of steps. *Rebuild the vault* and *Replace this vault with a
+copy* still scroll at 1086 by 694, as before. A *Change* begun from a removal's Next button and
+answered "Only I have ever known it" ends with no Next line, the chain's last step unsaid. The
+"i" beside the 16 px section head is drawn at 14 px like the others.

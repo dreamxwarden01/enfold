@@ -21,7 +21,7 @@
   import { backupLine } from "../lib/backup";
   import { backupLine as backupDone, checkedLine, renamedLine } from "../lib/foot";
   import type { Answer, FollowUp } from "../lib/rekey";
-  import { backupSavedOnClose, ceremonyTitleOf, lastProtector, passwordAlone, passwordRow, primaryOf, questionOf, rekeyLimitOf, removeRule, renameNoSwitch, renameShown, replaceGreyed, replaceMinutes, switchGreyed, switchShown } from "../lib/rekey";
+  import { backupSavedOnClose, cautiousLineOf, ceremonyTitleOf, lastProtector, passwordAlone, passwordRow, primaryOf, questionOf, removeRule, renameNoSwitch, renameShown, replaceGreyed, replaceMinutes, switchGreyed, switchShown } from "../lib/rekey";
   import { addKindFor, addKinds, addOpensOn } from "../lib/lockscreen";
   import { date, dateTime, leaf, minutesLabel } from "../lib/format";
   import { pending } from "../lib/pending";
@@ -40,6 +40,7 @@
   import RenameMethodDialog from "./RenameMethodDialog.svelte";
   import TamperedBar from "./TamperedBar.svelte";
   import NoticeSlot from "./NoticeSlot.svelte";
+  import InfoTip from "./InfoTip.svelte";
   import { unfold } from "../lib/motion";
 
   const st = $derived(store.status);
@@ -159,21 +160,20 @@
   // 2026-10-17: a YubiKey is never a bare "key"). Since Revision 2 the
   // vault's password with every YubiKey is the vault's, not a slot's
   // (FORMAT.md §3.1), so no line says anything about it; a recovery key
-  // names its ID, so the right sheet can be found (FORMAT.md §18.4).
+  // names its ID, so the right sheet can be found (FORMAT.md §18.4); and
+  // the line never repeats the card's name (vaultCopy.cardMeta; the
+  // plain-words ruling, 2026-11-29).
   function slotMeta(s: SlotView): string {
-    const kind = s.type === "hardware" ? "YubiKey · PIN and touch" : s.type === "recovery" ? "Recovery key" : "Password";
-    const id = s.type === "recovery" && s.recoveryId ? ` · ${s.recoveryId}` : "";
-    return `${kind}${id} · added ${date(s.createdAt)}`;
+    return vaultCopy.cardMeta(s.type, s.label, s.recoveryId ?? "", date(s.createdAt));
   }
 
   // A card's *Remove…*: greyed by the vault's state first, then by the
-  // two-method rule, each with its reason as the title. A YubiKey's says
-  // what to add first, which is how a lost one becomes removable (ruled
-  // 2026-10-27), the last YubiKey's that a password can follow it, and a
-  // password's names Switch to a YubiKey… (both ruled 2026-11-07).
+  // two-method rule, each title the way alone (the plain-words ruling,
+  // 2026-11-29: the rule line under the cards says the reason). A
+  // YubiKey's says what to add first, which is how a lost one becomes
+  // removable (ruled 2026-10-27).
   function removeTitle(s: SlotView): string | undefined {
-    const last = s.type === "hardware" && !store.slots.some((o) => o.type === "hardware" && o.recipientId !== s.recipientId);
-    return greyed ?? (s.removable ? undefined : removeRule(s.type, last));
+    return greyed ?? (s.removable ? undefined : removeRule(s.type, otherRecovery(s)));
   }
 
   // ---- Switch to a YubiKey… (ruled 2026-11-07) ------------------------------
@@ -213,6 +213,10 @@
   // password will open the vault by itself, so the attention bar says what
   // that costs; with the switch on, that it ends with this password.
   const addAlone = $derived(passwordAlone(addKind, store.slots));
+  // The proof the vault asks for first, which the Next line names: a
+  // YubiKey wherever there is one, else the password, else a recovery key
+  // (keys.go acquireUnlocked).
+  const addProof = $derived(st?.hasHardwareSlot ? "yubikey" : st?.hasPasswordSlot ? "password" : "recovery");
 
   // The password's row by the vault's ways in (lib/rekey.ts passwordRow):
   // its line and why Turn on… or Change… waits for a YubiKey.
@@ -444,7 +448,9 @@
     const f = store.followUp;
     const ended = c;
     if (!f || !ended) return undefined;
-    return { text: f.text, label: followLabel(f), onpress: () => openFollow(f, ended.after, ended.kind) };
+    // The Done view's Next line, keyed as followUp's sentence (the
+    // plain-words ruling, 2026-11-29): the retry is the bar's to say.
+    return { text: ceremonyCopy.nextLine[f.key] ?? f.text, label: followLabel(f), onpress: () => openFollow(f, ended.after, ended.kind) };
   });
 
   // A recovery key's enrolment ends in the recovery key's dialog, which
@@ -509,6 +515,16 @@
   // "Backup saved", or an act's that took the backup after its change —
   // with the way to the file (direction 4; ruled 2026-10-27).
   let backupTo = "";
+
+  // Export backup… on an end whose backup was not saved, or that no backup
+  // holds the new recovery keys (the plain-words ruling, 2026-11-29: the
+  // bar's button does the export): the ceremony's dialog closes first, as
+  // a next step's button closes it.
+  function exportFromEnd() {
+    closeCeremony();
+    heldFollow = null;
+    void exportBackup();
+  }
 
   // An export has no next step: the chain ends with it.
   async function exportBackup() {
@@ -721,9 +737,10 @@
     {/if}
     {#if heldShown}
       <!-- A recovery key's enrolment's next step, said once its dialog has
-           closed; it says what the setup line would, and more. -->
+           closed; it says what the setup line would, and more, in the
+           Done view's Next words (the plain-words ruling, 2026-11-29). -->
       {@const hf = heldShown}
-      <div class="fold" transition:unfold><div class="bar"><svg class="i"><use href="#i-info" /></svg><span class="grow">{hf.f.text}</span><button type="button" class="btn sm" onclick={() => openFollow(hf.f, hf.after)}>{followLabel(hf.f)}</button><button type="button" class="x20" title={noticeCopy.close} aria-label={noticeCopy.close} onclick={() => (heldFollow = null)}><svg class="i" aria-hidden="true"><use href="#i-x" /></svg></button></div></div>
+      <div class="fold" transition:unfold><div class="bar"><svg class="i"><use href="#i-info" /></svg><span class="grow">{ceremonyCopy.nextLine[hf.f.key] ?? hf.f.text}</span><button type="button" class="btn sm" onclick={() => openFollow(hf.f, hf.after)}>{followLabel(hf.f)}</button><button type="button" class="x20" title={noticeCopy.close} aria-label={noticeCopy.close} onclick={() => (heldFollow = null)}><svg class="i" aria-hidden="true"><use href="#i-x" /></svg></button></div></div>
     {:else if st?.setupNeeded && unlocked}
       <div class="fold" transition:unfold><div class="bar attention"><svg class="i"><use href="#i-warn" /></svg><span class="grow">{vaultCopy.setupLine(recoveryKeys)}</span></div></div>
     {/if}
@@ -776,9 +793,10 @@
               {/if}
               {#if switchShown(m, !!st?.hasHardwareSlot)}
                 <!-- Switch to a YubiKey… (ruled 2026-11-07): on the card of
-                     the method that goes, beside its Remove…, its
-                     description as its title while it can be pressed. -->
-                <button type="button" class="btn sm" disabled={!!switchWhy} title={switchWhy ?? switchCopy.description} onclick={() => openSwitch()}>{commandCopy.switchToYubiKey}</button>
+                     the method that goes, beside its Remove…; a title only
+                     while greyed, the way (the command names itself, the
+                     plain-words ruling, 2026-11-29). -->
+                <button type="button" class="btn sm" disabled={!!switchWhy} title={switchWhy} onclick={() => openSwitch()}>{commandCopy.switchToYubiKey}</button>
               {/if}
               {#if renameShown(m)}
                 <button type="button" class="btn sm" disabled={!unlocked || tampered} title={greyed} onclick={() => (renamingMethod = m)}>{commandCopy.rename}</button>
@@ -788,35 +806,41 @@
           </li>
         {/each}
       </ul>
-      <div class="rule"><svg class="i"><use href="#i-info" /></svg>{vaultCopy.rule}</div>
+      <!-- Not on a vault of one unlock method (one never set up, with its
+           recovery key alone): the line would be false there, and the
+           setup bar above says what to add (the panel's repair). -->
+      {#if store.slots.length >= 2}
+        <div class="rule"><svg class="i"><use href="#i-info" /></svg>{vaultCopy.rule}</div>
+      {/if}
       <div class="setcard">
         <!-- One switch for the whole vault (FORMAT.md §3.1, APP.md §13):
              every YubiKey asks for it, the standalone password and the
              recovery key never do, and the old one is never asked for. -->
         <div class="setrow">
           <div class="lab">
-            <b>{vaultCopy.password}</b>
+            <!-- The label and its 'i', which says what the setting does (the
+                 plain-words ruling, 2026-11-29): the line under it says the
+                 state alone. -->
+            <div class="lab-line"><b>{vaultCopy.password}</b><InfoTip name={vaultCopy.passwordInfoName} text={vaultCopy.passwordInfo} /></div>
             <!-- By the vault's ways in (ruled 2026-11-07; lib/rekey.ts
-                 passwordRow): a vault with no YubiKey says so. -->
-            <span>{row.line}</span>
+                 passwordRow); blocked where every unlock method is a
+                 YubiKey, the line saying the way and the row's button
+                 doing it, in Turn on…'s place (one line, not a bar and a
+                 title saying it twice). -->
+            <span>{entangleBlocked ? (ent?.reason && ent.reason !== "vault.invariant" ? codeText(ent.reason) : vaultCopy.passwordBlocked) : row.line}</span>
           </div>
           <div class="ctl row">
             {#if ent?.on}
               <button type="button" class="btn sm" disabled={!unlocked || tampered || !!row.changeWhy} title={greyed ?? row.changeWhy} onclick={() => openEntangle("change")}>{vaultCopy.change}</button>
               <button type="button" class="btn sm" disabled={!unlocked || tampered} title={greyed} onclick={() => openEntangle("off")}>{vaultCopy.turnOff}</button>
+            {:else if entangleBlocked}
+              <!-- The cure is a command, so a button (APP.md §6, Controls). -->
+              <button type="button" class="btn sm" onclick={addRecoveryKey}>{commandCopy.addRecoveryKey}</button>
             {:else}
-              <button type="button" class="btn sm" disabled={!unlocked || tampered || !ent?.canEnable || !!row.turnOnWhy} title={greyed ?? row.turnOnWhy ?? (entangleBlocked ? vaultCopy.passwordBlockedShort : undefined)} onclick={() => openEntangle("on")}>{vaultCopy.turnOn}</button>
+              <button type="button" class="btn sm" disabled={!unlocked || tampered || !ent?.canEnable || !!row.turnOnWhy} title={greyed ?? row.turnOnWhy} onclick={() => openEntangle("on")}>{vaultCopy.turnOn}</button>
             {/if}
           </div>
         </div>
-        {#if entangleBlocked}
-          <div class="bar attention">
-            <svg class="i"><use href="#i-warn" /></svg>
-            <span class="grow">{ent?.reason && ent.reason !== "vault.invariant" ? codeText(ent.reason) : vaultCopy.passwordBlocked}</span>
-            <!-- The cure is a command, so a button (APP.md §6, Controls). -->
-            <button type="button" class="btn sm" onclick={addRecoveryKey}>{commandCopy.addRecoveryKey}</button>
-          </div>
-        {/if}
       </div>
     </section>
 
@@ -838,7 +862,7 @@
                10) — the ring while it is written, the code's line under the
                select and the old value back if it is refused. -->
           <div class="setrow">
-            <div class="lab"><b id="vs-idle">{vaultCopy.idleLock}</b><span>{timesOpen ? vaultCopy.idleLine(minutesLabel(s.idleMinutes || IDLE_DEFAULT)) : vaultCopy.unlockToChange}</span></div>
+            <div class="lab"><b id="vs-idle">{vaultCopy.idleLock}</b><span>{timesOpen ? vaultCopy.idleLine : vaultCopy.unlockToChange}</span></div>
             <div class="ctl choice">
               <span class="selwrap" use:pending={store.choosing.idleMinutes}>
                 <select class="input" aria-labelledby="vs-idle" disabled={!timesOpen} value={unlocked ? s.idleMinutes : ""} aria-invalid={!!store.choiceRefused.idleMinutes || undefined} onchange={(e) => void store.choose("idleMinutes", num(e))}>
@@ -878,7 +902,9 @@
     </section>
 
     <section class="vsec" aria-labelledby="vs-backups">
-      <div class="ks-head"><h2 id="vs-backups" class="t-section">{vaultCopy.backups}</h2></div>
+      <!-- The head's 'i' says what backups are for (the plain-words ruling,
+           2026-11-29), the card's sentence until then. -->
+      <div class="ks-head"><h2 id="vs-backups" class="t-section">{vaultCopy.backups}</h2><InfoTip name={vaultCopy.backupsInfoName} text={vaultCopy.backupsInfo} line={22} /></div>
       <div class="card backup">
         <!-- The status first (direction 9): attention while a backup is
              owed, a plain line with the accent's check while one holds
@@ -895,8 +921,6 @@
             {#if bline.caveat}<p class="t-quiet">{bline.caveat}</p>{/if}
           </div>
         {/if}
-        <!-- The consequence, in plain words: what a backup is for. -->
-        <p class="t-sub">{vaultCopy.backupsLine}</p>
         <!-- Every backup action in one wrapping row (direction 10), the
              commands in the verb table's words; the two that need the
              vault Locked lock it first and hand the lock screen its ask. -->
@@ -937,14 +961,14 @@
 
 
 {#if adding}
+  <!-- The plain-words ruling (2026-11-29): the select, then only what the
+       kind chosen costs or asks — the bar where a password would open the
+       vault by itself, with its way out; the note where the switch turns
+       off or is inherited; the pointer to the switch on a password vault;
+       the name, optional — and the Next line, which says who is asked
+       first by the proof the vault has (keys.go acquireUnlocked). The
+       proof-order body went with the ruling. -->
   <Dialog title={dialogCopy.addUnlockMethod.title} onclose={() => (adding = false)}>
-    {#if addPoints}
-      <!-- A YubiKey on a password vault (ruled 2026-11-07): the info bar in
-           the body's place, which says why and where the way is. -->
-      <div class="bar"><svg class="i" aria-hidden="true"><use href="#i-info" /></svg><span>{dialogCopy.addUnlockMethod.switchPointer}</span></div>
-    {:else}
-      <p>{dialogCopy.addUnlockMethod.body}</p>
-    {/if}
     <div class="field">
       <div class="field-top"><label for="ak-kind">{dialogCopy.addUnlockMethod.kind}</label></div>
       <!-- The entries by the vault's unlock methods (lib/lockscreen
@@ -954,14 +978,17 @@
         {#each addKinds(!!st?.hasHardwareSlot) as k (k)}<option value={k}>{dialogCopy.addUnlockMethod[k]}</option>{/each}
       </select>
     </div>
-    {#if addKind === "password"}
+    {#if addPoints}
+      <!-- A YubiKey on a password vault (ruled 2026-11-07): the switch is
+           the way, and the primary opens it. -->
+      <p>{dialogCopy.addUnlockMethod.switchNote}</p>
+    {:else if addKind === "password"}
       {#if addAlone}
         <!-- Option A (ruled 2026-11-07): where the vault weakens, the
              attention bar, its consequence first and the way out named. -->
-        <div class="bar attention"><svg class="i" aria-hidden="true"><use href="#i-warn" /></svg><span><strong>{dialogCopy.addUnlockMethod.aloneHead}</strong> {dialogCopy.addUnlockMethod.aloneRest}</span></div>
-        {#if ent?.on}<p>{dialogCopy.addUnlockMethod.aloneEnds}</p>{/if}
+        <div class="bar attention"><svg class="i" aria-hidden="true"><use href="#i-warn" /></svg><span>{dialogCopy.addUnlockMethod.aloneBar}</span></div>
+        {#if ent?.on}<p>{dialogCopy.addUnlockMethod.aloneOff}</p>{/if}
       {/if}
-      <p>{dialogCopy.addUnlockMethod.passwordNext}</p>
     {:else}
       <div class="field">
         <!-- The placeholder says what an empty field produces: a YubiKey
@@ -971,18 +998,19 @@
         <div class="field-top"><label for="ak-label">{addKind === "token" ? dialogCopy.addUnlockMethod.nameKey : dialogCopy.addUnlockMethod.nameRecovery}</label><span class="hint">{dialogCopy.addUnlockMethod.optional}</span></div>
         <input id="ak-label" class="input" bind:value={addLabel} maxlength="120" placeholder={addKind === "token" ? dialogCopy.addUnlockMethod.keyPlaceholder : dialogCopy.addUnlockMethod.recoveryPlaceholder} use:fieldMenu />
       </div>
+      {#if addKind === "token" && ent?.on}
+        <!-- The vault's switch is inherited, never chosen per key: the new
+             key is wrapped from the kept K_P offline (APP.md §13). -->
+        <p>{dialogCopy.addUnlockMethod.inherits}</p>
+      {/if}
     {/if}
-    {#if addKind === "token" && ent?.on && !addPoints}
-      <!-- The vault's switch is inherited, never chosen per key: the new
-           key is wrapped from the kept K_P offline (APP.md §13). -->
-      <p>{dialogCopy.addUnlockMethod.passwordInherited}</p>
-    {/if}
+    {#if !addPoints}<p>{dialogCopy.addUnlockMethod.next(addKind, addProof)}</p>{/if}
     {#snippet actions()}
       {#if addPoints}
-        <!-- Closes Add and opens the switch's form, the name carried over;
-             greyed with the card's own reason whenever the card's command
-             is (switchGreyed), so a refusal never points back to it. -->
-        <button type="button" class="btn accent" disabled={!!switchWhy} title={switchWhy} onclick={() => { adding = false; const label = addLabel; addLabel = ""; openSwitch(label); }}>{commandCopy.switchToYubiKey}</button>
+        <!-- Closes Add and opens the switch's form; greyed with the card's
+             own reason whenever the card's command is (switchGreyed), so a
+             refusal never points back to it. -->
+        <button type="button" class="btn accent" disabled={!!switchWhy} title={switchWhy} onclick={() => { adding = false; addLabel = ""; openSwitch(""); }}>{commandCopy.switchToYubiKey}</button>
       {:else}
         <button type="button" class="btn accent" onclick={() => { adding = false; const kind = addKind, label = addKind === "password" ? "Password" : addLabel.trim(); startEnroll(kind, label); addLabel = ""; }}>{dialogCopy.addUnlockMethod.primary}</button>
       {/if}
@@ -994,26 +1022,30 @@
 {#if removing}
   {@const target = removing}
   {@const q = questionOf("remove", target.type)}
-  <!-- The dialog template (strings.ts): the consequence, then what still
-       opens; the mechanism behind "How this works" (ruled 2026-10-17). A
-       form that asks why first (ruled 2026-10-27): it opens on the checked
-       answer, Enter presses the primary, Escape is Cancel. Its height does
-       not change with the answer or the tick, so it stays centred. -->
+  {@const last = lastProtector(store.slots, target)}
+  <!-- The plain-words ruling (2026-11-29): the body says what stops and
+       what still opens with it, the replaced copies counted with their way
+       out; the bar stands where no YubiKey or password stays; the question
+       carries the follow-up on its cautious answer (cautiousLineOf) and
+       re-keying's limit behind its 'i', a recovery key's its own; How this
+       works is gone (docs/ keeps the mechanism). A form that asks why
+       first (ruled 2026-10-27): it opens on the checked answer, Enter
+       presses the primary, Escape is Cancel. Its height does not change
+       with the answer or the tick, so it stays centred. -->
   <Dialog title={dialogCopy.removeUnlockMethod.title(target.label, removeAdded(target))} names={[target.label]} onclose={() => (removing = null)} onsubmit={() => void doRemove()}>
-    <p>{dialogCopy.removeUnlockMethod.body(target.label, target.type)}</p>
-    {#if (st?.retiredCopies ?? 0) > 0}
-      <!-- Replaced copies keep their unlock methods (APP.md §13). -->
-      <p>{dialogCopy.removeUnlockMethod.retired(st?.retiredCopies ?? 0, target.label)}</p>
+    <p>{dialogCopy.removeUnlockMethod.body(target.label, target.type, st?.retiredCopies ?? 0, target.recoveryId ?? "")}</p>
+    {#if last}
+      <div class="bar attention"><svg class="i" aria-hidden="true"><use href="#i-warn" /></svg><span>{dialogCopy.removeUnlockMethod.lastProtector}</span></div>
     {/if}
-    {#if lastProtector(store.slots, target)}
-      <p>{dialogCopy.removeUnlockMethod.lastProtector}</p>
-    {/if}
-    <RekeyQuestion legend={q.legend} rekey={q.rekey} keep={q.keep} bind:answer={removeAnswer} />
-    <!-- The limit of a re-key and what is left to do, whichever the answer:
-         a sentence, not a gate. -->
-    <p class="infoline"><svg class="i" aria-hidden="true"><use href="#i-info" /></svg><span>{rekeyLimitOf({ act: "remove", type: target.type, passwordOn: !!ent?.on, otherLeft: otherRecovery(target) })}</span></p>
-    <BackupChoice act="remove" rekey={removeAnswer === "rekey"} removing={target.type} label={target.label} bind:ticked={removeTicked} />
-    <details class="how"><summary>{dialogCopy.howThisWorks}</summary><p>{dialogCopy.removeUnlockMethod.how(target.label, target.type)}</p></details>
+    <RekeyQuestion
+      legend={q.legend}
+      rekey={q.rekey}
+      keep={q.keep}
+      line={cautiousLineOf({ act: "remove", type: target.type, passwordOn: !!ent?.on, recoveryLeft: recoveryKeys - (target.type === "recovery" ? 1 : 0), leavesSetup: last })}
+      info={target.type === "recovery" ? { name: dialogCopy.rekeyInfoName, text: dialogCopy.rekeyInfoRecovery } : { name: dialogCopy.rekeyInfoName, text: dialogCopy.rekeyInfo }}
+      bind:answer={removeAnswer}
+    />
+    <BackupChoice act="remove" rekey={removeAnswer === "rekey"} removing={target.type} bind:ticked={removeTicked} />
     {#snippet actions()}
       <!-- The destructive act, so danger-fill, naming what the press does,
            the backup included while ticked. -->
@@ -1033,12 +1065,14 @@
 {/if}
 
 {#if rotating}
-  <!-- The body says what authorises the act: one unlock method proves it
-       is you, a YubiKey wherever the vault has one (keys.go
-       acquireUnlocked). -->
+  <!-- The plain-words ruling (2026-11-29): the body says what re-keying
+       does and leaves open, when to re-key behind its 'i'; the Next line
+       says who is asked: one unlock method, a YubiKey wherever the vault
+       has one (keys.go acquireUnlocked). -->
   <Dialog title={dialogCopy.rekeyVault.title} onclose={() => (rotating = false)}>
-    <p>{dialogCopy.rekeyVault.body(!!st?.hasHardwareSlot)}</p>
+    <p>{dialogCopy.rekeyVault.body}<InfoTip name={dialogCopy.rekeyVault.whenInfoName} text={dialogCopy.rekeyVault.whenInfo} /></p>
     <BackupChoice act="rotate" rekey={true} bind:ticked={rotateBackup} />
+    <p>{dialogCopy.rekeyVault.next(!!st?.hasHardwareSlot)}</p>
     {#snippet actions()}
       <button type="button" class="btn accent" onclick={() => void doRotate()}>{primaryOf("rotate", true, rotateBackup)}</button>
       <button type="button" class="btn" onclick={() => (rotating = false)}>{dialogCopy.cancel}</button>
@@ -1069,7 +1103,7 @@
   {/key}
 {:else if shownC}
   <Dialog title={ceremonyTitleOf(shownC, recoveryKeys, renameFrom)} names={shownC.kind === "rename" ? [renameFrom] : []} onclose={escapeCeremony} dismissable={store.ceremonyIsOver && !held}>
-    <CeremonyPanel c={shownC} onclose={closeCeremony} onagain={again ? () => void again?.() : undefined} {follow} onrecovery={toRecovery ? () => void switchToRecovery() : undefined} />
+    <CeremonyPanel c={shownC} onclose={closeCeremony} onagain={again ? () => void again?.() : undefined} {follow} onrecovery={toRecovery ? () => void switchToRecovery() : undefined} onexport={exportFromEnd} />
   </Dialog>
 {/if}
 
@@ -1107,4 +1141,9 @@
   .files-state.owed { font-weight: 600; }
   /* The name and its Rename… share the value's line. */
   .vname { overflow-wrap: anywhere; margin-right: var(--s3); }
+  /* A row's label and its 'i' on one line (the plain-words ruling,
+     2026-11-29), the 'i' 4 px after the label's last word. */
+  .lab-line { display: flex; align-items: flex-start; min-width: 0; }
+  /* A section head's 'i' stands 4 px after the title, not the head's 12. */
+  .ks-head :global(.itip) { margin-left: calc(var(--s1) - var(--s3)); }
 </style>

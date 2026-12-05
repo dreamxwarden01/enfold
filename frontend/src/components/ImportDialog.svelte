@@ -10,8 +10,8 @@
   import { Shell, Vault, VaultState, errorOf } from "../lib/api";
   import type { FileInfo } from "../lib/api";
   import { store } from "../lib/state.svelte";
-  import { codeText, dialogCopy, firstMethodCopy, importCopy, vaultCopy } from "../lib/strings";
-  import { dateTime, leaf, plural } from "../lib/format";
+  import { ceremonyCopy, codeText, dialogCopy, firstMethodCopy, importCopy, lockCopy, vaultCopy } from "../lib/strings";
+  import { date, dateTime, leaf } from "../lib/format";
   import { fieldMenu } from "../lib/fieldmenu";
   import Dialog, { named } from "./Dialog.svelte";
   import FirstWayIn from "./FirstWayIn.svelte";
@@ -56,18 +56,34 @@
     const out: Array<{ v: "token" | "password" | "recovery"; t: string }> = [];
     if (info?.hardware) out.push({ v: "token", t: dialogCopy.addUnlockMethod.token });
     if (info?.password) out.push({ v: "password", t: dialogCopy.addUnlockMethod.password });
-    out.push({ v: "recovery", t: "Recovery key" });
+    out.push({ v: "recovery", t: ceremonyCopy.recoveryKey });
     return out;
   });
   // A vault's unlock methods by kind, counted ("1 YubiKey, 1 recovery key").
-  const methods = $derived(
-    info
-      ? ([[info.hardware, "YubiKey"], [info.password, "password"], [info.recovery, "recovery key"]] as [number, string][])
-          .filter(([n]) => n > 0)
-          .map(([n, w]) => plural(n, w))
-          .join(", ")
-      : "",
-  );
+  const methods = $derived(info ? importCopy.methodsOf(info.hardware, info.password, info.recovery) : "");
+  // This vault: the file's date against the vault's (plaintext, dated and
+  // not authenticated, R35).
+  const age = $derived(!info || !st ? "" : info.newer ? importCopy.thisNewer : info.modifiedAt < st.modifiedAt ? importCopy.thisOlder : importCopy.thisSame);
+  // The kept vault is left where it is: used in place, or kept elsewhere.
+  const leftThere = $derived(eff === "inplace" || !!st?.keptElsewhere);
+  // The one bar (the plain-words ruling, 2026-11-29): what the replacement
+  // costs, said once, and the re-key sentence only when the file predates
+  // one, worded as FileInfo.rekeyed is true (recovery keys for a backup,
+  // any unlock method for a full vault). A backup of another vault holds
+  // none of this vault's archives, not only the later ones.
+  const bar = $derived.by(() => {
+    if (!info || !st) return "";
+    const name = st.displayName;
+    const head = isBackup
+      ? info.vaultMatches
+        ? (leftThere ? importCopy.missingSinceThere : importCopy.missingSince)(date(info.modifiedAt), name)
+        : (leftThere ? importCopy.noneInBackupThere : importCopy.noneInBackup)(name)
+      : leftThere
+        ? importCopy.leftVault(name)
+        : importCopy.keptVault(name);
+    const rekeyed = info.rekeyed ? (isBackup ? importCopy.predatesRekey : importCopy.predatesRekeyVault) : "";
+    return rekeyed ? `${head} ${rekeyed}` : head;
+  });
 
   async function pick() {
     const p = (await Shell.PickFiles(title, false)) ?? [];
@@ -163,50 +179,48 @@
   <div class="field">
     <div class="field-top"><label for="im-path">{vaultCopy.file}</label></div>
     <div class="row">
-      <input id="im-path" class="input grow" readonly value={path} placeholder="A vault.eks, or a backup exported by Enfold" use:fieldMenu />
-      <button type="button" class="btn" onclick={pick}>Choose…</button>
+      <input id="im-path" class="input grow" readonly value={path} placeholder={importCopy.fileHint} use:fieldMenu />
+      <button type="button" class="btn" onclick={pick}>{importCopy.choose}</button>
     </div>
   </div>
   {#if inspecting}
-    <p>Reading the file…</p>
+    <p>{importCopy.reading}</p>
   {:else if problem}
     <div class="bar danger"><svg class="i"><use href="#i-error" /></svg><span>{problem}</span></div>
   {:else if info}
     <dl class="kv">
-      <dt>{vaultCopy.inspected.kind}</dt><dd>{isBackup ? vaultCopy.inspected.backup : vaultCopy.inspected.vault}</dd>
+      <dt>{vaultCopy.inspected.kind}</dt><dd>{isBackup ? importCopy.kindBackup : vaultCopy.inspected.vault}</dd>
       {#if !isBackup}<dt>{importCopy.methods}</dt><dd>{methods}</dd>{/if}
       <dt>{vaultCopy.inspected.dated}</dt><dd>{dateTime(info.modifiedAt)}</dd>
       {#if kept}
-        <dt>{vaultCopy.inspected.thisVault}</dt><dd>{info.vaultMatches ? (info.newer ? "Yes, and newer than this one" : "Yes, and not newer than this one") : vaultCopy.inspected.no}</dd>
+        <dt>{vaultCopy.inspected.thisVault}</dt><dd>{info.vaultMatches ? age : vaultCopy.inspected.no}</dd>
       {/if}
     </dl>
     <TextField id="im-name" label={vaultCopy.name} bind:value={name} bind:valid={nameValid} {attempt} />
-    {#if isBackup}
-      <p>{kept ? importCopy.backupReplaces : importCopy.backupRestores}</p>
-      <!-- A copy made before a re-key brings back the key the re-key retired
-           (FileInfo.rekeyed; ruled 2026-10-27). -->
-      {#if info.rekeyed}<p>{importCopy.beforeRekey}</p>{/if}
-    {:else}
-      <p>{kept ? importCopy.vaultReplaces : importCopy.vaultRestores}</p>
-      {#if info.rekeyed}<p>{importCopy.beforeRekey}</p>{/if}
+    {#if !kept}
+      <p>{isBackup ? importCopy.backupRestores : importCopy.vaultRestores}</p>
+    {:else if !isBackup}
+      <p>{importCopy.vaultReplaces}</p>
     {/if}
     <!-- The confirmation, or what forbids the act, right under what the file
          does to this vault and before the choice of how it unlocks (the
          dialog's comment, above). -->
     {#if openArchives > 0}
-      <div class="bar attention"><svg class="i"><use href="#i-warn" /></svg><span>{openArchives} archive{openArchives === 1 ? " is" : "s are"} still open. Close them first: their saves would land in the wrong vault.</span></div>
+      <div class="bar attention"><svg class="i"><use href="#i-warn" /></svg><span>{lockCopy.stillOpen(openArchives)}</span></div>
     {:else if kept && st}
-      <!-- The vault this replaces may still hold its state from before its
-           last change (VaultStatus.retireOwed): the copy kept of it then
-           opens with what that change removed, so the bar says so after its
-           own unlock methods (ruled 2026-10-27). -->
-      <div class="bar attention">
-        <svg class="i"><use href="#i-warn" /></svg>
-        <span>{eff === "inplace" ? "Enfold switches to this file from" : "This replaces"} <strong>{st.displayName}</strong>, changed {dateTime(st.modifiedAt)}. {eff === "inplace" || st.keptElsewhere ? `It stays where it is${st.keptElsewhere ? ", at " + st.path : ""}, untouched` : "It is kept as a dated copy in Enfold's folder, never deleted"}: its own unlock methods still open it, and archives only it holds open only with it.{st.retireOwed ? ` ${importCopy.replacedOwes}` : ""}</span>
-      </div>
+      <!-- The one bar (the plain-words ruling, 2026-11-29): the archives the
+           file lacks or the kept vault's own, and the re-key sentence only
+           when the file predates one (FileInfo.rekeyed). -->
+      <div class="bar attention"><svg class="i"><use href="#i-warn" /></svg><span>{bar}</span></div>
       <!-- The tick names the vault on one line, its name cut as a title
-           cuts one (APP.md §6, Dialogs); the bar above says it whole. -->
-      <label class="check"><input type="checkbox" bind:checked={confirm} /><span class="cut-run">{@render named(`${eff === "inplace" ? "Switch to this file" : "Replace this vault"} (${st.displayName})`, [st.displayName])}</span></label>
+           cuts one (APP.md §6, Dialogs); the bar above says it whole. The
+           hint under it, while the vault this replaces still holds its state
+           from before its last change (VaultStatus.retireOwed), says what the
+           copy kept of it opens with, and the way out (rule 2). -->
+      <div class="consent">
+        <label class="check"><input type="checkbox" bind:checked={confirm} /><span class="cut-run">{@render named(eff === "inplace" ? importCopy.switchTick(st.displayName) : importCopy.replaceTick(st.displayName), [st.displayName])}</span></label>
+        {#if st.retireOwed}<p class="hint">{importCopy.owesHint(st.displayName)}</p>{/if}
+      </div>
     {/if}
     {#if isBackup}
       <FirstWayIn bind:this={first} heading={firstMethodCopy.headImport} context="adopt" {attempt} idPrefix="im" />
@@ -217,17 +231,25 @@
           {#each ways as w (w.v)}<option value={w.v}>{w.t}</option>{/each}
         </select>
       </div>
-      <p class="t-quiet">Advanced: {#if eff === "copy"}<button type="button" class="btn link" onclick={() => (mode = "inplace")}>use the file where it is</button> instead of copying it. Only on a BitLocker-protected fixed drive; removable media and network shares are outside Enfold's protection.{:else}the file stays where it is and becomes the vault by reference; nothing is copied, nothing is proved first. <button type="button" class="btn link" onclick={() => (mode = "copy")}>Copy it in instead</button>.{/if}</p>
+      <p class="t-quiet">{importCopy.advanced} {#if eff === "copy"}<button type="button" class="btn link" onclick={() => (mode = "inplace")}>{importCopy.inPlace}</button> {importCopy.inPlaceRest}{:else}{importCopy.inPlaceIs} <button type="button" class="btn link" onclick={() => (mode = "copy")}>{importCopy.copyIn}</button>.{/if}</p>
     {/if}
   {:else}
-    <p>For a backup, have its recovery key ready: a backup opens with nothing else. A full vault opens with any of its unlock methods.</p>
+    <p>{importCopy.before}</p>
   {/if}
   {#snippet actions()}
     {#if eff === "inplace"}
-      <button type="submit" class="btn accent" disabled={!ready || openArchives > 0}>Use this file</button>
+      <button type="submit" class="btn accent" disabled={!ready || openArchives > 0}>{importCopy.useFile}</button>
     {:else}
-      <button type="submit" class="btn accent" disabled={!ready || openArchives > 0}>{kept ? "Replace vault" : "Restore vault"}</button>
+      <button type="submit" class="btn accent" disabled={!ready || openArchives > 0}>{kept ? importCopy.replacePrimary : importCopy.restorePrimary}</button>
     {/if}
     <button type="button" class="btn" onclick={onclose}>{dialogCopy.cancel}</button>
   {/snippet}
 </Dialog>
+
+<style>
+  /* The consent tick and its hint read as one, as the backup tick's do
+     (BackupChoice): the hint 4 under the tick, past the box, in the
+     caption type and the second ink. */
+  .consent { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
+  .consent .hint { margin: 0; padding-left: calc(20px + var(--s2)); font: var(--t-cap); color: var(--ink-2); }
+</style>

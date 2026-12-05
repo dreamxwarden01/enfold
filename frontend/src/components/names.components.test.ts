@@ -179,7 +179,7 @@ describe("every dialog that says a user-given name hands it to the rule", () => 
     expect(src("ExtractDialog.svelte")).toContain('<span class="cut-run">{@render named(extractCopy.scopeAll(archiveName), [archiveName])}</span>');
     // The vault's name on the replacement's tick, which the bar above it
     // says whole.
-    expect(src("ImportDialog.svelte")).toContain("(${st.displayName})`, [st.displayName])}</span></label>");
+    expect(src("ImportDialog.svelte")).toContain("importCopy.replaceTick(st.displayName), [st.displayName])}</span></label>");
     // The compare list's tooltip is the whole path, which says more than
     // the name, so it shows whether the name is cut or not.
     const c = src("ConflictDialog.svelte");

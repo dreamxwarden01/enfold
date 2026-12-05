@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asksPassword, begin, fixedLine, keepsPassword, nextLine, problems, refuses, shown } from "./firstwayin";
+import { asksPassword, begin, keepsPassword, nextLine, problems, refuses, shown } from "./firstwayin";
 import type { FirstForm } from "./firstwayin";
 import { firstMethodCopy } from "./strings";
 import { CONFIRM_SECRET, PASSWORD_RULE, REQUIRED } from "./validate";
@@ -100,30 +100,28 @@ describe("the line under the cards", () => {
 
   it("puts the backup's own recovery key first for an adopted backup, and shows none", () => {
     for (const m of ["token", "password"] as const) {
-      expect(nextLine(m, "adopt")).toMatch(/^Next: type the backup's recovery key/);
+      expect(nextLine(m, "adopt")).toMatch(/^Next: the backup's recovery key/);
       expect(nextLine(m, "adopt")).not.toMatch(/shown once/);
     }
   });
 });
 
-// The two lines under the cards are captions in the dialog's 412 px
-// measure (ruled 2026-10-17). Measured in Edge on 2026-10-17, the caption
-// averages under 5.4 px a character, so a line of 410 px holds about 76
-// characters, and the recovery key's line, beside its 14 px icon and 8 px
-// gap, about 72. Budgets in characters keep the copy from outgrowing them.
+// The line under the cards is a caption in the dialog's 412 px measure
+// (ruled 2026-10-17). Measured in Edge on 2026-10-17, the caption averages
+// under 5.4 px a character, so a line of 410 px holds about 76 characters.
+// A budget in characters keeps the copy from outgrowing it.
 const CAPTION_LINE = 76;
-const FIXED_LINE = 72;
 
-describe("the recovery key's line", () => {
-  it("is fixed by the context, never a choice", () => {
-    expect(fixedLine()).toBe(firstMethodCopy.recoveryMade);
-    expect(fixedLine("create")).toMatch(/^Recovery key — always made\. /);
-    expect(fixedLine("adopt")).toBe(firstMethodCopy.recoveryKept);
-    expect(fixedLine("adopt")).toMatch(/^Recovery key — the backup's own\. /);
-  });
-
-  it("stays one caption line beside its icon", () => {
-    for (const c of ["create", "adopt"] as const) expect(fixedLine(c).length, fixedLine(c)).toBeLessThanOrEqual(FIXED_LINE);
+describe("the recovery key's caption", () => {
+  // Cut by the plain-words ruling (2026-11-29): the Next line says the
+  // recovery key, so no caption under the cards says it again.
+  it("is gone, and the Next line says the recovery key instead", () => {
+    expect(Object.keys(firstMethodCopy)).not.toContain("recoveryMade");
+    expect(Object.keys(firstMethodCopy)).not.toContain("recoveryKept");
+    for (const m of ["token", "password"] as const) {
+      expect(nextLine(m, "create")).toMatch(/recovery key is shown once\.$/);
+      expect(nextLine(m, "adopt")).toMatch(/^Next: the backup's recovery key/);
+    }
   });
 });
 

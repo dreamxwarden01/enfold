@@ -16,7 +16,7 @@
 import { Code, CeremonyStep } from "./api";
 import type { AfterFacts } from "./api";
 import { enrolledAlready, nothingChanged } from "./lockscreen";
-import { ceremonyCopy, codeText, dialogCopy, replaceCopy, retireLeadOf, switchCopy, vaultCopy } from "./strings";
+import { ceremonyCopy, codeText, dialogCopy, replaceCopy, switchCopy, vaultCopy } from "./strings";
 
 // The committed facts an act's final state carries (CeremonyState.after),
 // the core's own shape: recoveryIds may come as null for none.
@@ -59,25 +59,10 @@ export function questionOf(act: "remove" | "password" | "on", type?: string): Qu
   return { legend: type === "recovery" ? q.recovery : q.hardware, rekey: q.lost, keep: q.kept };
 }
 
-// rekeyLimitOf is the info line under the question, always drawn: the
-// limit of a re-key, then what the recovery keys' copies leave open and the
-// act that closes it, the password first where it is on. The second
-// sentence speaks of recovery keys, so it is drawn only while the vault has
-// one besides any being removed (otherLeft), in the singular for exactly
-// one (a count of one is singular everywhere, DECISIONS 2026-09-09); a
-// YubiKey's line with the password on still says the password without them.
-export function rekeyLimitOf(o: { act: "remove" | "password" | "on"; type?: string; passwordOn: boolean; otherLeft: number }): string {
-  const l = dialogCopy.rekeyLimit;
-  const any = o.otherLeft > 0;
-  const one = o.otherLeft === 1;
-  let rest = "";
-  if (o.act === "on") rest = any ? (one ? l.onOne : l.on) : "";
-  else if (o.act === "password") rest = any ? (one ? l.changeOne : l.change) : "";
-  else if (o.type === "recovery") rest = any ? (one ? l.recoveryOne : l.recovery) + (o.passwordOn ? l.recoveryOn : "") : "";
-  else if (o.type === "hardware" && o.passwordOn) rest = any ? (one ? l.methodOnOne : l.methodOn) : l.methodOnNoRecovery;
-  else rest = any ? (one ? l.methodOne : l.method)(o.type === "password" ? "password" : "YubiKey") : "";
-  return rest ? `${l.future} ${rest}` : l.future;
-}
+// The limit of a re-key under the question (rekeyLimitOf, 2026-10-27) went
+// with the plain-words ruling (2026-11-29): the cautious answer's own line
+// says the follow-up (cautiousLineOf, below), and the limit is behind the
+// legend's 'i' (dialogCopy.rekeyInfo).
 
 // ---- The backup taken after the change --------------------------------------
 
@@ -112,15 +97,10 @@ export function backupTicked(_o: { owed: boolean; act: Act; rekey: boolean; remo
   return false;
 }
 
-// backupReason is the reason under the Last backup fact, by the act whose
-// backup is offered (unticked by default since 2026-11-07): the replacement's (singular for one key), the removed recovery
-// key's on either answer, the re-key's, the owed one's; or none.
-export function backupReason(o: { owed: boolean; act: Act; rekey: boolean; removing?: string; label?: string; count?: number }): string | undefined {
-  if (o.act === "replace") return o.count === 1 ? dialogCopy.backupAfter.whyReplaceOne : dialogCopy.backupAfter.whyReplace;
-  if (o.act === "remove" && o.removing === "recovery") return dialogCopy.backupAfter.whyRecovery(o.label ?? "");
-  if (o.rekey || o.act === "rotate") return dialogCopy.backupAfter.whyRekey;
-  return o.owed ? dialogCopy.rekeyVault.backupWhy : undefined;
-}
+// The reason under the Last backup fact, by act and answer (backupReason,
+// 2026-10-27), went with the plain-words ruling (2026-11-29): the hint under
+// the tick says the last backup as a fact, and why one helps is behind the
+// tick's 'i' (dialogCopy.backupInfo), the same for every act.
 
 // primaryOf is the dialog's primary, naming what the press does, the backup
 // included while ticked; a replacement of one key is in the singular.
@@ -129,10 +109,12 @@ export function primaryOf(act: Act, rekey: boolean, backup: boolean, count?: num
   return dialogCopy.primaries[act][(rekey || act === "rotate" || act === "replace" ? 1 : 0) + (backup ? 2 : 0)];
 }
 
-// lastProtector: removing this YubiKey leaves no YubiKey and no password, so
-// the vault would be left with its recovery keys alone (setup needed).
+// lastProtector: removing this YubiKey, or this password, leaves no YubiKey
+// and no password, so the vault would be left with its recovery keys alone
+// (setup needed). The password's case came with the plain-words ruling
+// (2026-11-29): removing the only password draws the same bar.
 export function lastProtector(slots: readonly { recipientId: string; type: string }[], removing: { recipientId: string; type: string }): boolean {
-  if (removing.type !== "hardware") return false;
+  if (removing.type !== "hardware" && removing.type !== "password") return false;
   return !slots.some((s) => s.recipientId !== removing.recipientId && (s.type === "hardware" || s.type === "password"));
 }
 
@@ -197,9 +179,13 @@ export function actEnd(c: { kind: string; step: string; promptId?: string; after
   return c.kind === "enroll" && c.step === CeremonyStep.StepRecovery && !c.promptId && !!c.after;
 }
 
+// key names the sentence (ceremonyCopy.followUp), and with it the Done
+// view's Next line (ceremonyCopy.nextLine) and the cautious answer's second
+// line (dialogCopy.rekeyLine, cautiousLineOf), so the three say one thing.
 export interface FollowUp {
   text: string;
   act: "add" | "change" | "replace";
+  key: string;
 }
 
 // followUp is the end's next step: its sentence and the command its button
@@ -207,11 +193,12 @@ export interface FollowUp {
 // final state carries after, a.chain as chainAfter left it there; for a
 // recovery key's enrolment that end is the recovery key's dialog, not the
 // ceremony dialog's. A vault left with recovery keys alone is answered
-// first on every branch: "add" after a re-keying removal of a YubiKey or an
-// enrolment begun from an end's button (a recovery key added from there
-// leaves the vault so still), nothing after anything else, the replacement
-// being refused there and the Vault page's own line saying to add an
-// unlock method. Otherwise:
+// first on every branch: "add" after a re-keying removal of a YubiKey or of
+// a password (the password's since the plain-words ruling, 2026-11-29, as
+// its form's bar and answer say) or an enrolment begun from an end's button
+// (a recovery key added from there leaves the vault so still), nothing after
+// anything else, the replacement being refused there and the Vault page's
+// own line saying to add an unlock method. Otherwise:
 //  - a re-keying removal: the password on -> "change"; else a recovery key
 //    left that the chain did not make -> "replace";
 //  - an enrolment begun from an end's button: the password on and the
@@ -239,7 +226,22 @@ export function followUp(
 function nextStep(a: LastAct | null, c: { kind: string; step: string; promptId?: string; rekey?: boolean; keepPassword?: boolean; after?: AfterFacts | null }): FollowUp | null {
   const after = c.after;
   if (!a || !after || !actEnd(c) || kindOf(a.act) !== c.kind) return null;
-  const t = ceremonyCopy.followUp;
+  const k = nextKey(a, c.kind, c.rekey, c.keepPassword, after);
+  return k ? { act: k.act, key: k.key, text: k.key === "addSecond" ? switchCopy.addSecond : ceremonyCopy.followUp[k.key as keyof typeof ceremonyCopy.followUp] } : null;
+}
+
+// nextKey is the decision itself, from the act, its answer and the facts
+// it left committed: the command and the sentence's key, or none. The
+// form's cautious line asks it the same question with the facts the act
+// would leave (cautiousLineOf), so the two never disagree.
+function nextKey(
+  a: { act: Act | "enroll" | "toToken"; type?: string; fromFollow: boolean; chain: Chain | null },
+  kind: string,
+  rekey: boolean | undefined,
+  keepPassword: boolean | undefined,
+  after: AfterFacts,
+): { act: FollowUp["act"]; key: string } | null {
+  const c = { kind, rekey, keepPassword };
   const on = after.entangled;
   const ids = after.recoveryIds ?? [];
   const replaced = a.chain?.replaced ?? [];
@@ -252,27 +254,83 @@ function nextStep(a: LastAct | null, c: { kind: string; step: string; promptId?:
   // left is singular, the end's committed count deciding.
   const other = removal && a.type === "recovery";
   const one = ids.length === 1;
-  const change = other ? (one ? t.changeFirstRecoveryOne : t.changeFirstRecovery) : one ? t.changeFirstOne : t.changeFirst;
-  const replace = other ? (one ? t.replaceRecoveryOne : t.replaceRecovery) : one ? t.replaceOne : t.replace;
+  const change = other ? (one ? "changeFirstRecoveryOne" : "changeFirstRecovery") : one ? "changeFirstOne" : "changeFirst";
+  const replace = other ? (one ? "replaceRecoveryOne" : "replaceRecovery") : one ? "replaceOne" : "replace";
   if (after.setupNeeded) {
-    return (removal && a.type === "hardware") || fromAdd ? { act: "add", text: on ? t.addFirstOn : t.addFirst } : null;
+    return (removal && (a.type === "hardware" || a.type === "password")) || fromAdd ? { act: "add", key: on ? "addFirstOn" : "addFirst" } : null;
   }
   if (removal) {
-    if (on) return { act: "change", text: change };
-    return unreplaced ? { act: "replace", text: replace } : null;
+    if (on) return { act: "change", key: change };
+    return unreplaced ? { act: "replace", key: replace } : null;
   }
   if (fromAdd) {
-    if (on && !changed) return { act: "change", text: change };
-    return unreplaced ? { act: "replace", text: replace } : null;
+    if (on && !changed) return { act: "change", key: change };
+    return unreplaced ? { act: "replace", key: replace } : null;
   }
-  if ((c.kind === "password" || c.kind === "entangle") && c.rekey) return unreplaced ? { act: "replace", text: replace } : null;
-  if (c.kind === "replace") return on && !changed ? { act: "change", text: t.changeAfterReplace } : null;
+  if ((c.kind === "password" || c.kind === "entangle") && c.rekey) return unreplaced ? { act: "replace", key: replace } : null;
+  if (c.kind === "replace") return on && !changed ? { act: "change", key: "changeAfterReplace" } : null;
   if (c.kind === "toToken") {
-    if (!c.rekey) return { act: "add", text: switchCopy.addSecond };
-    if (c.keepPassword) return { act: "change", text: change };
-    return unreplaced ? { act: "replace", text: replace } : null;
+    if (!c.rekey) return { act: "add", key: "addSecond" };
+    if (c.keepPassword) return { act: "change", key: change };
+    return unreplaced ? { act: "replace", key: replace } : null;
   }
   return null;
+}
+
+// ---- The cautious answer's second line (the plain-words ruling, 2026-11-29)
+
+// The state a form knows before its press: the act, the type a removal
+// takes, the switch now, the recovery keys the act leaves, whether it
+// leaves no YubiKey and no password (lastProtector), the switch's password
+// answer, and whether a recovery key is left that the chain did not make
+// (an act opened from an end's button reads its chain; from the page, every
+// key is unreplaced).
+export interface CautiousState {
+  act: "remove" | "password" | "on" | "toToken";
+  type?: string;
+  passwordOn: boolean;
+  recoveryLeft: number;
+  leavesSetup?: boolean;
+  keepPassword?: boolean;
+  unreplaced?: boolean;
+}
+
+// cautiousOf is the follow-up the cautious answer leads to, as followUp
+// will pick it at Done: nextKey asked with the facts the act would leave
+// (the switch on after Turn on, Change and the switch; the recovery keys
+// left; recovery keys alone where the last YubiKey or password goes).
+export function cautiousOf(o: CautiousState): { act: FollowUp["act"]; key: string } | null {
+  const kind = o.act === "remove" ? "remove" : o.act === "on" ? "entangle" : o.act;
+  const ids = Array.from({ length: Math.max(0, o.recoveryLeft) }, (_, i) => `R${i}`);
+  const unreplaced = o.unreplaced ?? true;
+  const chain: Chain = { id: 0, replaced: unreplaced ? [] : ids, changed: false };
+  const on = o.act === "remove" ? o.passwordOn : true;
+  const after: AfterFacts = { entangled: on, setupNeeded: !!o.leavesSetup, recoveryIds: ids };
+  return nextKey({ act: o.act === "toToken" ? "toToken" : (o.act as Act), type: o.type, fromFollow: false, chain }, kind, true, o.keepPassword, after);
+}
+
+// cautiousLineOf is the second line under the answer that re-keys (rule 3):
+// the re-key and the follow-up the end will name, in at most 15 words. A
+// recovery key's removal names its way out instead, the others (or the
+// other) possibly exposed and Replace recovery keys…, whatever the end
+// names first: that command replaces them all. With no follow-up in the
+// state, the re-key alone.
+export function cautiousLineOf(o: CautiousState): string {
+  const l = dialogCopy.rekeyLine;
+  if (o.act === "remove" && o.type === "recovery") return o.recoveryLeft === 1 ? l.exposedOne : l.exposed;
+  const k = cautiousOf(o);
+  return (k && l[k.key]) || l.alone;
+}
+
+// entangledBody is the body of Turn on… and Change… (the plain-words
+// ruling, 2026-11-29): what changes, and what an earlier copy still opens
+// with, which names a YubiKey. On a vault with no YubiKey (recovery keys
+// alone, the switch kept for the next YubiKey added) no earlier copy need
+// hold one, so the first sentence stands alone (the panel's repair; a
+// removed YubiKey's copies were said at its removal).
+export function entangledBody(mode: "on" | "change", hasYubiKey: boolean): string {
+  const c = mode === "on" ? dialogCopy.passwordOn : dialogCopy.passwordChange;
+  return hasYubiKey ? c.bodyNow : c.bodyAlone;
 }
 
 // ---- Replace recovery keys… ---------------------------------------------------
@@ -386,30 +444,34 @@ export function pairRows(c: { oldIds?: readonly string[] | null; newIds?: readon
 }
 
 // An item of a dialog's end under its title: an attention bar or a plain
-// line in the body ink.
+// line in the body ink; exports, a bar whose button is Export backup….
 export interface EndItem {
   tone: "attention" | "plain";
   text: string;
+  exports?: boolean;
 }
 
-// replaceBackupItems is a replacement's end by what its backup did: written,
-// the line that says when to destroy the replaced sheets; not asked for, a
-// bar that no backup holds the new keys; failed, the shared bar with why and
-// then when to destroy them; skipped because the retirement did not land,
-// no bar of its own (the retirement's bar says the backup waits) and the
-// not-asked-for bar. One key is singular.
+// replaceBackupItems is a replacement's end by what its backup did (the
+// plain-words ruling, 2026-11-29: keep the old sheets until a backup holds
+// the new keys, then destroy them, said open): written, the line that keeps
+// them until the new backup opens; failed, the bar that says why with
+// Export backup…, then the keeping line; not asked for, the bar with Export
+// backup…; skipped because the retirement did not land, the same words as
+// a plain line (that end's one bar is the retirement's, and the export
+// waits for it). One key is singular.
 export function replaceBackupItems(c: { kind: string; backedUp?: boolean; backupError?: string; keepCount?: number; newIds?: readonly string[] | null }): EndItem[] {
   if (c.kind !== "replace") return [];
   const one = (c.keepCount || c.newIds?.length || 0) === 1;
   const r = replaceCopy;
-  if (c.backedUp) return [{ tone: "plain", text: one ? r.backedUpOne : r.backedUp }];
-  if (c.backupError && c.backupError !== Code.CodeRetireOwed) {
+  if (c.backedUp) return [{ tone: "plain", text: one ? r.backedUpKeepOne : r.backedUpKeep }];
+  if (c.backupError === Code.CodeRetireOwed) return [{ tone: "plain", text: one ? r.noBackupKeepOne : r.noBackupKeep }];
+  if (c.backupError) {
     return [
-      { tone: "attention", text: ceremonyCopy.backupNotSaved(codeText(c.backupError)) },
-      { tone: "plain", text: one ? r.afterFailedBackupOne : r.afterFailedBackup },
+      { tone: "attention", text: ceremonyCopy.backupNotSavedBar(codeText(c.backupError)), exports: true },
+      { tone: "plain", text: one ? r.failedKeepOne : r.failedKeep },
     ];
   }
-  return [{ tone: "attention", text: one ? r.noBackupOne : r.noBackup }];
+  return [{ tone: "attention", text: one ? r.noBackupKeepOne : r.noBackupKeep, exports: true }];
 }
 
 // failedNotes are the captions under a failed act's danger bar: that
@@ -432,19 +494,34 @@ export function failedNotes(c: { kind: string; step: string; error?: string; new
 }
 
 // retireBar is the attention bar of an end whose retirement did not land
-// (CeremonyState.retireError): what the file still holds, why, what waits,
-// and the backup asked for when it waits too.
-export function retireBar(c: { kind: string; rekey?: boolean; keepCount?: number; retireError?: string; retireRemnant?: boolean; backupError?: string; after?: { entangled: boolean } | null }): string | undefined {
+// (CeremonyState.retireError), in the plain-words ruling's words
+// (2026-11-29): what a copy taken now opens with and that Enfold tries
+// again, open; why, and the acts that wait meanwhile, behind the bar's
+// Why? (why); and whether the backup asked for waits too (backupWaits),
+// said as the bar's note. Where the act withdrew nothing a copy could open
+// with (an enrolment, a rename, turning the password off) or only earlier
+// versions of the list of archives are left, the bar says that instead.
+export function retireBar(c: { kind: string; rekey?: boolean; keepCount?: number; retireError?: string; retireRemnant?: boolean; backupError?: string; after?: { entangled: boolean } | null }): { text: string; why: string; backupWaits: boolean } | undefined {
   if (!c.retireError) return undefined;
-  return ceremonyCopy.retireNotFinished(retireLeadOf(c), codeText(c.retireError), c.backupError === Code.CodeRetireOwed);
+  const r = ceremonyCopy;
+  let text: string;
+  if (c.retireRemnant) text = r.retireRemnant(c.rekey || c.kind === "rotate");
+  else if (c.kind === "enroll" || c.kind === "rename" || (c.kind === "entangle" && c.after?.entangled === false)) text = r.retireNothing;
+  else {
+    const key = c.kind === "replace" && c.keepCount === 1 ? "replaceOne" : c.kind;
+    const what = r.retireWhat[key];
+    text = what ? r.retireNow(what) : r.retireNothing;
+  }
+  return { text, why: r.retireWhy(codeText(c.retireError)), backupWaits: c.backupError === Code.CodeRetireOwed };
 }
 
 // backupBar is the attention bar of an end whose backup was not saved, the
-// change standing; none for vault.retire_owed, which the retirement's bar
-// says. A replacement's end says it among its own items instead.
+// change standing, with Export backup… as its button; none for
+// vault.retire_owed, which the retirement's bar says. A replacement's end
+// says it among its own items instead.
 export function backupBar(c: { kind: string; backupError?: string }): string | undefined {
   if (!c.backupError || c.backupError === Code.CodeRetireOwed || c.kind === "replace") return undefined;
-  return ceremonyCopy.backupNotSaved(codeText(c.backupError));
+  return ceremonyCopy.backupNotSavedBar(codeText(c.backupError));
 }
 
 // afterRecoveryProof: the end of an enrolment of a YubiKey begun with Use
@@ -454,13 +531,6 @@ export function backupBar(c: { kind: string; backupError?: string }): string | u
 // recovery key's dialog.
 export function afterRecoveryProof(c: { kind: string; step: string }, a: LastAct | null): boolean {
   return c.kind === "enroll" && c.step === CeremonyStep.StepDone && a?.act === "enroll" && a.type === "token" && !!a.withRecoveryKey;
-}
-
-// digitsLater: the recovery key just added was proved with Use recovery key
-// instead, so no YubiKey or password is at hand to show it again with, and
-// its digits' caption says when it can be (revealCopy.digitsLineLater).
-export function digitsLater(a: LastAct | null): boolean {
-  return a?.act === "enroll" && a.type === "recovery" && !!a.withRecoveryKey;
 }
 
 // backupSavedOnClose: closing the dialog on this end shows the backup's done
@@ -524,14 +594,16 @@ export function renameNoSwitch(card: { type: string }, label: string): boolean {
   return card.type === "hardware" && label === "";
 }
 
-// removeRule is a card's greyed Remove… where the two-method rule stops it:
-// a YubiKey's says what to add first, and the vault's last YubiKey's that a
-// password can follow it once it is gone (ruled 2026-11-07, option A); a
-// password's names Switch to a YubiKey… on its card (ruled 2026-11-07);
-// a recovery key's the rule itself. last: no other YubiKey is left.
-export function removeRule(type: string, last = false): string {
-  if (type === "hardware") return last ? vaultCopy.ruleLastYubiKey : vaultCopy.ruleYubiKey;
-  return type === "password" ? vaultCopy.rulePassword : vaultCopy.rule;
+// removeRule is a card's greyed Remove… where the two-method rule stops it,
+// as the way alone (rule 8 of the plain-words ruling, 2026-11-29; the rule
+// line under the cards says the reason): a YubiKey's, another YubiKey or a
+// recovery key; a password's, another unlock method; a recovery key's, the
+// same where another recovery key is left, else another recovery key.
+// otherRecovery: the recovery keys besides this card.
+export function removeRule(type: string, otherRecovery = 1): string {
+  if (type === "hardware") return vaultCopy.ruleYubiKey;
+  if (type === "recovery" && otherRecovery <= 0) return vaultCopy.ruleRecovery;
+  return vaultCopy.rulePassword;
 }
 
 // ---- Switch to a YubiKey… (ruled 2026-11-07) ------------------------------
@@ -564,20 +636,9 @@ export function switchPrimary(rekey: boolean): string {
   return switchCopy.primary[rekey ? 1 : 0];
 }
 
-// switchEndItems are the lines of Switch to a YubiKey…'s Done under its
-// title, before the retirement's bar and the next step: what now opens the
-// vault, by the password chosen, and what a loss of this YubiKey means.
-// label is the YubiKey's (SlotLabel); n the vault's recovery keys, from the
-// end's committed facts.
-export function switchEndItems(c: { kind: string; step: string; keepPassword?: boolean; slotLabel?: string; after?: AfterFacts | null }, recoveryKeys: number): EndItem[] {
-  if (c.kind !== "toToken" || c.step !== CeremonyStep.StepDone) return [];
-  const label = c.slotLabel || "The YubiKey";
-  const n = c.after ? (c.after.recoveryIds ?? []).length : recoveryKeys;
-  return [
-    { tone: "plain", text: c.keepPassword ? switchCopy.doneSame(label) : switchCopy.doneNew(label) },
-    { tone: "plain", text: switchCopy.ifLost(label, n) },
-  ];
-}
+// Switch to a YubiKey…'s Done says its title and its Next line alone (the
+// plain-words ruling, 2026-11-29): what now opens the vault was the form's
+// body, and what a loss means its bar (switchEndItems went with it).
 
 // ---- The password's row and option A (ruled 2026-11-07) ----------------------
 
@@ -591,7 +652,7 @@ export function switchEndItems(c: { kind: string; step: string; keepPassword?: b
 // Otherwise the row's two lines as before.
 export function passwordRow(f: { on: boolean; hasHardware: boolean; hasStandalone: boolean }): { line: string; turnOnWhy?: string; changeWhy?: string } {
   if (!f.hasHardware && f.hasStandalone) {
-    return f.on ? { line: vaultCopy.passwordOnNoYubiKey, changeWhy: vaultCopy.changeBySwitch } : { line: vaultCopy.passwordOffNoYubiKey, turnOnWhy: vaultCopy.turnOnNeedsYubiKey };
+    return f.on ? { line: vaultCopy.passwordOnNext, changeWhy: vaultCopy.changeBySwitch } : { line: vaultCopy.passwordOff, turnOnWhy: vaultCopy.turnOnNeedsYubiKey };
   }
   if (!f.hasHardware && f.on) return { line: vaultCopy.passwordOnNext };
   return { line: f.on ? vaultCopy.passwordOn : vaultCopy.passwordOff };

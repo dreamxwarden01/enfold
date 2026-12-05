@@ -45,11 +45,47 @@
 // from a vault or backup…* is the last one's first-run form, when there
 // is no vault to replace.
 //
-// The dialog template (dialogCopy). The title is a question that names
-// the object; the body is at most two sentences, the consequence for the
-// user's files first and then the safety net or the undo; the mechanism,
-// when it is worth saying, goes behind a "How this works" disclosure
-// (`how`).
+// The plain words (the plain-words ruling, 2026-11-29, after the owner's
+// pass in the real window: "keep them concise and necessary, or put the
+// rest behind a ? or an i"). Ten rules, each with its test:
+//  1. Shape. A dialog is a title that asks and names the object, a body of
+//     at most 2 sentences and 32 words saying what changes for the user, at
+//     most one bar, the choices, at most one Next line, and the buttons.
+//  2. Never hidden. A consequence of the press or the answer that costs
+//     access, weakens the vault, cannot be undone or leaves a copy that
+//     still opens stands open every time, with its way out beside it: in
+//     the body, the one bar (at most 2 sentences and 35 words), the answer's
+//     second line, or the hint under the tick that consents to it. An 'i'
+//     may add to it, never hold it alone.
+//  3. The answer carries its follow-up. Every option of a re-key question
+//     has a second line; the cautious answer's says the re-key and the
+//     follow-up in at most 15 words, per state as lib/rekey.ts followUp
+//     chooses (cautiousLineOf); the other's is "The vault keeps its key."
+//     At Done the same follow-up is the Next line, after that answer only.
+//  4. Once per act. No clause is said twice across a form, its ceremony,
+//     its Done view and the greyed titles of its page.
+//  5. Mechanism goes, advice waits. Who proves it, in what order, which
+//     write: cut from the screens (docs/ keeps them). Re-keying's limits
+//     and when to act: behind an 'i', unless rule 2 claims the sentence.
+//  6. The next step stands open. What the user must type, choose, have
+//     ready or present next is said in the body or in a line beginning
+//     "Next:" of at most 20 words, never in an 'i'.
+//  7. One way to tuck. On a dialog only the 'i' tucks (InfoTip.svelte): at
+//     most 2 per dialog and 1 per control, each one paragraph of at most 50
+//     words with no link or control, named "About" and a subject of at most
+//     4 words (the *Name keys beside each tip). Re-key archive… and the
+//     refused-name dialog keep their How this works (`how`); the Tampered
+//     bar and the Done bar keep Why?.
+//  8. A greyed title is the way: one sentence of at most 10 words naming
+//     what to do first ("Add a recovery key first."), never the reason.
+//  9. In a group of options every option has a second line or none does,
+//     at most 12 words (rule 3's cautious line excepted), never restating
+//     the legend or another option; no line restates the line above it,
+//     so a card's meta never repeats its name.
+// 10. Budgets, open words with labels and buttons counted: at most 60 on a
+//     dialog without a question, 100 with one, 30 more for each further
+//     question or field group (the backup tick with its hint is one); at
+//     most 50 on a Done view; at most 14 on a page's row line.
 //
 // Conventions: sentence case everywhere, chips included; numerals for
 // counts and times ("30 days", ruled 2026-10-14); at most one dash per line; the app's ISO
@@ -123,8 +159,9 @@ function listJoin(items: readonly (string | number)[]): string {
 }
 
 // What waits while a retirement is owed (FORMAT R41, ruled 2026-10-27,
-// R-A): one list for an act's bar (ceremonyCopy.retireNotFinished) and for
-// the refusal of a held act (vault.retire_owed), naming by their on-screen
+// R-A): the list for the refusal of a held act (vault.retire_owed; an act's
+// Done says it shorter behind its bar's Why?, ceremonyCopy.retireWhy),
+// naming by their on-screen
 // words exactly the acts the core holds, then what does not wait. The
 // content of an archive is not held, so the last sentence says the files
 // inside can still be changed by the user, never that they change by
@@ -267,31 +304,12 @@ export const ceremonyCopy = {
   // Not for vault.indeterminate or vault.conflict, whose own words say a
   // save could not be confirmed (lib/lockscreen.ts nothingChanged).
   nothingChanged: "Nothing was changed.",
-  // The backup an act was asked for, not written though the change stands
-  // (CeremonyState.backupError): why, then the way to take one now.
-  backupNotSaved: (why: string): string => `The backup was not saved. ${why} Export one from Backups and copies.`,
-  // The retirement of the file's earlier state did not land (FORMAT R41);
-  // the change stands, and what writes a record or a secret waits for it
-  // while the content of an archive does not (ruled 2026-10-27, R-A).
-  // lead is retireLeadOf's; why is the code's own line; backupToo, the
-  // act's backup skipped for it (backupError vault.retire_owed), which has
-  // no bar of its own, so this one says it.
-  retireNotFinished: (lead: string, why: string, backupToo: boolean): string =>
-    `${lead} ${why} Until Enfold has cleared it, ${retireHeld}${backupToo ? " The backup you asked for waits too." : ""}`,
-  // The bar's first sentence, by what is left: the state before the change,
-  // with what a copy taken now opens with; or only earlier versions of the
-  // list of archives (CeremonyState.retireRemnant), which no copy opens
-  // with the method withdrawn, said by whether the act re-keyed.
-  retireLead: {
-    state: (what: string): string => `The vault file still holds its state from before this change${what ? `: a copy of it taken now ${what}` : ""}.`,
-    remnantOldKey: "The vault file still holds earlier versions of its list of archives, which the vault's old key reads.",
-    remnant: "The vault file still holds earlier versions of its list of archives.",
-  },
   // What a copy of the file taken now still opens with, by the act. None
   // after an enrolment or turning the password off, which withdrew
   // nothing: the state before asked for more, not less.
   retireWhat: {
-    remove: "still opens with the unlock method removed",
+    // The removal's in the ruling's words (cer-done-retire).
+    remove: "still opens with the removed unlock method",
     password: "still opens with a YubiKey and the old password",
     entangle: "still opens with a YubiKey alone",
     replace: "still opens with the replaced recovery keys",
@@ -337,6 +355,44 @@ export const ceremonyCopy = {
     // act's begin is the retry, which the bar above says waits.
     retryFirst: " Enfold first tries again to finish clearing the vault file.",
   },
+  // The Done view's Next line (the plain-words ruling, 2026-11-29), keyed
+  // as followUp's sentence above is (lib/rekey.ts FollowUp.key), standing
+  // only after the cautious answer, with its button. The singular for one
+  // recovery key left, and the other recovery keys after a recovery key's
+  // removal, by the same pattern (composed: the ruling lists the plural).
+  nextLine: {
+    addFirst: "Next: add a YubiKey or a password, then replace the recovery keys.",
+    addFirstOn: "Next: add a YubiKey or a password, then change the password and replace the recovery keys.",
+    changeFirst: "Next: change the password, then replace the recovery keys.",
+    changeFirstOne: "Next: change the password, then replace the recovery key.",
+    changeFirstRecovery: "Next: change the password, then replace the other recovery keys.",
+    changeFirstRecoveryOne: "Next: change the password, then replace the other recovery key.",
+    replace: "Next: replace the recovery keys.",
+    replaceOne: "Next: replace the recovery key.",
+    replaceRecovery: "Next: replace the other recovery keys.",
+    replaceRecoveryOne: "Next: replace the other recovery key.",
+    changeAfterReplace: "Next: if the vault file was copied, change the password too.",
+    addSecond: "Next: add a second YubiKey, kept apart, in case this one is lost.",
+  } as Record<string, string>,
+  // The Done bar of an end whose retirement did not land, the retry open
+  // in it (the ruling's cer-done-retire): what a copy taken now opens with,
+  // by retireWhat; the held acts go behind the bar's Why? (retireWhy).
+  retireNow: (what: string): string => `The vault file's old state is not cleared: a copy taken now ${what}. Enfold tries again at each change.`,
+  retireWhy: (why: string): string =>
+    `${why} Until it has, changes to unlock methods, re-keying, backups, and creating, importing, forgetting, restoring or deleting archives wait. Archives open as usual.`,
+  backupWaits: "The backup you asked for waits too.",
+  // The same bar where the act withdrew nothing a copy could open with (an
+  // enrolment, a rename, turning the password off), or where only earlier
+  // versions of the list of archives are left, worded by whether the act
+  // re-keyed (composed by the ruled bar's pattern).
+  retireNothing: "The vault file's old state is not cleared. Enfold tries again at each change.",
+  retireRemnant: (oldKey: boolean): string =>
+    `${oldKey ? "The vault file still holds earlier versions of its list of archives, which the vault's old key reads." : "The vault file still holds earlier versions of its list of archives."} Enfold tries again at each change.`,
+  // The title of the bar's Why? (composed: the ruling words what it says).
+  retireWhyTitle: "Why changes wait",
+  // The Done bar of an act whose backup was not saved, with Export backup…
+  // as its button (the ruling's cer-done-remove).
+  backupNotSavedBar: (why: string): string => `The backup was not saved: ${why}`,
   // After an enrolment of a YubiKey begun with Use recovery key instead,
   // and after no other: the lost YubiKey is the next thing to remove.
   afterRecoveryProof: "Now remove the lost YubiKey: Remove… on its card asks why, and re-keys the vault when it was lost.",
@@ -409,18 +465,6 @@ export function phaseLeadOf(c: { kind: string; rekey?: boolean; phase?: string; 
   // core sets the phase for every act that changes the unlock methods).
   if (c.kind === "enroll") return lockCopy.derivingLead.adding;
   return ceremonyCopy.phaseLead[c.rekey ? `${c.kind}Rekey` : c.kind];
-}
-
-// retireLeadOf is the retirement bar's first sentence: earlier versions of
-// the list of archives alone, worded by whether the act re-keyed; else the
-// state before the change, with what a copy taken now opens with, and
-// nothing more after an enrolment, a rename or turning the password off
-// (after says the switch is off), which withdrew nothing.
-export function retireLeadOf(c: { kind: string; rekey?: boolean; keepCount?: number; retireRemnant?: boolean; after?: { entangled: boolean } | null }): string {
-  if (c.retireRemnant) return c.rekey || c.kind === "rotate" ? ceremonyCopy.retireLead.remnantOldKey : ceremonyCopy.retireLead.remnant;
-  if (c.kind === "enroll" || c.kind === "rename" || (c.kind === "entangle" && c.after?.entangled === false)) return ceremonyCopy.retireLead.state("");
-  const key = c.kind === "replace" && c.keepCount === 1 ? "replaceOne" : c.kind;
-  return ceremonyCopy.retireLead.state(ceremonyCopy.retireWhat[key] ?? "");
 }
 
 // codeCopy is what an error code says. Every code has an entry; the test
@@ -1869,6 +1913,18 @@ export const dialogCopy = {
   skipEsc: "Skip (Esc)",
   close: "Close",
   howThisWorks: "How this works",
+  // The 'i' of every re-key question but a recovery key's removal (the
+  // switch, the YubiKey and password removals, Change and Turn on), and
+  // that one's own, and the backup tick's, each with its name (InfoTip;
+  // the plain-words ruling, 2026-11-29). An 'i' never holds what must
+  // stand open: these add to the answers' own lines.
+  rekeyInfo:
+    "Re-keying protects the future, not the past. An earlier copy or backup still holds the recovery keys, which open this vault until replaced. It also still opens each archive it held, until Re-key archive… runs on it.",
+  rekeyInfoName: "About re-keying",
+  rekeyInfoRecovery:
+    "Re-keying protects the future, not the past. Whoever opens an earlier copy or backup with this recovery key can read the other recovery keys, which still open this vault; Replace recovery keys… replaces them all. Check the unlock methods too, and remove any you did not add.",
+  backupInfo: "A backup made before now is at the vault's old key; restoring it would bring that key back. One made afterwards would not.",
+  backupInfoName: "About backing up",
   deleteArchive: {
     title: (name: string): string => `Delete ${name}?`,
     body: (path: string): string => `Deletes ${path} for good, after checking that the file really is this archive. Its key is kept for 30 days in case a copy of the file turns up.`,
@@ -1937,13 +1993,16 @@ export const dialogCopy = {
   // the re-key (ruled 2026-10-27).
   rekeyVault: {
     title: "Re-key the vault?",
-    body: (yubiKey: boolean): string =>
-      yubiKey
-        ? "Every unlock method gets the new key now; one of them proves it is you first, and the other YubiKeys need not be present. Backups made before today keep opening with the methods they had."
-        : "Every unlock method gets the new key now; one of them proves it is you first. Backups made before today keep opening with the methods they had.",
-    lastBackup: "Last backup",
-    noBackup: "None recorded here",
-    backupWhy: "A backup is what brings your archives back if this vault is lost.",
+    // What re-keying does and what it leaves open (the plain-words ruling,
+    // 2026-11-29); when to re-key and the archive limit behind its 'i'.
+    body: "Every unlock method gets the vault's new key. Earlier copies and backups keep opening with the unlock methods they had, and reaching the archives they held.",
+    whenInfo:
+      "Re-key when an unlock method you removed, or an earlier copy of the vault file, may be in other hands: from now on it reaches nothing new. An archive that existed before stays open to that copy until Re-key archive… runs on it.",
+    whenInfoName: "About re-keying",
+    // Who is asked (keys.go acquireUnlocked: one unlock method, a YubiKey
+    // wherever the vault has one); with no YubiKey there are no others to
+    // spare (composed by the ruling's pattern).
+    next: (yubiKey: boolean): string => (yubiKey ? "Next: one unlock method; the other YubiKeys need not be present." : "Next: one unlock method."),
     primary: "Re-key vault",
   },
   // The question at a removal, a password change and turning the password
@@ -1957,47 +2016,29 @@ export const dialogCopy = {
     change: "Why are you changing the password?",
     on: "Could the vault file have been copied before now?",
     lost: "Lost, stolen, or I am not sure",
-    kept: "I still have it and it was never out of my control",
+    kept: "I still have it, and it never left my control",
     known: "Someone else may know it, or I am not sure",
     onlyMe: "Only I have ever known it",
     copied: "Yes, or I am not sure",
     notCopied: "No, it was never copied",
-    rekeys: "The vault is re-keyed, as recommended.",
     keeps: "The vault keeps its key.",
   },
-  // The limit of a re-key, said plainly (DESIGN §5), what the recovery
-  // keys' copies in the vault leave open (FORMAT R38), and the act that
-  // closes it, named and not linked (ruled 2026-10-27). The second
-  // sentence of each is drawn only while the vault has a recovery key
-  // besides any being removed, and none ends on the command's "…".
-  rekeyLimit: {
-    future: "Re-keying protects the future, not the past: whatever someone could open until now, they may already have copied.",
-    method: (noun: string): string =>
-      `If an earlier copy of the vault file may be out there, whoever opened it with this ${noun} could also read the recovery keys, which still open this vault: replace them afterwards with Replace recovery keys… on this page.`,
-    methodOn:
-      "If an earlier copy of the vault file may be out there, whoever opened it with this YubiKey could also read the recovery keys and the vault's own record of the password: change the password afterwards, then replace the recovery keys with Replace recovery keys… on this page.",
-    methodOnNoRecovery:
-      "If an earlier copy of the vault file may be out there, whoever opened it with this YubiKey could also read the vault's own record of the password: change the password afterwards.",
-    recovery:
-      "Whoever has this recovery key can open an earlier copy or backup of the vault and read the other recovery keys there: if one may be out there, use Replace recovery keys… on this page instead, which removes this one too. Check the unlock methods as well, and remove any you did not add.",
-    recoveryOn: " Then change the password.",
-    change:
-      "If an earlier copy of the vault file may be out there, whoever opened it with a YubiKey and the old password could also read the recovery keys: replace them afterwards with Replace recovery keys… on this page.",
-    on: "Whoever opens an earlier copy of the vault file with a YubiKey alone can also read the recovery keys: if such a copy may exist, replace them afterwards with Replace recovery keys… on this page.",
-    // The same for one recovery key besides any being removed: a count of
-    // one is singular everywhere (DECISIONS 2026-09-09), and the acceptance
-    // scenario's vault has exactly one (lib/rekey.ts rekeyLimitOf picks).
-    // The command keeps its plural, since a command names the act.
-    methodOne: (noun: string): string =>
-      `If an earlier copy of the vault file may be out there, whoever opened it with this ${noun} could also read the recovery key, which still opens this vault: replace it afterwards with Replace recovery keys… on this page.`,
-    methodOnOne:
-      "If an earlier copy of the vault file may be out there, whoever opened it with this YubiKey could also read the recovery key and the vault's own record of the password: change the password afterwards, then replace the recovery key with Replace recovery keys… on this page.",
-    recoveryOne:
-      "Whoever has this recovery key can open an earlier copy or backup of the vault and read the other recovery key there: if one may be out there, use Replace recovery keys… on this page instead, which removes this one too. Check the unlock methods as well, and remove any you did not add.",
-    changeOne:
-      "If an earlier copy of the vault file may be out there, whoever opened it with a YubiKey and the old password could also read the recovery key: replace it afterwards with Replace recovery keys… on this page.",
-    onOne: "Whoever opens an earlier copy of the vault file with a YubiKey alone can also read the recovery key: if such a copy may exist, replace it afterwards with Replace recovery keys… on this page.",
-  },
+  // The cautious answer's second line (rule 3), keyed as followUp's next
+  // step (lib/rekey.ts cautiousLineOf picks): the re-key, then the follow-up
+  // the end would name. A recovery key's removal names its way out instead,
+  // Replace recovery keys…, which replaces the others too. alone: no
+  // follow-up in that state (composed: the ruling lists none).
+  rekeyLine: {
+    addFirst: "Re-keys the vault. Then add a YubiKey or a password, then replace the recovery keys.",
+    addFirstOn: "Re-keys the vault. Then add a YubiKey, change the password, replace the recovery keys.",
+    changeFirst: "Re-keys the vault. Then change the password and replace the recovery keys.",
+    changeFirstOne: "Re-keys the vault. Then change the password and replace the recovery key.",
+    replace: "Re-keys the vault. Then replace the recovery keys.",
+    replaceOne: "Re-keys the vault. Then replace the recovery key.",
+    exposed: "Re-keys the vault. The others may be exposed: Cancel and use Replace recovery keys…",
+    exposedOne: "Re-keys the vault. The other may be exposed: Cancel and use Replace recovery keys…",
+    alone: "Re-keys the vault.",
+  } as Record<string, string>,
   // The backup an act offers to take after its change (APP.md §13, ruled
   // 2026-10-27): the tick, the reason under the Last backup fact by what
   // ticks it (lib/rekey.ts backupReason), and the line in the tick's place
@@ -2005,10 +2046,10 @@ export const dialogCopy = {
   // keys alone (FORMAT R28).
   backupAfter: {
     tick: "Export a backup afterwards",
-    whyRekey: "A backup made before the re-key is at the vault's old key, and restoring it would bring that key back; one made afterwards is not.",
-    whyRecovery: (label: string): string => `Backups made while ${label} was an unlock method hold it and open with it; one made afterwards does not.`,
-    whyReplace: "Backups made before now open only with the old recovery keys; one made afterwards holds the new ones.",
-    whyReplaceOne: "Backups made before now open only with the old recovery key; one made afterwards holds the new one.",
+    // The hint under the tick (the plain-words ruling, 2026-11-29): the last
+    // backup as a fact; why one helps is behind the tick's 'i' (backupInfo).
+    last: (when: string): string => `Last backup: ${when}`,
+    lastNone: "Last backup: none recorded",
     none: "No backup of this vault can be made without a recovery key.",
   },
   // The primaries, by act: [kept, re-keyed, kept and backed up, re-keyed
@@ -2028,28 +2069,22 @@ export const dialogCopy = {
     // Every password is named "Password", so two cards can read alike: the
     // title then says when this one was added, as its card does.
     title: (label: string, added?: string): string => (added ? `Remove ${label} (added ${added})?` : `Remove ${label}?`),
-    // A backup holds the recovery keys alone (FORMAT R28): only a recovery
-    // key's removal leaves backups that still open with it.
-    body: (label: string, type: string): string =>
-      type === "recovery"
-        ? `${label} stops unlocking this vault now. Copies and backups of the vault made earlier still open with it.`
-        : `${label} stops unlocking this vault now. An earlier copy of the vault file still opens with it; a backup never held it.`,
-    // Replaced copies keep their unlock methods (APP.md §13); the damaged
-    // copy does not open, so it is not counted.
-    retired: (n: number, label: string): string =>
-      n === 1
-        ? `Enfold keeps 1 replaced vault file in its folder; if it had ${label}, it still opens with it until you delete it.`
-        : `Enfold keeps ${n} replaced vault files in its folder; those that had ${label} still open with it until you delete them.`,
-    // Only when the YubiKey removed leaves no YubiKey and no password: such
-    // a vault cannot finish its setup from the lock screen while its
-    // password is on, and this page adds an unlock method either way.
-    lastProtector: "After this the vault has only its recovery keys: add the new YubiKey or a password here now, or after unlocking with a recovery key.",
-    // A re-key changes no archive's key and no recovery key (FORMAT R38),
-    // so this promises neither.
-    how: (label: string, type: string): string =>
-      type === "recovery"
-        ? `Re-keying gives the vault a new key in the same step, and every unlock method that stays gets it. An earlier copy or backup opened with ${label} then reaches nothing in this vault through ${label}; the other recovery keys it held still do, until they are replaced. An archive that existed then stays open to it, files added later included, until that archive is re-keyed with Re-key archive… on its page. The backups made while ${label} was an unlock method still open with it, and this vault can still import archives from them; where you keep them is yours to decide. The vault refuses a removal that would leave fewer than 2 unlock methods.`
-        : `Re-keying gives the vault a new key in the same step, and every unlock method that stays gets it. An earlier copy of the vault file opened with ${label} then reaches nothing in this vault through ${label}; the recovery keys it held still do, until they are replaced. An archive that existed then stays open to such a copy, files added later included, until that archive is re-keyed with Re-key archive… on its page. A backup made before now is at the old key; the one taken afterwards is at the new one. The vault refuses a removal that would leave fewer than 2 unlock methods.`,
+    // What stops, and what still opens with it (the plain-words ruling,
+    // 2026-11-29): a backup holds the recovery keys alone (FORMAT R28), so
+    // only a recovery key's removal names backups; the replaced copies in
+    // Enfold's folder are counted whole with "may", since the core cannot
+    // tell which held the method, and their way out is said with them. id:
+    // a recovery key's ID, beside its name. One replaced copy is singular
+    // (composed by the ruling's pattern).
+    body: (label: string, type: string, replaced = 0, id = ""): string => {
+      const who = type === "recovery" && id ? `${label} (${id})` : label;
+      const earlier = type === "recovery" ? "Earlier copies and backups still open with it" : "Earlier copies of the vault file still open with it";
+      const copies = replaced === 1 ? ", and the 1 replaced copy in Enfold's folder may, until you delete it" : replaced > 1 ? `, and the ${replaced} replaced copies in Enfold's folder may, until you delete them` : "";
+      return `${who} stops opening this vault now. ${earlier}${copies}.`;
+    },
+    // The bar, when the YubiKey or the password removed leaves no YubiKey
+    // and no password (lib/rekey.ts lastProtector), with its way out.
+    lastProtector: "After this only the recovery keys open the vault. Add a YubiKey or a password here afterwards.",
   },
   // Replace recovery keys… (ruled 2026-10-27): one ceremony and one step
   // that adds the new keys, removes every old one and re-keys the vault,
@@ -2058,40 +2093,28 @@ export const dialogCopy = {
   // have ready; one key is singular everywhere.
   replaceRecoveryKeys: {
     title: (n: number): string => (n === 1 ? "Replace the recovery key?" : `Replace the ${n} recovery keys?`),
-    body: (n: number): string =>
+    // The plain-words ruling (2026-11-29): the body that says the earlier
+    // copies, when to replace behind its 'i', and the one line to be ready.
+    bodyNow: (n: number): string =>
       n === 1
-        ? "Enfold makes a new recovery key for you to keep, and the old one stops unlocking this vault. Copies and backups of the vault made before now still open with the old one."
-        : `Enfold makes ${n} new recovery keys for you to keep, one for each, and the old ones stop unlocking this vault. Copies and backups of the vault made before now still open with the old ones.`,
-    when: (n: number): string =>
-      n === 1
-        ? "Replace it when an earlier copy of the vault file, or a backup, may have been opened by someone else: whoever did could read the recovery key in it, which keeps opening this vault until it is replaced. If that copy was opened with a YubiKey or a password, remove that unlock method first, and remove any unlock method you did not add."
-        : "Replace them when an earlier copy of the vault file, or a backup, may have been opened by someone else: whoever did could read every recovery key in it, and those keep opening this vault until they are replaced. If that copy was opened with a YubiKey or a password, remove that unlock method first, and remove any unlock method you did not add.",
-    // With the password on, unless the chain the dialog was opened in has
-    // changed it already (lib/rekey.ts replaceFacts).
-    whenOn: " Change the password too: the vault's own record of it was readable the same way.",
-    // The idle lock counts real input only, and 48 digits written by hand
-    // is minutes without any: the line names the time before it starts.
-    // n is the recovery keys replaced, as for the title: one is singular.
-    ready: (minutes: number, n: number): string =>
-      (n === 1
-        ? "Have somewhere to keep the new recovery key before you start: print it, save it as a text file, or write it down. Nothing changes until you have kept it and confirmed."
-        : "Have somewhere to keep each new recovery key before you start: print it, save it as a text file, or write it down. Nothing changes until you have kept every one and confirmed.") +
-      ` Enfold locks after ${plural(minutes, "minute")} without input, which ends the replacement with nothing changed: printing or saving is quicker than writing 48 digits by hand.`,
-    how: "Enfold makes the new keys first and shows each one in turn. When you confirm, one step adds them, removes every old recovery key and re-keys the vault, so the copy of each new recovery key the vault keeps is never readable with an old one. An earlier copy or backup then reaches nothing in this vault through its recovery keys; an archive that existed then stays open to it, files added later included, until that archive is re-keyed with Re-key archive… on its page. Each new recovery key takes the name of the one it replaces, so you know where it goes.",
-    // The same for one key. "Its recovery keys" stays plural there: they
-    // are the earlier copy's, which may have held more than the vault has
-    // now, and are not counted.
-    howOne: "Enfold makes the new recovery key first and shows it. When you confirm, one step adds it, removes the old recovery key and re-keys the vault, so the copy of the new recovery key the vault keeps is never readable with the old one. An earlier copy or backup then reaches nothing in this vault through its recovery keys; an archive that existed then stays open to it, files added later included, until that archive is re-keyed with Re-key archive… on its page. The new recovery key takes the name of the one it replaces, so you know where it goes.",
-    howOn: " Such a copy also held the vault's record of the password, which only changing the password replaces.",
+        ? "You get a new recovery key, and the old one stops opening this vault. Earlier copies and backups still open with the old one."
+        : `You get ${n} new recovery keys, and the old ones stop opening this vault. Earlier copies and backups still open with the old ones.`,
+    whenInfo:
+      "Replace them when an earlier copy or backup of the vault may have been opened by someone else: it holds every recovery key. If it was opened with a YubiKey or a password, remove that unlock method first.",
+    // The same for one recovery key: a count of one is singular everywhere
+    // (DECISIONS 2026-09-09; composed by the ruled line's pattern).
+    whenInfoOne:
+      "Replace it when an earlier copy or backup of the vault may have been opened by someone else: that copy holds the recovery key. If it was opened with a YubiKey or a password, remove that unlock method first.",
+    whenInfoOf: (n: number): string => (n === 1 ? dialogCopy.replaceRecoveryKeys.whenInfoOne : dialogCopy.replaceRecoveryKeys.whenInfo),
+    whenInfoName: "About when to replace",
+    readyNote: (minutes: number): string => `Have a printer or a drive ready: if Enfold locks after ${plural(minutes, "minute")} idle, nothing is changed.`,
   },
   addUnlockMethod: {
     title: "Add an unlock method",
-    body: "The vault asks for one of its unlock methods first, then adds the new one.",
     kind: "Unlock method",
     token: "YubiKey (PIN and touch)",
     password: "Password",
     recovery: "Another recovery key",
-    passwordNext: "You choose the password once the vault has checked an unlock method.",
     // A YubiKey is never a bare "key" on screen (the glossary).
     nameKey: "Name this YubiKey",
     optional: "Optional",
@@ -2101,18 +2124,22 @@ export const dialogCopy = {
     // placeholder says.
     nameRecovery: "Name this recovery key",
     recoveryPlaceholder: "Recovery key",
-    passwordInherited: "This vault asks for its password with every YubiKey, so this one will too. Nothing is asked for here.",
     primary: "Add unlock method",
-    // A YubiKey chosen on a vault with a standalone password (ruled
-    // 2026-11-07): the info bar in the body's place, and the primary that
-    // opens Switch to a YubiKey… with the name carried over.
-    switchPointer: "A YubiKey cannot stand beside a password that opens the vault by itself. Switch to a YubiKey instead, and the password goes with it, asked after the YubiKey's PIN.",
-    // Password chosen on a vault of recovery keys alone (ruled 2026-11-07,
-    // option A): where the vault weakens, the attention bar, its consequence
-    // first; and, while the switch is on, that it ends with this password.
-    aloneHead: "This password opens the vault by itself, so the vault is only as strong as the password: whoever has a copy of the vault file can try passwords against it.",
-    aloneRest: "A YubiKey keeps it stronger: choose YubiKey above.",
-    aloneEnds: "Password with every YubiKey ends here, since the vault has no YubiKey for it to go with.",
+    // The plain-words ruling (2026-11-29): the bar keeps the cost and names
+    // the way out; the switch's end is a note; the next step stands open.
+    aloneBar: "This password opens the vault by itself: anyone with a copy of the vault file can try to guess it. Choose YubiKey above for a stronger vault.",
+    aloneOff: "Password with every YubiKey turns off.",
+    inherits: "It will also ask for the vault's password.",
+    switchNote: "This vault opens with a password: switch to a YubiKey instead.",
+    // The Next line by the kind added and the proof the vault asks for
+    // (keys.go acquireUnlocked: a YubiKey wherever there is one, else the
+    // password, else a recovery key). The ruling words the vault of
+    // recovery keys alone; the others are composed by its pattern.
+    next: (kind: string, proof: "yubikey" | "password" | "recovery"): string => {
+      if (kind === "recovery") return "Next: one unlock method; the new recovery key is then shown once.";
+      if (kind === "password") return proof === "password" ? "Next: type this vault's password, then the new password twice." : "Next: type a recovery key, then the new password twice.";
+      return proof === "yubikey" ? "Next: a YubiKey of this vault, then the new YubiKey, its PIN and a touch." : "Next: a recovery key, then insert the YubiKey, enter its PIN and touch it.";
+    },
   },
   // Password with every YubiKey (APP.md §13): no field asks for the old
   // password, though a YubiKey's proof asks the current one with its PIN;
@@ -2121,16 +2148,22 @@ export const dialogCopy = {
   // copy made before keeps opening with a YubiKey alone.
   passwordOn: {
     title: "Require a password with every YubiKey?",
-    body: "Every YubiKey will ask for this password as well as its PIN, so a stolen YubiKey alone cannot open this vault file. The recovery key and a password unlock method do not change.",
-    next: "You choose the password in the next step.",
-    how: "The vault asks for one of its unlock methods first, then updates every YubiKey's entry without needing the YubiKey present. Re-keying gives the vault a new key in the same step. An earlier copy of the vault file, which opens with a YubiKey alone, then reaches nothing in this vault through that YubiKey; the recovery keys it held still do, until they are replaced. An archive that existed then stays open to it until that archive is re-keyed with Re-key archive… on its page.",
-    primary: "Turn on password",
+    // The plain-words ruling (2026-11-29): the body keeps "this vault file"
+    // and says what an earlier copy still opens with; the next step open.
+    bodyNow: "Every YubiKey will ask for this password after its PIN, so a stolen YubiKey alone cannot open this vault file. Earlier copies still open with a YubiKey alone.",
+    // On a vault with no YubiKey the first sentence alone: no earlier copy
+    // need hold a YubiKey to open with (composed, the panel's repair).
+    bodyAlone: "Every YubiKey will ask for this password after its PIN, so a stolen YubiKey alone cannot open this vault file.",
+    nextLine: "Next: one unlock method, then choose the password.",
   },
   passwordChange: {
     title: "Change the password for every YubiKey?",
-    body: "Every YubiKey asks for the new password from now on; one unlock method proves it is you first, and the other YubiKeys need not be present. You choose the password in the next step.",
-    how: "This dialog has no field for the old password: whoever reaches this page has already opened the vault, and could add an unlock method of their own. Proving it is you with a YubiKey still asks for the current password with its PIN. Re-keying gives the vault a new key in the same step. An earlier copy of the vault file opened with a YubiKey and the old password then reaches nothing in this vault through them; the recovery keys it held still do, until they are replaced. An archive that existed then stays open to it until that archive is re-keyed with Re-key archive… on its page.",
-    primary: "Change password",
+    // The plain-words ruling (2026-11-29): what an earlier copy still opens
+    // with; who proves it and the absent YubiKeys on the Next line.
+    bodyNow: "Every YubiKey will ask for the new password. Earlier copies still open with a YubiKey and the old password.",
+    // On a vault with no YubiKey, as Turn on's (composed, the panel's repair).
+    bodyAlone: "Every YubiKey will ask for the new password.",
+    nextLine: "Next: one unlock method, then the new password. Other YubiKeys need not be here.",
   },
   // Turning it off weakens the vault, so its primary is a standard button,
   // not the accent (direction 9, ruled 2026-10-18), and the body says the
@@ -2170,40 +2203,46 @@ export const vaultCopy = {
   title: "Vault",
   unlockMethods: "Unlock methods",
   methodCount: (n: number): string => plural(n, "unlock method"),
-  rule: codeCopy[Code.CodeInvariant],
-  // A YubiKey's greyed Remove… says what to do (ruled 2026-10-27): a new
-  // YubiKey, or a second recovery key added with Use recovery key instead
-  // when none is at hand yet, either of which makes it removable.
-  ruleYubiKey: "To remove this YubiKey, add a new one or a recovery key first: the vault always keeps at least 2 unlock methods.",
-  // The last YubiKey's (ruled 2026-11-07, option A): a password can follow
-  // it, once it is gone, never stand beside it.
-  ruleLastYubiKey: "To remove this YubiKey, add a new one or a recovery key first: the vault always keeps at least 2 unlock methods. A password can be added once the YubiKey is gone.",
-  // The password's (ruled 2026-11-07): the rule, then the way to a YubiKey.
-  rulePassword: `${codeCopy[Code.CodeInvariant]} To open the vault with a YubiKey instead, use Switch to a YubiKey… on this card.`,
+  // The rule line under the cards (the plain-words ruling, 2026-11-29): it
+  // explains every greyed Remove… for a user who never hovers, so each
+  // greyed title below says the way alone (rule 8). Composed by the ruled
+  // line's pattern, 10 words: the core keeps 2 unlock methods that share
+  // no secret (keystore checkSet), and the only secret 2 can share is the
+  // password, so 2 YubiKeys without it keep the rule with no recovery key
+  // (the review of the plain-words build, 2026-12-04).
+  rule: "The vault always keeps 2 unlock methods, one without the password.",
+  // A YubiKey's greyed Remove…, the last one's or not: a new YubiKey, or a
+  // recovery key added with Use recovery key instead when none is at hand
+  // yet, either of which makes it removable (ruled 2026-10-27).
+  ruleYubiKey: "Add another YubiKey or a recovery key first.",
+  // A password's and a recovery key's, while the two-method rule stops
+  // them; the only recovery key's names the one thing that frees it
+  // (composed by the ruling's pattern).
+  rulePassword: "Add another unlock method first.",
+  ruleRecovery: "Add another recovery key first.",
   lockedLine: "Unlock the vault to change its unlock methods.",
   // By the recovery keys' count: one is a vault never set up; two or more
-  // were left by a removal, and the vault was set up then.
+  // were left by a removal. Who is asked first is the dialog's Next line.
   setupLine: (n: number): string =>
-    n === 1
-      ? "This vault has only its recovery key. Add a YubiKey or a password to finish setting it up; the recovery key is asked for first."
-      : "This vault has only its recovery keys. Add a YubiKey or a password; a recovery key is asked for first.",
-  // Replace recovery keys…'s greyed titles (ruled 2026-10-27): a vault
-  // with none to replace, and one whose unlock methods are all recovery
-  // keys, where a new key could be shown again only through a YubiKey or a
-  // password it does not have.
-  noRecoveryToReplace: "This vault has no recovery key to replace.",
-  replaceNeedsProtector: "Add a YubiKey or a password first: a new recovery key can be shown again only through one.",
+    n === 1 ? "This vault has only its recovery key. Add a YubiKey or a password." : "This vault has only its recovery keys. Add a YubiKey or a password.",
+  // Replace recovery keys…'s greyed titles: a vault with none to replace
+  // (composed: the core keeps one always), and one whose unlock methods
+  // are all recovery keys, where a new key could be shown again only
+  // through a YubiKey or a password it does not have.
+  noRecoveryToReplace: "Add a recovery key first.",
+  replaceNeedsProtector: "Add a YubiKey or a password first.",
   foot: (name: string): string => name,
-  // A change's greyed title while Tampered (APP.md §13): the remedy is the
-  // banner's button, on this page too (direction 9). It names no side: the
-  // banner stands under the commands on the Archives and Archive pages and
-  // over them on the Vault page (the notice slot, ruled 2026-10-26).
-  changesOff: "Changes are off until this vault is replaced with a copy you trust; the banner on this page has the button.",
+  // A change's greyed title while Tampered (APP.md §13): the way, the
+  // banner's button, which every page that greys a change shows (rule 8).
+  changesOff: "Replace the vault from the banner first.",
   // Section 3 (direction 10, phase 4a): every backup action in one row,
   // the two that need a lock among them — they lock and hand the lock
   // screen its ask.
   backups: "Backups and copies",
-  backupsNote: "Choose a drive you keep apart from this PC.",
+  backupsNote: "Keep backups on a drive apart from this PC.",
+  // The Backups and copies head's 'i' (the plain-words ruling, 2026-11-29).
+  backupsInfo: "Your archives open only with this vault file or a backup of it. A recovery key opens either one; it cannot replace them.",
+  backupsInfoName: "About backups",
   // What can be said of the archives' files (lib/vaultfiles.ts): the
   // archive.file_missing notes counted over the whole registry; "all
   // present" only on the word of a Find missing files pass of this
@@ -2244,8 +2283,6 @@ export const vaultCopy = {
   // The old caveat, under the status: the stamp is this PC's record of an
   // export, not a look at the file (lastExportAt gates nothing).
   backupCaveat: "Recorded here, not proof the file is still there.",
-  // The consequence, the card's sentence.
-  backupsLine: "Your archives open only with this vault file or a backup of it. The recovery key opens either one; it cannot replace them.",
   // What *Inspect a backup…* reads off the file's label.
   inspected: {
     file: "File",
@@ -2288,35 +2325,51 @@ export const vaultCopy = {
   exportPicker: "Export a backup of the vault",
   inspectPicker: "Inspect a backup",
   idleLock: "Lock when idle",
-  idleLine: (value: string): string => `After ${value} without mouse or keyboard. Up to 30 minutes.`,
+  // The rows' lines (the plain-words ruling, 2026-11-29): the select says
+  // the time, and its list says the limit.
+  idleLine: "Without mouse or keyboard.",
   absoluteLock: "Always lock after",
-  absoluteLine: "Even while you are working. Up to 8 hours.",
+  absoluteLine: "Even while you are working.",
   defaultValue: (value: string): string => `${value} (default)`,
   lastChanged: "Last changed",
   file: "File",
   password: "Password with every YubiKey",
-  // The order the PIN's step asks them in: the PIN, then the password (APP.md
-  // §2.2; ruled 2026-10-17, it said "before its PIN").
-  passwordOn: "On: every YubiKey asks for its PIN and then this password.",
-  passwordOff: "Off: a YubiKey opens the vault with its PIN and touch alone.",
-  // The row on a vault with no YubiKey (ruled 2026-11-07; lib/rekey.ts
-  // passwordRow picks): beside a standalone password the switch takes
-  // effect only through Switch to a YubiKey…, which sets the password asked
-  // with it; on recovery keys alone it waits for the next YubiKey.
-  passwordOffNoYubiKey: "Off: this vault has no YubiKey.",
-  passwordOnNoYubiKey: "On, but this vault has no YubiKey: Switch to a YubiKey… sets the password asked with it.",
-  passwordOnNext: "On: the next YubiKey added asks for its PIN and then this password.",
-  turnOnNeedsYubiKey: "This takes effect with a YubiKey: Switch to a YubiKey… on the password's card sets it.",
-  changeBySwitch: "Switch to a YubiKey… sets it.",
+  // The row's line (the plain-words ruling, 2026-11-29): the state alone,
+  // what it means behind the row's 'i' (passwordInfo). On a vault with no
+  // YubiKey it waits for the next one (lib/rekey.ts passwordRow picks);
+  // beside a standalone password that is the switch's, whose title says so.
+  passwordOn: "On",
+  passwordOff: "Off",
+  passwordOnNext: "On, from the next YubiKey added",
+  // Off where every unlock method is a YubiKey, with its button: one
+  // password would then stand in front of all of them.
+  passwordBlocked: "Off. Add a recovery key to turn it on.",
+  passwordInfo: "A YubiKey then asks for this password after its PIN, so a stolen YubiKey alone cannot open this vault file. A recovery key never asks for it.",
+  passwordInfoName: "About this setting",
+  // Turn on… and Change… beside a standalone password: the switch sets it.
+  turnOnNeedsYubiKey: "Switch to a YubiKey first.",
+  changeBySwitch: "Switch to a YubiKey first.",
+  // A card's second line (rule 9): its kind, its ID and when it was added,
+  // never its name again, so a card left with its kind's own name says the
+  // rest alone, its first word raised (composed by the ruling's pattern).
+  // A YubiKey's kind is its name and how it opens: only the name repeats,
+  // so one named "YubiKey" keeps "PIN and touch".
+  cardMeta: (type: string, label: string, id: string, added: string): string => {
+    const kind = type === "hardware" ? "YubiKey" : type === "recovery" ? "Recovery key" : "Password";
+    const same = label.trim().toLowerCase() === kind.toLowerCase();
+    const parts = [same ? "" : kind, type === "hardware" ? "PIN and touch" : "", type === "recovery" ? id : "", `added ${added}`].filter(Boolean);
+    const line = parts.join(" · ");
+    return line.charAt(0).toUpperCase() + line.slice(1);
+  },
   change: "Change…",
   turnOn: "Turn on…",
   turnOff: "Turn off…",
-  passwordBlocked: "Every unlock method of this vault is a YubiKey, so one password would then stand in front of all of them. Add a recovery key first.",
-  passwordBlockedShort: "Every YubiKey would then need this password. Add a recovery key first.",
   replacedCopies: "Replaced copies",
-  replacedLine: (n: number): string => `${n} in Enfold's folder, kept when a vault was replaced; yours to delete.`,
+  // They still open with what they had (the plain-words ruling, 2026-11-29).
+  replacedLine: (n: number): string => `${n} in Enfold's folder still open with old unlock methods; yours to delete.`,
   damagedCopy: "Damaged copy",
-  damagedLine: "Kept in Enfold's folder when the vault was rebuilt, for whatever can be salvaged from it; yours to delete.",
+  // At most 14 words on a row's line (rule 10; composed by its pattern).
+  damagedLine: "Kept in Enfold's folder when the vault was rebuilt; yours to delete.",
   show: "Show",
   // The ceremony dialog's title, by ceremony kind: the act it names.
   ceremonyTitle: {
@@ -2342,33 +2395,12 @@ export const vaultCopy = {
 // backup anywhere in the act. n is the vault's recovery keys: one is
 // singular everywhere (DECISIONS 2026-09-09).
 export const switchCopy = {
-  // The command's title on the card while it can be pressed, and its greyed
-  // reasons after the house's (locked, Tampered), in the order the page
-  // ranks them (lib/rekey.ts switchGreyed).
-  description: "Open this vault with a YubiKey from now on; the password goes with it, asked after its PIN.",
-  noRecovery: "Add a recovery key first: it opens the vault if the YubiKey is lost.",
-  twoPasswords: "Remove the other password first: a YubiKey carries one password with it.",
-  // The form, which says everything before anything is asked.
+  // The command's greyed titles after the house's (locked, Tampered), the
+  // way alone (rule 8), in the order the page ranks them (lib/rekey.ts
+  // switchGreyed).
+  noRecovery: "Add a recovery key first.",
+  twoPasswords: "Remove the other password first.",
   title: "Switch to a YubiKey?",
-  body: (n: number): string =>
-    `From now on the vault opens with a YubiKey and a password together: the YubiKey's PIN, then the password, then a touch. The password stops opening it by itself. ${n === 1 ? "The recovery key stays as it is." : "The recovery keys stay as they are."}`,
-  // The one bar (attention: a lost YubiKey leaves the recovery key alone),
-  // the tick inside it that gates the primary, and the way to check.
-  lost: (n: number): string => (n === 1 ? "If this YubiKey is lost, only the recovery key opens the vault." : "If this YubiKey is lost, only a recovery key opens the vault."),
-  tick: (n: number): string => (n === 1 ? "I know where this vault's recovery key is kept." : "I know where one of this vault's recovery keys is kept."),
-  tickCaption: "If not, Cancel, then use Show recovery key… on its card, or Replace recovery keys… on this page.",
-  tickFirst: (n: number): string => (n === 1 ? "Tick that you know where the recovery key is kept." : "Tick that you know where a recovery key is kept."),
-  legend: "The password asked after the YubiKey's PIN",
-  same: "This vault's password, the same words",
-  sameLine: "Typed once, as the proof. The vault then needs the YubiKey and the password together.",
-  fresh: "A new password",
-  freshLine: "Typed twice, before the YubiKey is set up. A recovery key can prove it is you instead of the old password.",
-  // Under Turn on…'s question, whichever the answers.
-  limit: (n: number): string =>
-    n === 1
-      ? "Re-keying protects the future, not the past: whatever someone could open until now, they may already have copied. If an earlier copy of the vault file may be out there, whoever opened it with the password knows those words and could read the recovery key, which still opens this vault: choose a new password here or change it afterwards, then replace the recovery key with Replace recovery keys… on this page."
-      : "Re-keying protects the future, not the past: whatever someone could open until now, they may already have copied. If an earlier copy of the vault file may be out there, whoever opened it with the password knows those words and could read the recovery keys, which still open this vault: choose a new password here or change it afterwards, then replace them with Replace recovery keys… on this page.",
-  how: "The vault asks for its password, or a recovery key when a new password is chosen, then sets up the YubiKey. The password's unlock method is removed and the YubiKey's added in the same write, so the vault is never without an unlock method and never has both. Re-keying gives the vault a new key in the same step: an earlier copy of the vault file then reaches nothing added from now on. The recovery keys it held still open this vault until they are replaced, and an archive that existed then stays open to it until that archive is re-keyed with Re-key archive… on its page.",
   // [kept, re-keyed]: no backup form (ruled 2026-11-07).
   primary: ["Switch to a YubiKey", "Switch and re-key"] as [string, string],
   // The ceremony: the proof's lead and its line by the choice; the recovery
@@ -2391,13 +2423,30 @@ export const switchCopy = {
   // Every end after a key was made on the YubiKey (CeremonyState.generated):
   // nothing can take it back off the card.
   keyLeft: "The YubiKey keeps a key Enfold made for this vault; it is unused, and takes one of the YubiKey's slots.",
-  // Done: the first line by the choice, then what a loss means.
-  doneSame: (label: string): string => `${label} now opens this vault with its PIN, then the password, and a touch. The password no longer opens it by itself.`,
-  doneNew: (label: string): string => `${label} now opens this vault with its PIN, then the new password, and a touch. The old password no longer opens it.`,
-  ifLost: (label: string, n: number): string =>
-    n === 1 ? `If ${label} is lost, unlock with the recovery key, then add a new YubiKey here.` : `If ${label} is lost, unlock with a recovery key, then add a new YubiKey here.`,
   // The next step after a switch that kept the vault's key.
   addSecond: "A second YubiKey, kept apart, opens the vault when this one is not at hand.",
+  // The form in the plain-words ruling's words (2026-11-29): the body with
+  // the copies that still open with the password alone, the replaced
+  // copies counted with their way out (one is singular, composed); the bar,
+  // the tick and its hint, the way out; the password's question with no
+  // second lines; the Next line by that answer; the greyed primary's way.
+  formBody: (replaced: number): string =>
+    "The password then opens the vault only with a YubiKey. Earlier copies still open with the password alone" +
+    (replaced === 1 ? ", and the 1 replaced copy in Enfold's folder may, until you delete it." : replaced > 1 ? `, and the ${replaced} replaced copies in Enfold's folder may, until you delete them.` : "."),
+  formLost: "If this YubiKey is lost, only a recovery key opens the vault.",
+  formTick: "I know where a recovery key for this vault is kept",
+  formTickHint: "If not, Cancel and use Show recovery key… first.",
+  formLegend: "Password",
+  formSame: "Keep this vault's password",
+  formFresh: "Choose a new password",
+  formNextSame: "Next: type the password, then insert the YubiKey, enter its PIN and touch it.",
+  // The proof a new password's switch asks first is the vault's password,
+  // as with the same words (keys.go BeginSwitchToToken; the ceremony heads
+  // proveLead), a recovery key only through Use recovery key instead: the
+  // ruled "Next: a recovery key, ..." named the wrong proof (the build's
+  // test step, 2026-12-04, a composed line by the ruling's pattern).
+  formNextFresh: "Next: type the password, then the new password twice, then the YubiKey's PIN and a touch.",
+  formTickFirst: "Tick that you know where a recovery key is kept.",
 };
 
 // ---- The lock screen (APP.md §6) -----------------------------------------
@@ -2484,13 +2533,14 @@ export const lockCopy = {
   // the rest panel's.
   busyLead: (vault: string): string => `${vault} is open in another Enfold`,
   busyLine: "Close it there, then try again.",
-  // The recovery key's panel: where the digits come from, and a refusal
-  // that points to the sheet's ID.
-  recoveryLine: "Type or paste the 48 digits from the sheet. The key ID at its top says which sheet it is.",
   // The list of the vault's recovery key IDs under it, as Narrator names it
   // (ruled 2026-11-29: the IDs alone, as a list).
   recoveryIdsLabel: "This vault's recovery key IDs",
-  recoveryRefused: (vault: string): string => `These digits do not open ${vault}. If you have more than one sheet, check its key ID.`,
+  // The plain-words ruling (2026-11-29): the IDs stand above the field,
+  // so the note says only where the digits are; the ID is checked in the
+  // error, where it bites.
+  recoveryType: "Type the 48 digits from your recovery key's sheet.",
+  recoveryWrong: (vault: string): string => `These digits do not open ${vault}. Check the key ID at the top of the sheet.`,
   // Listening for the YubiKey; under reduced motion the LED stands still,
   // so the lead says the waiting the breathing would.
   insertLine: (vault: string): string => `Waiting for a YubiKey that unlocks ${vault}.`,
@@ -2546,7 +2596,6 @@ export const lockCopy = {
   keptInLabel: "Kept in",
   keepElsewhere: "Keep it elsewhere…",
   usualPlace: "Use the usual place",
-  rebuildConsent: "Keep a copy of the damaged file and start a new vault",
   finishTitle: "Finish setting up",
   finishLead: (vault: string): string => `Finish setting up ${vault}`,
   finishBody: "The vault opens with its recovery key first; then the unlock method you choose here is added.",
@@ -2601,32 +2650,31 @@ export const lockCopy = {
   // the open waits for the unlock, the file's name in strong after it.
   unlockToOpen: "Unlock to open",
   forgetOpen: (file: string): string => `Do not open ${file}`,
-  // The rebuild's bar, around the damaged file's path.
-  rebuildFileAt: "The file at",
-  rebuildKept: "is not a readable vault. It is kept as a dated copy in Enfold's folder, never deleted: archives that only it holds can be opened only with it, if it can ever be repaired.",
   replaceKept: "A file already at the chosen place is kept as a dated copy in Enfold's folder.",
   // The tampered bar's Why? dialog (direction 9): its title says what the
   // bar says is off; the body is technicalCopy.tamperedWhy.
   tamperedWhyTitle: "Why changes are off",
+  // Rebuild the vault in the plain-words ruling's words (2026-11-29): the
+  // cost said whole in the bar, after the damaged file's path in mono, and
+  // the tick that no longer promises a copy; the cards' own Next line says
+  // the rest (firstMethodCopy.next).
+  rebuildBar: "cannot be read; Enfold keeps it in its folder. Your archives then open only from a backup or a copy of this vault.",
+  rebuildTick: "Start a new, empty vault",
 };
 
 // ---- The first unlock method's cards (APP.md §6, ruled 2026-10-17) -----
 //
 // The create, restore and finish-setup dialogs offer the first unlock
 // method as cards: each says what it is in one line until it is chosen,
-// and the chosen one opens on its fields. The recovery key's line is
-// fixed: a create always makes one, and an adopted backup keeps its own.
-// The line under the cards says what comes next, by the choice.
+// and the chosen one opens on its fields. The line under the cards says
+// what comes next, by the choice, the recovery key with it: a create always
+// makes one, and an adopted backup keeps its own (the plain-words ruling,
+// 2026-11-29, cut the recovery key's own caption).
 export const firstMethodCopy = {
   headCreate: "How you will unlock this vault",
-  headImport: "How you will unlock the imported vault",
+  headImport: "How you will unlock it",
   token: { title: "YubiKey", line: "PIN and touch. Recommended." },
   password: { title: "Password", line: "At least 8 characters." },
-  // The recovery key is not a choice: one caption line under the cards
-  // (ruled 2026-10-17; it was a third card), so it must stay one line at
-  // the dialog's 412 px measure (firstwayin.test.ts).
-  recoveryMade: "Recovery key — always made. You will print it or save it right after.",
-  recoveryKept: "Recovery key — the backup's own. It opens the backup first and stays.",
   nameYubiKey: "Name this YubiKey",
   // The tick's hint, shown ticked or not: the switch is the vault's, so
   // every YubiKey added later inherits it (APP.md §13, FORMAT.md §3.1).
@@ -2642,8 +2690,10 @@ export const firstMethodCopy = {
   // An adopted backup opens with its own recovery key before anything is
   // added, and no new one is made.
   nextAdopt: {
-    token: "Next: type the backup's recovery key, then insert the YubiKey, enter its PIN and touch it.",
-    password: "Next: type the backup's recovery key.",
+    // The plain-words ruling's import line (2026-11-29); the password's
+    // stays, since the card above takes it before the press.
+    token: "Next: the backup's recovery key, then the YubiKey's PIN and a touch.",
+    password: "Next: the backup's recovery key.",
   },
   // The panel while the password typed in the dialog answers the prompt.
   sent: "Using the password you chose.",
@@ -2657,7 +2707,6 @@ export const firstMethodCopy = {
 export const importCopy = {
   replaceTitle: "Replace this vault with a copy",
   restoreTitle: "Restore from a vault or backup",
-  backupReplaces: "It replaces this vault and opens with its recovery key; then the unlock method chosen below is added. Archives added after this backup was made are not in it.",
   vaultReplaces: "It replaces this vault once it unlocks with one of its own unlock methods. Then unlock it as usual.",
   backupRestores: "It becomes your vault and opens with its recovery key; then the unlock method chosen below is added.",
   vaultRestores: "It becomes your vault once it unlocks with one of its own unlock methods.",
@@ -2667,14 +2716,56 @@ export const importCopy = {
   archivesTitle: "Import archives from a backup",
   archivesBody: "The ticked archives are added to this vault, which otherwise stays as it is. Where the two differ, this vault's own name and description are kept.",
   archivesPrimary: (n: number): string => (n > 0 ? `Import ${plural(n, "archive")}` : "Import archives"),
-  // A copy made before a re-key brings the key it retired back (FileInfo
-  // rekeyed), under the replace sentence.
-  beforeRekey: "It was made before this vault was re-keyed: unlock methods removed since may still open it, and whatever is added to it later.",
-  // The vault this replaces still owes a retirement (VaultStatus
-  // retireOwed): the dated copy kept of it opens with what its last change
-  // withdrew, so the confirmation says so after the replaced vault's own
-  // unlock methods.
-  replacedOwes: "It also still holds its state from before its last change, so it opens with any unlock method that change removed too. Delete it once the new vault opens.",
+  // The plain-words ruling (2026-11-29): one bar, the missing archives
+  // always and the re-key sentence only when the backup predates one (its
+  // words true to FileInfo.rekeyed: recovery keys removed since); the kept
+  // vault's leftover opening as the consent tick's hint, with its way out.
+  // The hint says "may": a retirement is also owed after a change that
+  // removed nothing and for a remnant alone, which the page cannot tell
+  // apart from a removal's (the truth review, 2026-12-04; the exact
+  // sentence waits for a fact from the core).
+  missingSince: (date: string, name: string): string => `Archives added since ${date} are not in this backup; they stay in ${name}, kept in Enfold's folder.`,
+  predatesRekey: "It predates a re-key: recovery keys removed since may still open it.",
+  replaceTick: (name: string): string => `Replace this vault (${name})`,
+  owesHint: (name: string): string => `${name} may still open with what its last change removed: delete it once this vault opens.`,
+  // The same bar where the ruling does not word it (composed by its
+  // pattern): the vault kept where it is (keptElsewhere, or the file used in
+  // place), and a full vault replacing this one, which carries its own
+  // archives and whose re-key sentence names any unlock method.
+  missingSinceThere: (date: string, name: string): string => `Archives added since ${date} are not in this backup; they stay in ${name}, left where it is.`,
+  keptVault: (name: string): string => `${name} is kept in Enfold's folder; archives only it holds open only with it.`,
+  leftVault: (name: string): string => `${name} stays where it is; archives only it holds open only with it.`,
+  // A backup of another vault (FileInfo.vaultMatches false): none of this
+  // vault's archives are in it, not only the later ones (composed by the
+  // ruled bar's pattern, the panel's repair).
+  noneInBackup: (name: string): string => `None of ${name}'s archives are in this backup; they stay in ${name}, kept in Enfold's folder.`,
+  noneInBackupThere: (name: string): string => `None of ${name}'s archives are in this backup; they stay in ${name}, left where it is.`,
+  predatesRekeyVault: "It predates a re-key: unlock methods removed since may still open it.",
+  switchTick: (name: string): string => `Switch to this file (${name})`,
+  // The words the dialog drew inline until the ruling moved them here.
+  fileHint: "A vault.eks or a backup",
+  choose: "Choose…",
+  reading: "Reading the file…",
+  before: "For a backup, have its recovery key ready: a backup opens with nothing else. A full vault opens with any of its unlock methods.",
+  kindBackup: "A backup",
+  methodsOf: (hardware: number, password: number, recovery: number): string =>
+    ([[hardware, "YubiKey"], [password, "password"], [recovery, "recovery key"]] as [number, string][])
+      .filter(([n]) => n > 0)
+      .map(([n, w]) => plural(n, w))
+      .join(", "),
+  // This vault: by the file's date against the vault's (the ruling words the
+  // older; the newer and the same by its pattern).
+  thisOlder: "Yes, older than this one",
+  thisNewer: "Yes, newer than this one",
+  thisSame: "Yes, as old as this one",
+  advanced: "Advanced:",
+  inPlace: "use the file where it is",
+  inPlaceRest: "instead of copying it. Only on a BitLocker-protected fixed drive; removable media and network shares are outside Enfold's protection.",
+  inPlaceIs: "the file stays where it is and becomes the vault by reference; nothing is copied, nothing is proved first.",
+  copyIn: "Copy it in instead",
+  useFile: "Use this file",
+  replacePrimary: "Replace vault",
+  restorePrimary: "Restore vault",
 };
 
 // ---- The Settings page (APP.md §6, ruled 2026-10-17) ---------------------
@@ -2815,13 +2906,10 @@ export const revealCopy = {
   // A create's or an added key's first showing.
   titleNew: "Your recovery key",
   idLabel: "Recovery key ID",
-  leadOpens: "With this key, the vault file or a backup opens without your YubiKey. Keep it from others.",
   leadNothing: "Without the vault file or a backup, this key opens nothing. Keep those too.",
   loading: "Loading…",
-  digitsLine: (n: number): string => `${n} digits. They can be shown again from the Vault page: unlock, then prove a YubiKey or a password once more.`,
   // The core still refuses Enfold's own folder and the vault's
   // (vault.recovery_place); the rest is the user's to choose.
-  textFile: "A text file is plain text. Keep it off this PC and out of any folder that syncs.",
   check: "Check what I wrote",
   group: (n: number): string => `Group ${n}`,
   compare: "Compare it with what you wrote.",
@@ -2848,19 +2936,25 @@ export const revealCopy = {
   // Cancel is its one way out.
   titleKeep: (i: number, n: number): string => (n === 1 ? "Your new recovery key" : `New recovery key ${i} of ${n}`),
   replaces: (label: string, id: string): string => `Replaces ${label} · ${id}.`,
-  keepOpens: "Once you confirm, this recovery key opens the vault file by itself, and backups made from then on. Keep it from others.",
-  // n is the digits; count, the new keys the replacement shows
-  // (CeremonyState.keepCount): one is singular.
-  keepDigitsLine: (n: number, count: number): string =>
-    count === 1 ? `${n} digits. Nothing changes until this recovery key is kept and you confirm.` : `${n} digits. Nothing changes until every new recovery key is kept and you confirm.`,
   // A key that cannot be shown before the commit: the ordinary showing's
   // words ("show it again from the Vault page") are false then.
   keepGone: "This recovery key could not be shown here. Nothing has changed: cancel, and start the replacement again.",
   next: "Next recovery key",
   continue: "Continue",
-  // A recovery key added with Use recovery key instead: no YubiKey or
-  // password is at hand to show it again with.
-  digitsLineLater: (n: number): string => `${n} digits. They can be shown again from the Vault page only after you add a YubiKey or a password and prove it.`,
+  // The plain-words ruling (2026-11-29): both risks open, "by itself" for
+  // "without your YubiKey"; the text file's caution beside Save, before
+  // the folder is chosen; showing it again with its condition.
+  keepOpensNow: "Once you confirm, it opens this vault by itself. Keep it from others.",
+  opensItself: "This key opens the vault file or a backup by itself. Keep it from others.",
+  textFileHint: "Keep a text file off this PC and out of synced folders.",
+  againAfter: "Show recovery key… shows it again, after a YubiKey or a password.",
+  againOnce: "Show recovery key… shows it again once a YubiKey or a password is added.",
+  // The print sheet's lines, which the dialog drew inline until the ruling
+  // moved every string here.
+  sheetVault: (name: string): string => `Vault: ${name}`,
+  sheetPrinted: (at: string): string => `Printed: ${at}`,
+  sheetBody:
+    "This key opens the vault without a YubiKey or a password: anyone who has it can open every archive the vault holds the keys to. Keep it secret, and keep it where you can reach it when you need it. It does not replace the vault file itself: without that file, no key opens the archives.",
 };
 
 // ---- Replace recovery keys… inside its ceremony (APP.md §13, ruled 2026-10-27)
@@ -2878,12 +2972,17 @@ export const replaceCopy = {
   readyLine: "The replaced keys stop unlocking this vault, and every new one works from now on. Check that you can read each new recovery key before you go on.",
   readyLineOne: "The replaced key stops unlocking this vault, and the new one works from now on. Check that you can read the new recovery key before you go on.",
   pair: (newId: string, oldId: string): string => `${newId} replaces ${oldId}`,
-  backedUp: "Destroy the replaced keys' sheets and files once the new backup opens (Test that a backup opens…). The backups made before still open with the replaced keys, and this vault can still import archives from them.",
-  noBackup: "No backup holds the new keys yet, and every earlier one opens only with the replaced keys. Export one from Backups and copies, and destroy the replaced keys' sheets and files once it opens.",
-  afterFailedBackup: "Destroy the replaced keys' sheets and files once a new backup opens.",
-  backedUpOne: "Destroy the replaced key's sheet and file once the new backup opens (Test that a backup opens…). The backups made before still open with the replaced key, and this vault can still import archives from them.",
-  noBackupOne: "No backup holds the new key yet, and every earlier one opens only with the replaced key. Export one from Backups and copies, and destroy the replaced key's sheet and file once it opens.",
-  afterFailedBackupOne: "Destroy the replaced key's sheet and file once a new backup opens.",
+  // The Done bar in the plain-words ruling's words (2026-11-29): keep the
+  // old sheets until a backup holds the new keys, then destroy them; one
+  // key singular, and the backup written by the same pattern (composed).
+  noBackupKeep: "No backup holds the new keys yet; keep the old sheets until one does, then destroy them.",
+  noBackupKeepOne: "No backup holds the new key yet; keep the old sheet until one does, then destroy it.",
+  backedUpKeep: "Keep the old sheets until the new backup opens, then destroy them.",
+  backedUpKeepOne: "Keep the old sheet until the new backup opens, then destroy it.",
+  // Under the bar of a backup asked for and not saved (composed by the
+  // same pattern: that end's one bar says why).
+  failedKeep: "Keep the old sheets until a backup holds the new keys, then destroy them.",
+  failedKeepOne: "Keep the old sheet until a backup holds the new key, then destroy it.",
   // The Vault page's notice after a replacement ended without replacing
   // anything once keys were shown (lib/rekey.ts replaceNotice): the IDs,
   // since an ID is not secret and the sheets carry them.

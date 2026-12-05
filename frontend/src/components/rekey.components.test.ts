@@ -63,7 +63,8 @@ describe("the dialogs that may re-key, read as source", () => {
     const radios = q.match(/<input type="radio"[^>]*>/g) ?? [];
     expect(radios.map((r) => r.match(/value="(\w+)"/)?.[1])).toEqual(["rekey", "keep"]);
     for (const r of radios) expect(r).toContain("bind:group={answer}");
-    expect(q).toContain("dialogCopy.rekeyQuestion.rekeys");
+    // The cautious answer's line is the form's (cautiousLineOf, rule 3).
+    expect(q).toContain("<small>{line}</small>");
     expect(q).toContain("dialogCopy.rekeyQuestion.keeps");
   });
 
@@ -187,7 +188,7 @@ describe("the dialogs that may re-key, read as source", () => {
   it("greys Replace recovery keys… and a YubiKey's Remove… with what to do as the title", () => {
     const k = markup("KeysPage");
     expect(k).toContain("disabled={!!replaceWhy} title={replaceWhy}");
-    expect(src("KeysPage")).toContain("removeRule(s.type, last)");
+    expect(src("KeysPage")).toContain("removeRule(s.type, otherRecovery(s))");
   });
 
   it("greys Finish setting up… on a vault whose password is on, says why under the title, and gives the accent and the focus to the recovery key", () => {
@@ -202,16 +203,21 @@ describe("the dialogs that may re-key, read as source", () => {
 
   it("draws the backup's tick only where a backup can be made, and the line that says why in its place", () => {
     const b = markup("BackupChoice");
-    expect(b).toMatch(/\{#if possible\}\s*<label class="check"><input type="checkbox" bind:checked=\{ticked\} \/>\{dialogCopy\.backupAfter\.tick\}<\/label>\s*\{:else\}\s*<p>\{dialogCopy\.backupAfter\.none\}<\/p>/);
+    // The tick, its 'i' after the label and never inside it (the plain-words
+    // ruling, 2026-11-29; none on the replacement's, whose body has one), and
+    // the last backup as its hint.
+    expect(b).toMatch(/\{#if possible\}\s*<div class="backup-tick">\s*<div class="tick-line">\s*<label class="check"><input type="checkbox" bind:checked=\{ticked\} \/>\{dialogCopy\.backupAfter\.tick\}<\/label>\s*\{#if act !== "replace"\}<InfoTip name=\{dialogCopy\.backupInfoName\} text=\{dialogCopy\.backupInfo\} \/>\{\/if\}\s*<\/div>\s*<p class="hint">\{hint\}<\/p>/);
+    expect(b).toMatch(/\{:else\}\s*<p>\{dialogCopy\.backupAfter\.none\}<\/p>/);
     expect(src("BackupChoice")).toContain("can && backupTicked(");
     // Set once as the dialog opens, never moved by the answer (ruled 2026-11-07).
     expect(src("BackupChoice")).toContain("if (!opened || !can) ticked =");
   });
 
-  it("says the import's two sentences where the design puts them", () => {
-    const i = markup("ImportDialog");
-    expect(i.split("{#if info.rekeyed}<p>{importCopy.beforeRekey}</p>{/if}").length - 1).toBe(2);
-    expect(i).toContain("st.retireOwed ? ` ${importCopy.replacedOwes}` : \"\"");
+  it("says the import's one bar, its re-key sentence only when the file predates one, and the leftover as the tick's hint", () => {
+    const i = src("ImportDialog");
+    expect(i).toContain("const rekeyed = info.rekeyed ? (isBackup ? importCopy.predatesRekey : importCopy.predatesRekeyVault) : \"\";");
+    expect(markup("ImportDialog")).toContain("{#if st.retireOwed}<p class=\"hint\">{importCopy.owesHint(st.displayName)}</p>{/if}");
+    expect(markup("ImportDialog").match(/<div class="bar attention">/g)).toHaveLength(2);
   });
 
   // The final shoot's two fixes (at a 1086 x 694 window): a refusal
@@ -224,7 +230,8 @@ describe("the dialogs that may re-key, read as source", () => {
     const i = markup("ImportDialog");
     expect(i).toContain("doImport())} anchored medium>");
     const tick = i.indexOf('<label class="check"><input type="checkbox" bind:checked={confirm} />');
-    expect(tick).toBeGreaterThan(i.lastIndexOf("{#if info.rekeyed}<p>{importCopy.beforeRekey}</p>{/if}"));
+    expect(i.indexOf("<span>{bar}</span>")).toBeGreaterThan(0);
+    expect(tick).toBeGreaterThan(i.indexOf("<span>{bar}</span>"));
     expect(i.indexOf("<FirstWayIn ")).toBeGreaterThan(tick);
     expect(i.indexOf('<select id="im-method"')).toBeGreaterThan(tick);
     expect(src("ImportDialog")).toMatch(/if \(!way\) \{[^}]*first\?\.reveal\(\);\s*return;\s*\}/);
@@ -297,8 +304,8 @@ describe("the dialogs that may re-key, read as source", () => {
     const w = markup("SwitchDialog");
     const sw = src("SwitchDialog");
     expect(w).toMatch(/<Dialog title=\{switchCopy\.title\} medium \{onclose\} onsubmit=\{go\}>/);
-    expect(w).toMatch(/<div class="bar attention sw-bar">[\s\S]*<strong>\{switchCopy\.lost\(n\)\}<\/strong>\s*<label class="check"><input type="checkbox" bind:checked=\{known\} \/>\{switchCopy\.tick\(n\)\}<\/label>/);
-    expect(w).toContain('<button type="submit" class="btn accent" disabled={!known} title={known ? undefined : switchCopy.tickFirst(n)}>{primary}</button>');
+    expect(w).toMatch(/<div class="bar attention sw-bar">[\s\S]*<strong>\{switchCopy\.formLost\}<\/strong>\s*<label class="check"><input type="checkbox" bind:checked=\{known\} \/>\{switchCopy\.formTick\}<\/label>\s*<span class="t-quiet sw-cap">\{switchCopy\.formTickHint\}<\/span>/);
+    expect(w).toContain('<button type="submit" class="btn accent" disabled={!known} title={known ? undefined : switchCopy.formTickFirst}>{primary}</button>');
     expect(sw).toContain("let known = $state(false);");
     expect(sw).toContain('const primary = $derived(switchPrimary(answer === "rekey"));');
     expect(sw).toContain("if (!known) return;");
@@ -312,14 +319,14 @@ describe("the dialogs that may re-key, read as source", () => {
     expect(k).toContain("const viaRecovery = o.keep ? null : () => begin(() => Keys.BeginSwitchToToken(o.label, false, o.rekey, true), true, null);");
     expect(k).toContain('store.noteAct({ act: "toToken", rekey: o.rekey, keepPassword: o.keep, fromFollow: false });');
     expect(markup("KeysPage")).toContain("{#if switchShown(m, !!st?.hasHardwareSlot)}");
-    expect(markup("KeysPage")).toContain("disabled={!!switchWhy} title={switchWhy ?? switchCopy.description}");
+    expect(markup("KeysPage")).toContain("disabled={!!switchWhy} title={switchWhy} onclick={() => openSwitch()}");
   });
 
   // The page's repairs (2026-11-07): the Add pointer greyed with the card's
   // reason, the touch timeout's notes, and a lead that claims no failure
   // when the save's outcome is unknown.
   it("greys the Add pointer by the card's rule and words the switch's failures by what is known", () => {
-    expect(markup("KeysPage")).toContain('<button type="button" class="btn accent" disabled={!!switchWhy} title={switchWhy} onclick={() => { adding = false; const label = addLabel; addLabel = ""; openSwitch(label); }}>{commandCopy.switchToYubiKey}</button>');
+    expect(markup("KeysPage")).toContain('<button type="button" class="btn accent" disabled={!!switchWhy} title={switchWhy} onclick={() => { adding = false; addLabel = ""; openSwitch(""); }}>{commandCopy.switchToYubiKey}</button>');
     const c = markup("CeremonyPanel");
     expect(c).toMatch(/\{lockCopy\.stoppedLine\}<\/div><\/div>\s*\{#if switching\}\{#each failedNotes\(c\) as note, i \(i\)\}/);
     expect(c).toContain("{switching && nothingChanged(c) ? switchCopy.failedLead : stepText(c.step).title}");

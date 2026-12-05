@@ -8,7 +8,8 @@
   // 520 px (Dialog's medium), the key ID once as the heading's label, both
   // risks in two sentences, and *Print…* the suggested way: a sheet on
   // paper, away from this PC. *Save as a text file…* opens the native Save
-  // dialog at once; its caution is a caption in the body.
+  // dialog at once; its caution is the caption under it, read before the
+  // press (the plain-words ruling, 2026-11-29).
   //
   // The saved file and the print are named "Enfold Keystore Recovery Key
   // <ID>" — BitLocker's own shape, the key's ID (FORMAT.md §18.4) and
@@ -51,9 +52,8 @@
   import { Keys, Shell, Vault, errorOf, submitSecret } from "../lib/api";
   import { codeText, revealCopy } from "../lib/strings";
   import { recoveryKeyFileName, recoveryKeyTitle } from "../lib/print";
-  import { band, digitsLine, digitsOnly, keepBand, keepTitle, keptSomehow, pickGroups, readbackMark, ways } from "../lib/reveal";
+  import { band, digitsOnly, keepBand, keepTitle, keptSomehow, pickGroups, readbackMark, ways } from "../lib/reveal";
   import type { Act, KeepAct } from "../lib/reveal";
-  import { digitsLater } from "../lib/rekey";
   import { staysUnlocked } from "../lib/foot";
   import { store } from "../lib/state.svelte";
 
@@ -181,14 +181,13 @@
   const kept = $derived(keptSomehow({ savedTo, printed, wroteDown }));
 
   const dialogTitle = $derived(keep ? keepTitle(keep.index, keep.count) : kind === "reveal" ? revealCopy.title : revealCopy.titleNew);
-  // The digits' caption: keep mode's says nothing changes until the
-  // confirmation; a recovery key added with Use recovery key instead says
-  // when it can be shown again, no YubiKey or password being at hand to
-  // prove with (lib/rekey.ts digitsLater); any other promises the Vault
-  // page's showing.
-  const digitsCaption = $derived(
-    keep ? digitsLine(digits.length, "keep", keep.count) : digitsLine(digits.length, kind === "enroll" && digitsLater(store.lastAct) ? "later" : ""),
-  );
+  // How the key is shown again (the plain-words ruling, 2026-11-29: the
+  // digits' count and "nothing changes until…" went, the act's confirmation
+  // saying the second): after a YubiKey or a password, or, where an
+  // enrolment left the vault with recovery keys alone (its committed facts,
+  // else the cards), once one is added.
+  const alone = $derived(kind === "enroll" && (store.ceremony?.after?.setupNeeded ?? !store.slots.some((s) => s.type === "hardware" || s.type === "password")));
+  const againNote = $derived(alone ? revealCopy.againOnce : revealCopy.againAfter);
 
   // Keep mode's band (lib/reveal.ts keepBand). Stay unlocked stands in the
   // idle deadline's last minute, as the status bar's does, since this
@@ -238,12 +237,14 @@
     <!-- Keep mode names the key this one replaces first, so the new sheet
          goes where the old one is. -->
     {#if keep}<p class="t-quiet">{keep.replaces}</p>{/if}
-    <!-- Both risks, one sentence each (direction 9): what the key opens,
-         and what it cannot open without. A new key in keep mode opens
-         nothing until the confirmation, so its first sentence says from
-         when it does. -->
-    <p>{keep ? revealCopy.keepOpens : revealCopy.leadOpens}</p>
-    <p>{revealCopy.leadNothing}</p>
+    <!-- Both risks, one sentence each (direction 9; the plain-words ruling,
+         2026-11-29): what the key opens by itself, and what it cannot open
+         without. A new key in keep mode opens nothing until the
+         confirmation, so its one sentence says from when it does; that it
+         opens nothing without the vault file was said at the first key the
+         user was shown, and is not said again at each new one. -->
+    <p>{keep ? revealCopy.keepOpensNow : revealCopy.opensItself}</p>
+    {#if !keep}<p>{revealCopy.leadNothing}</p>{/if}
     {#if keep && gone}
       <!-- In place of the digits: nothing has changed, and the way on is
            to cancel and start again. -->
@@ -264,6 +265,9 @@
         {/each}
         {#if !checking}<button type="button" class="btn subtle sm" onclick={() => (checking = true)}>{revealCopy.check}</button>{/if}
       </div>
+      <!-- The text file's caution beside Save as a text file…, before the
+           folder is chosen (the plain-words ruling, 2026-11-29). -->
+      <p class="t-quiet">{revealCopy.textFileHint}</p>
       <!-- The readback (direction 9; ruled 2026-09-09, nothing asked
            twice): offered by a quiet button, never required, and nothing
            in the band waits on it. -->
@@ -296,8 +300,9 @@
         </div>
         <p class="t-quiet">{revealCopy.onlyACheck}</p>
       {/if}
-      <p class="t-quiet">{digitsCaption}</p>
-      <p class="t-quiet">{revealCopy.textFile}</p>
+      <!-- How to show it again, with its condition; keep mode has none, the
+         key not being the vault's until the confirmation. -->
+      {#if !keep}<p class="t-quiet">{againNote}</p>{/if}
       {#if savedTo}
         <div class="bar accent"><svg class="i"><use href="#i-check" /></svg><span>{revealCopy.savedTo(savedTo)}</span></div>
       {/if}
@@ -334,12 +339,12 @@
        the print (APP.md §6). -->
   <div class="print-sheet" aria-hidden="true">
     <h1>{title}</h1>
-    <p>Vault: {vaultName}</p>
-    <p>Printed: {printedAt}</p>
+    <p>{revealCopy.sheetVault(vaultName)}</p>
+    <p>{revealCopy.sheetPrinted(printedAt)}</p>
     <div class="print-digits">
       {#each groups as g, i (i)}<span>{g}</span>{/each}
     </div>
-    <p>This key opens the vault without a YubiKey or a password: anyone who has it can open every archive the vault holds the keys to. Keep it secret, and keep it where you can reach it when you need it. It does not replace the vault file itself: without that file, no key opens the archives.</p>
+    <p>{revealCopy.sheetBody}</p>
   </div>
 {/if}
 

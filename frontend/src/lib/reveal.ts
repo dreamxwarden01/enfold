@@ -100,18 +100,6 @@ export function keepTitle(index: number, count: number): string {
   return revealCopy.titleKeep(index, count);
 }
 
-// digitsLine is the caption under the digits: a key shown before the
-// replacement's confirmation says nothing changes until then, in the
-// singular when the replacement makes one key (keepCount, which keep mode
-// must pass); a recovery key added with Use recovery key instead says when
-// it can be shown again, there being no YubiKey or password at hand to
-// prove with; any other promises the Vault page's showing.
-export function digitsLine(n: number, mode?: "later" | ""): string;
-export function digitsLine(n: number, mode: "keep", keepCount: number): string;
-export function digitsLine(n: number, mode: "keep" | "later" | "" = "", keepCount = 0): string {
-  return mode === "keep" ? revealCopy.keepDigitsLine(n, keepCount) : mode === "later" ? revealCopy.digitsLineLater(n) : revealCopy.digitsLine(n);
-}
-
 // The key is eight groups of six digits (FORMAT.md §18.4).
 export const GROUPS = 8;
 export const GROUP_LEN = 6;

@@ -10,14 +10,15 @@
   // Enter presses it (APP.md §6). The title and the body count, so the user
   // knows how many sheets to have ready before pressing; one key is said in
   // the singular everywhere. The primary is the accent, not danger: the act
-  // protects, and the keys it ends are the ones being replaced.
+  // protects, and the keys it ends are the ones being replaced. The
+  // plain-words ruling (2026-11-29) left it a body with its 'i', one ready
+  // line and the tick: when to replace and changing the password too went
+  // behind the 'i' and to the end's Next line, How this works to docs/.
   //
   // What it reads is lib/rekey.ts replaceFacts': opened from an end, that
-  // end's committed facts (its count and whether the password is on) and
-  // the chain's changed, since the page's own reads may still be from
-  // before that act; opened from the page, the page's, a new chain
-  // beginning with it. changed leaves out the sentences that say to change
-  // the password too: the chain has changed it already.
+  // end's committed facts (its count) rather than the page's own reads,
+  // which may still be from before that act; opened from the page, the
+  // page's, a new chain beginning with it.
   import { Keys } from "../lib/api";
   import type { AfterFacts } from "../lib/rekey";
   import { primaryOf, replaceFacts } from "../lib/rekey";
@@ -25,6 +26,7 @@
   import { dialogCopy } from "../lib/strings";
   import Dialog from "./Dialog.svelte";
   import BackupChoice from "./BackupChoice.svelte";
+  import InfoTip from "./InfoTip.svelte";
 
   interface Props {
     onclose: () => void;
@@ -44,9 +46,7 @@
   const copy = dialogCopy.replaceRecoveryKeys;
   const f = $derived(replaceFacts({ from, recoveryKeys: store.slots.filter((s) => s.type === "recovery").length, entangled: !!store.entangled?.on }));
   const n = $derived(f.count);
-  // The password's sentences, with it on and not changed yet in the chain.
-  const passwordToo = $derived(f.passwordOn && !f.changed);
-  let ticked = $state(true);
+  let ticked = $state(false);
 
   async function go() {
     const tick = ticked;
@@ -63,15 +63,14 @@
 </script>
 
 <Dialog title={copy.title(n)} {onclose} onsubmit={go}>
-  <p>{copy.body(n)}</p>
-  <!-- When it is needed, said every time: an info line, a sentence and
-       not a gate (APP.md §6). -->
-  <p class="infoline"><svg class="i" aria-hidden="true"><use href="#i-info" /></svg><span>{copy.when(n)}{passwordToo ? copy.whenOn : ""}</span></p>
+  <!-- The body and its 'i' (the plain-words ruling, 2026-11-29): what
+       changes and what earlier copies and backups still open with, open;
+       when to replace, behind the 'i'. -->
+  <p>{copy.bodyNow(n)}<InfoTip name={copy.whenInfoName} text={copy.whenInfoOf(n)} /></p>
   <!-- What to be ready for: the idle lock counts real input only, and 48
        digits written by hand is minutes without any. -->
-  <p>{copy.ready(minutes, n)}</p>
-  <BackupChoice act="replace" rekey={true} count={n} recoveryKeys={n} bind:ticked />
-  <details class="how"><summary>{dialogCopy.howThisWorks}</summary><p>{n === 1 ? copy.howOne : copy.how}{passwordToo ? copy.howOn : ""}</p></details>
+  <p>{copy.readyNote(minutes)}</p>
+  <BackupChoice act="replace" rekey={true} recoveryKeys={n} bind:ticked />
   {#snippet actions()}
     <button type="submit" class="btn accent">{primaryOf("replace", true, ticked, n)}</button>
     <button type="button" class="btn" onclick={onclose}>{dialogCopy.cancel}</button>

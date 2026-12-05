@@ -1117,7 +1117,7 @@
                *Unlock* beside *Cancel* — nothing follows but the opening. -->
           <!-- A setup's recovery key is this vault's too, so the panel names
                the vault; the header already says *Setting up*. -->
-          <div class="lead"><h2 class="t-title">{c.kind === "unlock" || c.kind === "setup" ? vaultName : actLead}</h2><div class="cap">{lockCopy.recoveryLine}</div></div>
+          <div class="lead"><h2 class="t-title">{c.kind === "unlock" || c.kind === "setup" ? vaultName : actLead}</h2><div class="cap">{lockCopy.recoveryType}</div></div>
           {#if c.kind === "unlock"}{@render pendingOpen()}{/if}
           {#if recoveryIds.length}
             <!-- Which sheet: the IDs alone, several to a line, each one
@@ -1131,7 +1131,7 @@
             heading={false}
             note={c.kind === "verify" ? ceremonyCopy.recoveryNote.verify : ""}
             button={c.kind === "verify" ? lockCopy.testButton : c.kind === "unlock" ? commandCopy.unlock : lockCopy.continue}
-            error={c.error === "vault.auth" ? (c.kind === "verify" || c.kind === "import" ? ceremonyCopy.recoveryRefused.file : lockCopy.recoveryRefused(vaultName)) : ""}
+            error={c.error === "vault.auth" ? (c.kind === "verify" || c.kind === "import" ? ceremonyCopy.recoveryRefused.file : lockCopy.recoveryWrong(vaultName)) : ""}
             cancel={{ label: dialogCopy.cancel, run: () => void Vault.CancelUnlock() }}
           />
         {:else if shown === "touch"}
@@ -1241,16 +1241,21 @@
         {#if rebuild}{:else if createPath}<button type="button" class="btn link" onclick={() => (createPath = "")}>{lockCopy.usualPlace}</button>{:else}<button type="button" class="btn link" onclick={pickCreatePath}>{lockCopy.keepElsewhere}</button>{/if}
       </div>
     </div>
-    <FirstWayIn bind:this={createFirst} heading={firstMethodCopy.headCreate} attempt={createAttempt} idPrefix="cv" />
+    <!-- The rebuild's bar says the cost whole and the tick consents to it
+         (the plain-words ruling, 2026-11-29), before the cards, so both
+         stand in view with the box; the cards' own Next line ends the
+         body. -->
     {#if openArchives > 0}
       <div class="bar attention"><svg class="i"><use href="#i-warn" /></svg><span>{lockCopy.stillOpen(openArchives)}</span></div>
     {:else if rebuild && st}
       <div class="bar attention">
         <svg class="i"><use href="#i-warn" /></svg>
-        <span>{lockCopy.rebuildFileAt} <span class="mono">{st.missingPath}</span> {lockCopy.rebuildKept}</span>
+        <span><span class="mono">{st.missingPath}</span> {lockCopy.rebuildBar}</span>
       </div>
-      <label class="check"><input type="checkbox" bind:checked={createConfirm} />{lockCopy.rebuildConsent}</label>
-    {:else if createPath}
+      <label class="check"><input type="checkbox" bind:checked={createConfirm} />{lockCopy.rebuildTick}</label>
+    {/if}
+    <FirstWayIn bind:this={createFirst} heading={firstMethodCopy.headCreate} attempt={createAttempt} idPrefix="cv" />
+    {#if openArchives === 0 && !rebuild && createPath}
       <p>{lockCopy.replaceKept}</p>
     {/if}
     {#snippet actions()}

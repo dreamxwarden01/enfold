@@ -1,11 +1,11 @@
 <script lang="ts">
   // The first unlock method of a new vault (APP.md §6, ruled 2026-10-17):
-  // a radio group of cards — YubiKey, Password — and the recovery key's
-  // fixed line under them. Until one is chosen each card shows its icon,
-  // its title and one line; the chosen card opens on its fields, the other
-  // closing as it opens. Shared by the create, restore and finish-setup
-  // dialogs; what each card shows, what Continue refuses and the two lines
-  // under the cards are lib/firstwayin's.
+  // a radio group of cards — YubiKey, Password — and the Next line under
+  // them. Until one is chosen each card shows its icon, its title and one
+  // line; the chosen card opens on its fields, the other closing as it
+  // opens. Shared by the create, restore and finish-setup dialogs; what
+  // each card shows, what Continue refuses and the line under the cards
+  // are lib/firstwayin's.
   //
   // The password — the standalone one, or the one every YubiKey must carry
   // — is typed here, twice, and judged here by the form rule
@@ -24,7 +24,7 @@
   import { prefersReducedMotion } from "svelte/motion";
   import { fade } from "svelte/transition";
   import { nextMark, onLeave } from "../lib/forms";
-  import { begin, fixedLine, keepsPassword, nextLine, problems } from "../lib/firstwayin";
+  import { begin, keepsPassword, nextLine, problems } from "../lib/firstwayin";
   import type { Begin, FirstContext, FirstMethod } from "../lib/firstwayin";
   import { MOVE, motion } from "../lib/motion";
   import { dialogCopy, firstMethodCopy, lockCopy } from "../lib/strings";
@@ -249,12 +249,10 @@
     </div>
   </div>
   {#if methodShow}<div id="{idPrefix}-said" class="field-error" transition:fade={motion()}>{p.method}</div>{/if}
-  <!-- Not a choice, so not a card: a create always makes a recovery key,
-       and an adopted backup keeps its own — one caption line, 4 px under
-       the cards as they are under each other (ruled 2026-10-17; the third
-       card it was pushed the dialog past an 820 px window with a card
-       open). -->
-  <p class="fixed"><svg class="i" aria-hidden="true"><use href="#i-recovery" /></svg><span>{fixedLine(context)}</span></p>
+  <!-- No line for the recovery key under the cards: the Next line says
+       it once a card is chosen, the recovery key shown once or the
+       backup's own asked first (the plain-words ruling, 2026-11-29, which
+       cut "Recovery key, always made" from the rebuild and the import). -->
   </div>
   <!-- What comes after Continue, by the choice, in a caption; empty until
        one is made and one caption line tall then, so filling it moves
@@ -312,7 +310,5 @@
      second ink, under the label's words, past the 20 px box and its 8. */
   .tick { display: flex; flex-direction: column; }
   .tickhint { padding-left: calc(20px + var(--s2)); font: var(--t-cap); color: var(--ink-2); text-wrap: pretty; }
-  .fixed { display: flex; align-items: center; gap: var(--s2); font: var(--t-cap); }
-  .fixed .i { color: var(--ink-3); }
   .next { min-height: 1lh; font: var(--t-cap); text-wrap: pretty; }
 </style>

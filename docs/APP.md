@@ -2310,8 +2310,9 @@ screen; a dialog's Blocked is also said in its panel's polite live region, its l
 bar's sentence, since its view crosses in without a role of its own (2026-11-06; the focus fell
 to the document before).
 
-**The recovery key's step** (ruled 2026-10-17): the vault's name and "Type or paste the 48 digits
-from the sheet. The key ID at its top says which sheet it is.", the vault's recovery keys by ID
+**The recovery key's step** (ruled 2026-10-17): the vault's name and "Type the 48 digits from
+your recovery key's sheet." (the plain-words ruling, 2026-11-29; which sheet is said where it
+bites, in the refusal), the vault's recovery keys by ID
 alone — no date, no name — as an inline list in the mono face, several IDs to a line, each ID one
 run that never breaks inside itself (`white-space: nowrap`), so a long list wraps between IDs
 only (five IDs take two lines at 1086 × 694 and at 866 × 554), and Narrator reads them as a list,
@@ -2327,7 +2328,8 @@ the sheet." Then *Unlock* at its natural width (the backup test's *Test*), *Canc
 done. A paste fills all eight. A key the vault refuses keeps its digits for retyping, and each
 cell keeps its own judgement — its tick when its group checks out, which is still true — while
 the refusal, the key's and no group's, is said once, by the line under the cells: "These digits
-do not open <vault>. If you have more than one sheet, check its key ID." (ruled 2026-10-17; every
+do not open <vault>. Check the key ID at the top of the sheet." (ruled 2026-10-17, worded by the
+plain-words ruling of 2026-11-29; every
 cell underlined in danger read as eight wrong groups, and the ticks had gone with it). The step line
 reads *Recovery key · Unlock*. Finishing setup asks the same cells first, with no step line and
 *Continue*, since its first way in follows.
@@ -3040,34 +3042,35 @@ line's *Unlock* while locked. Three sections, in the order they are read:
 - **Unlock methods**, with their count, "4 unlock methods" — the spec's slots and ways in. The
   section's head holds the vault-wide acts, apart from the cards so that none reads as a card's:
   *Add an unlock method…*, *Re-key vault…* (was *Rotate now…*; its dialog, *Re-key the vault?*,
-  says every unlock method gets the new key now, one of them proving it is you first, and offers
-  a backup taken afterwards, §13) and *Replace recovery keys…* (§13; greyed with its reason as
-  its title, the vault locked or Tampered as for the others, "This vault has no recovery key to
-  replace." where it has none, and "Add a YubiKey or a password first: a new recovery key can be
-  shown again only through one." where its unlock methods are all recovery keys), the three
+  says every unlock method gets the vault's new key and what earlier copies keep, and offers
+  a backup taken afterwards, §13) and *Replace recovery keys…* (§13; greyed with the way as
+  its title, the vault locked or Tampered as for the others, "Add a recovery key first." where
+  it has none, and "Add a YubiKey or a password first." where its unlock methods are all
+  recovery keys; a greyed title names what to do first, never the rule's reason, *On-screen
+  words*, rule 8), the three
   wrapping under the title where the column is narrow. The cards are not a selection (they were:
   *Show recovery key…* showed only while a recovery card was selected); each carries its own
   small buttons at its right — *Show recovery key…* on a recovery key's card, *Switch to a
-  YubiKey…* on a password's card on a vault with no YubiKey (§13; ruled 2026-11-07), its title
-  "Open this vault with a YubiKey from now on; the password goes with it, asked after its PIN."
-  and greyed with the house's reasons first, then "Add a recovery key first: it opens the vault
-  if the YubiKey is lost." and "Remove the other password first: a YubiKey carries one password
-  with it.", in that order, *Remove…* on every card (its dialog asks why the method is removed
-  and re-keys the vault on its first, pre-selected answer, §13), greyed with its reason as its
-  title (the vault locked, changes off while Tampered, or the invariant, "At least 2 unlock
-  methods are always kept, one of them a recovery key.", on a password's card with "To open the
-  vault with a YubiKey instead, use Switch to a YubiKey… on this card." after it, or on a
-  YubiKey's card "To remove this YubiKey, add a new one or a recovery key first: the vault
-  always keeps at least 2 unlock methods.", on the vault's last YubiKey's with "A password can
-  be added once the YubiKey is gone." after it, ruled 2026-11-07), and *Rename…* before it on a
+  YubiKey…* on a password's card on a vault with no YubiKey (§13; ruled 2026-11-07), with no
+  title while it can be pressed (the command names itself) and greyed with the house's reasons
+  first, then "Add a recovery key first." and "Remove the other password first.", in that
+  order, *Remove…* on every card (its dialog asks why the method is removed and re-keys the
+  vault on its first, pre-selected answer, §13), greyed with the way as its title (the vault
+  locked, changes off while Tampered, "Replace the vault from the banner first.", or the
+  invariant: "Add another YubiKey or a recovery key first." on a YubiKey's card, "Add another
+  recovery key first." on the only recovery key's, "Add another unlock method first." on any
+  other; ruled 2026-11-07, worded by the plain-words ruling of 2026-11-29), and *Rename…* before it on a
   YubiKey's card and a recovery key's (never on a password's, whose name is fixed; §13 *Rename…*,
   ruled 2026-11-29) — shown on hover and focus, fading in over 160 ms and out over 220 ms on a
   linear curve, a ruled exception to *Motion*'s "entering eases out" (ruled 2026-11-29: the
   120 ms fade on the entering curve they had since phase 4a read as abrupt, that curve putting
   most of an opacity change in its first frames; nothing under reduced motion, both durations
   being zeroed there), still reachable by Tab, staying while that card's dialog is up,
-  and always shown where nothing hovers. Then the rule line, then the *Password with every YubiKey* row
-  (§13; it read *Entangled password*), whose line names a vault with no YubiKey (§13).
+  and always shown where nothing hovers. Then the rule line, "The vault always keeps 2 unlock
+  methods, one without the password." (open, so a mouse user who never hovers reads why a
+  *Remove…* is greyed; not on a vault of one unlock method, where it would be false and the
+  setup bar says what to add), then the *Password with every YubiKey* row (§13; it read *Entangled
+  password*), its label with an 'i' (*On-screen words*) and its line the state alone (§13).
 - **This vault**: *Name*, with *Rename…* beside it, a hyperlink button — the only place the name
   is edited — opening *Rename the vault*, a one-field form whose line reads "The name this PC
   gives the vault. The file keeps its own name." and which writes `Settings.DisplayName` (§3).
@@ -3087,11 +3090,12 @@ line's *Unlock* while locked. Three sections, in the order they are read:
   placeholder, "Unlock to see", never "10 minutes (default)", since the core reads the times
   from the vault and answers 0 while Locked (ruled 2026-10-19); then the replaced and the
   damaged copies' rows when there are any.
-- **Backups and copies** (was *Backups*): the backups card's status and consequence (*The
+- **Backups and copies** (was *Backups*; its head has an 'i', *About backups*, saying what a
+  backup is for, *On-screen words*): the backups card's status and consequence (*The
   backups card*, below), then one wrapping row of its five commands — *Export backup…* (the
   accent while a backup is owed), *Inspect a backup…* (was *Check a backup…*), *Test that a
   backup opens…*, *Import archives from a backup…* and *Replace this vault with a copy…* — with
-  "Choose a drive you keep apart from this PC." in the caption under it (the import pointer is
+  "Keep backups on a drive apart from this PC." in the caption under it (the import pointer is
   gone: the command is here). *Test that a backup opens…* picks the file first, then locks the
   vault and hands the lock screen its ask (§6, the lock screen); *Replace this vault with a
   copy…* locks and hands it over as the Tampered banner's does; *Import archives from a
@@ -3399,23 +3403,31 @@ backup, its date, its ways in by kind (the fact reads *Unlock methods*), whether
 what will happen before the button is pressed: a vault is copied in and must unlock with one of
 its own ways in (chosen here: "prove it with"); a backup is copied in and opened with its recovery
 key, then takes the first way in chosen on the same cards as the create dialog's (below; headed
-*How you will unlock the imported vault*, its recovery line "Recovery key — the backup's own. It
-opens the backup first and stays." (ruled 2026-10-17; it was a card),
-since a backup keeps its own and no new one is made, and its line under the cards naming the
-backup's recovery key first) — the password, standalone or with every YubiKey, chosen afresh
+*How you will unlock it*, with no line of its own for the recovery key (the plain-words ruling,
+2026-11-29, cut it; it was a card, then a caption, ruled 2026-10-17), since a backup keeps its own
+and no new one is made, and its line under the cards naming the backup's recovery key first) — the password, standalone or with every YubiKey, chosen afresh
 (FORMAT R28) and typed there, answering the Choose prompt the ceremony asks after the recovery
 key (ruled 2026-10-17); with a vault kept
-here, a confirmation names the vault being replaced and its date, says it is kept as a dated
-copy whose ways in stay valid, and, while the vault being replaced still owes a retirement
-(`RetireOwed`, §2.1), "It also still holds its state from before its last change, so it opens
-with any unlock method that change removed too. Delete it once the new vault opens." — in the
-confirmation of *Use the file where it is* too, of the file it leaves where it lies (ruled
-2026-10-27) — and, for a backup, that archives added since its date are not in it, and for a
-file that predates a re-key, "It was made before this vault was re-keyed: unlock methods removed
-since may still open it, and whatever is added to it later." — the button stays disabled until
-it is ticked. "Use the file where it is" is an advanced link for a vault, with the warning that
-removable media and network shares are outside Enfold's protection; choosing it turns the
-confirmation into "switch to this file — it stays where it is". With archives open, both dialogs
+here, one attention bar says what the replacement costs (the plain-words ruling, 2026-11-29):
+for a backup, "Archives added since <date> are not in this backup; they stay in <name>, kept in
+Enfold's folder." ("left where it is" for a vault kept elsewhere or a file used where it is), and
+for a backup of another vault (`FileInfo.vaultMatches` false, the fact reading *This vault: No*)
+"None of <name>'s archives are in this backup; they stay in <name>, kept in Enfold's folder."
+(the same "left where it is"),
+for a full vault "<name> is kept in Enfold's folder; archives only it holds open only with it."
+("<name> stays where it is; …" when it is left where it is), and, only for a file that predates
+a re-key (`FileInfo.rekeyed`), "It predates a re-key: recovery keys removed since may still open
+it." after it ("unlock methods" for a full vault). Under the bar the consent tick, "Replace this
+vault (<name>)", and under the tick, while the vault being replaced still owes a retirement
+(`RetireOwed`, §2.1), its hint: "<name> may still open with what its last change removed:
+delete it once this vault opens." ("may": a retirement is also owed after a change that
+removed nothing and for a remnant alone, which the page cannot tell apart from a removal's) —
+the consequence and its way out stand open, never behind an 'i'
+(*On-screen words*, rule 2; ruled 2026-10-27, worded 2026-11-29) — and the button stays disabled
+until it is ticked. The fact *This vault* reads "Yes, older than this one" (or newer, or as old).
+"Use the file where it is" is an advanced link for a vault, with the warning that removable
+media and network shares are outside Enfold's protection; choosing it turns the tick into
+"Switch to this file (<name>)". With archives open, both dialogs
 say so and their buttons stay disabled. The import dialog is 520 px wide, and its body reads in
 this order (since 2026-10-28): the file, its facts and the name; what the file does to this
 vault, with the line for a copy that predates a re-key; the confirmation and its tick, or the
@@ -3502,17 +3514,17 @@ titled "Your recovery key" at its first showing and "Recovery key" when shown ag
 key's ID once beside the title as the heading's label, in mono at the section size and the
 second ink (ruled 2026-10-18; it stood on a line of its own above the digits) — the groups'
 checksum catches a mistyped group, the ID the wrong sheet (FORMAT §18.4). Its lead is the two
-risks in two sentences (ruled 2026-10-18): "With this key, the vault file or a backup opens
-without your YubiKey. Keep it from others." and "Without the vault file or a backup, this key
-opens nothing. Keep those too." Then the eight groups; under them, on one row at their own width,
+risks, one paragraph each (ruled 2026-10-18, worded by the plain-words ruling of 2026-11-29):
+"This key opens the vault file or a backup by itself. Keep it from others." and "Without the
+vault file or a backup, this key opens nothing. Keep those too." Then the eight groups; under them, on one row at their own width,
 *Print…* and *Save as a text file…* — the two ways that leave the machine, beside the digits they
 act on — and *Check what I wrote*, a small subtle button that opens the readback (ruled
 2026-10-18, the user's, after seeing the build: the band had held all three ways, equal and
-wide); then "48 digits. They can be shown again from the Vault
-page: unlock, then prove a YubiKey or a password once more." — the page named as the rail names
-it, never a "Keys page" no screen shows (ruled 2026-10-14; the rail's name is *Vault* since
-2026-10-17); then the text file's caution as a caption, "A text file is plain text. Keep it off
-this PC and out of any folder that syncs." It offers three ways out (§3 Keys), and *Print…* is
+wide); then the text file's caution as a caption beside *Save as a text file…*, before the
+folder is chosen, "Keep a text file off this PC and out of synced folders."; then how to show it
+again, with its condition, "Show recovery key… shows it again, after a YubiKey or a password."
+("…once a YubiKey or a password is added." on a vault of recovery keys alone; the plain-words
+ruling, 2026-11-29, which cut the digits' caption: the groups count themselves). It offers three ways out (§3 Keys), and *Print…* is
 the suggested one — a sheet on paper, away from this PC: before any is taken *Print…* wears the
 accent and the document icon in the row, and the band holds one button, *I have written it
 down*, standard.
@@ -3545,11 +3557,10 @@ lock trigger locks the vault it was shown on.
 each new recovery key before it is the vault's, in keep mode: titled "New recovery key 1 of 2"
 ("Your new recovery key" for one), the new recovery key's ID beside the title; first the caption
 "Replaces <label> · <old ID>.", in the second ink, so the new sheet goes where the old one is;
-its lead's first sentence "Once you confirm, this recovery key opens the vault file by itself,
-and backups made from then on. Keep it from others.", its second as above; the digits' caption
-"48 digits. Nothing changes until every new recovery key is kept and you confirm." ("…until this
-recovery key is kept and you confirm." for one); the three ways, the readback and the bars as
-above. Its band holds *I have written it down* and *Cancel* until a way is taken; each way
+its lead "Once you confirm, it opens this vault by itself. Keep it from others." alone (that it
+opens nothing without the vault file was said at the first key the user was shown, and is not
+said again at each new one; the plain-words ruling, 2026-11-29), and no caption under the
+digits; the three ways, the text file's caution, the readback and the bars as above. Its band holds *I have written it down* and *Cancel* until a way is taken; each way
 counts at once, *I have written it down* included, with no second confirmation, as above (ruled
 2026-09-09, and held for the replacement on 2026-10-27). Once a way is taken the band holds
 *Next recovery key* (accent) — *Continue* for the last — and *Cancel*, and *Print…* gives up the
@@ -3573,10 +3584,10 @@ the commit.
 
 **The create dialog's first way in is a group of cards** (ruled 2026-10-17, the user's, for
 direction 1), headed *How you will unlock this vault*, in this order: *YubiKey* ("PIN and touch.
-Recommended."), *Password* ("At least 8 characters."), and under them, 4 px below as the cards are
-below each other, the recovery key, which is not a choice and so not a card: one caption line
-with its icon, "Recovery key — always made. You will print it or save it right after." (ruled
-2026-10-17; it was a third card, and with a card open the dialog outgrew an 820 px window). The
+Recommended."), *Password* ("At least 8 characters."). The recovery key is not a choice and so not
+a card (ruled 2026-10-17; it was a third card, and with a card open the dialog outgrew an 820 px
+window), and it has no caption of its own under the cards either: the Next line says it (the
+plain-words ruling, 2026-11-29, cut "Recovery key — always made…"). The
 cards are compact (ruled 2026-10-17): 4 px apart, their inset 12, a strip's, and 8 between the
 parts of an open card but 12 between its two password fields. The two choices are
 a radio group whose cards are labels round real radios: the arrow keys move the choice and the
@@ -3604,7 +3615,7 @@ ceremony; a dialog closed without its button takes it nowhere. So the panel neve
 prompt of a create in the normal case — it says "Using the password you chose." for the moment
 the answer is in flight — and asks it as before, two fields under one *Continue*, only when the
 core refuses the answer all the same (`vault.password_short`, which the dialog's judge makes
-unreachable). A card or a tick that closes empties its fields. Under the recovery key's line one
+unreachable). A card or a tick that closes empties its fields. Under the cards one
 line says what comes next and follows the choice — "Next: insert the YubiKey, enter its PIN and
 touch it. Then your recovery key is shown once." or "Next: your recovery key is shown once." — a
 caption, empty until a choice is made and one caption line tall then (ruled 2026-10-17; it was
@@ -3622,22 +3633,29 @@ dialog, above). The enrol dialog names the YubiKey, never the secret: a YubiKey 
 YubiKey" (the label shown in the list of unlock methods; it read "Name this key" until
 2026-11-06, a bare "key"), and a password is chosen in the ceremony that follows, because the
 vault must first check an unlock method. The enrol dialog is *Add an unlock method*, its kind
-field *Unlock method*, and a recovery key's name field says "Shown in the list of unlock
-methods." (ruled 2026-10-17; it was *Add a key*, *Kind* and "ways in"). On a vault with a YubiKey
+field *Unlock method* (ruled 2026-10-17; it was *Add a key*, *Kind* and "ways in"). Under the
+select stands only what the kind chosen costs or asks (the plain-words ruling, 2026-11-29: the
+body that said who is asked in what order went), then the Next line by the kind and the proof
+the vault has (keys.go `acquireUnlocked`: a YubiKey where it has one, else its password, else a
+recovery key) — "Next: a recovery key, then insert the YubiKey, enter its PIN and touch it.",
+"Next: type a recovery key, then the new password twice.", "Next: one unlock method; the new
+recovery key is then shown once.", and, where the proof is not a recovery key, "Next: type this
+vault's password, then the new password twice." (a password on a password vault) or "Next: a
+YubiKey of this vault, then the new YubiKey, its PIN and a touch." (a YubiKey on a vault with
+one). On a vault with a YubiKey
 its *Unlock method* list has no *Password*: a standalone password never joins a vault with a
 YubiKey (DESIGN §5), so the choice is not offered rather than offered greyed, and a remembered
 choice of *Password* falls back to *YubiKey (PIN and touch)* (ruled 2026-11-06; it read "Password
 (not in a vault with a YubiKey)", greyed and unpressable). On a vault with a standalone password,
-*YubiKey* chosen keeps its name field and puts an info bar in the body's place, "A YubiKey cannot
-stand beside a password that opens the vault by itself. Switch to a YubiKey instead, and the
-password goes with it, asked after the YubiKey's PIN.", and the accent primary becomes *Switch to a
-YubiKey…*, which closes the dialog and opens §13's form with the name carried over (ruled
-2026-11-07). On a vault of recovery keys alone, *Password* chosen draws an attention bar, "**This
-password opens the vault by itself, so the vault is only as strong as the password: whoever has a
-copy of the vault file can try passwords against it.** A YubiKey keeps it stronger: choose YubiKey
-above.", and, while the password with every YubiKey is on, the line "Password with every YubiKey
-ends here, since the vault has no YubiKey for it to go with." (ruled 2026-11-07, option A; the
-core ends the switch in the same commit, §13). *Add an unlock method…* always opens on the list's
+*YubiKey* chosen draws the line "This vault opens with a password: switch to a YubiKey instead."
+and no name field and no Next line, and the accent primary becomes *Switch to a YubiKey…*, which
+closes the dialog and opens §13's form (ruled 2026-11-07; the plain-words ruling of 2026-11-29
+gave this state no name field, so no name is carried over). On a vault of recovery keys alone,
+*Password* chosen draws an attention bar, "This password opens the vault by itself: anyone with
+a copy of the vault file can try to guess it. Choose YubiKey above for a stronger vault.", and,
+while the password with every YubiKey is on, the line "Password with every YubiKey turns off."
+(ruled 2026-11-07, option A; the core ends the switch in the same commit, §13). *YubiKey* chosen
+while the switch is on adds the line "It will also ask for the vault's password." *Add an unlock method…* always opens on the list's
 first entry, the YubiKey, never on the kind chosen the last time; a command that presets a kind
 (*Add a recovery key*, an end's next step) opens on that one (ruled 2026-11-29). A YubiKey's name
 is optional, in the create dialog and the enrol dialog alike, and its empty field says what an
@@ -3646,6 +3664,111 @@ invented name that reads as a default already filled in (ruled 2026-10-14). A re
 is optional too, its field read as the YubiKey's — the hint "Optional", the placeholder "Recovery
 key", the core's default — and the primary never greyed for an empty name: the key's ID tells
 recovery keys apart (ruled 2026-11-29; it had to be named, its field with no placeholder).
+
+**On-screen words** (the plain-words ruling, 2026-11-29, after the owner's pass in the real
+window: the explanations were too long; the study is the record, its words ruled verbatim). Ten
+rules hold every dialog, page row and end the Vault page's acts, the import, the rebuild, the
+lock screen's recovery step and the recovery key's dialog draw, each with its test
+(`frontend/src/components/plainwords.*.test.ts`, which count with the study's own counter, a
+word being any token with a letter or a digit):
+1. *Shape.* A dialog is a title, a body of at most 2 sentences and 32 words saying what changes
+   for the user, at most one bar, the choices, at most one Next line, and the buttons.
+2. *Never hidden.* A consequence of this press or this answer that costs access, weakens the
+   vault, cannot be undone, or leaves a copy that still opens stands open every time, in every
+   state: in the body, in the one bar (at most 2 sentences and 35 words, naming the way out), on
+   the answer's second line, or in the hint under the tick that consents to it; its way out stands
+   open beside it. An 'i', a title or *Why?* may add to it, never hold it alone.
+3. *The answer carries its follow-up.* Every option of a re-key question has a second line. The
+   cautious answer's says the re-key and the follow-up in at most 15 words, chosen per state as
+   `lib/rekey.ts` `followUp` chooses (`cautiousLineOf`); the other's is "The vault keeps its
+   key." At Done the same follow-up stands as the Next line with its button, and only after the
+   cautious answer.
+4. *Once per act.* No clause is said twice across a form, its ceremony, its Done view and the
+   greyed titles of its page (no shared run of 4 words; a command's name, and the way "add a
+   YubiKey or a password" that rules 2, 3 and 8 each ask for in their own place, excepted).
+5. *Mechanism goes, advice waits.* Who proves it, in what order, which write, why no old password
+   is asked: not on the screens (this spec keeps them). Re-keying's limits and when to act stand
+   behind an 'i', never open, unless rule 2 claims the sentence.
+6. *The next step stands open*, in the body or a line beginning "Next:" of at most 20 words,
+   never in an 'i'.
+7. *One way to tuck.* On a dialog only the 'i' tucks: at most 2 per dialog and 1 per control,
+   each one paragraph of at most 50 words with no link or control. *How this works* is gone from
+   the seven Vault forms; *Re-key archive…* and the refused-name dialog keep theirs; the Tampered
+   bar and the Done bar keep *Why?*.
+8. *A greyed title is the way*: one sentence of at most 10 words naming what to do first ("Add a
+   recovery key first."), never the rule's reason.
+9. *Second lines and repeats.* In a group of options every option has a second line or none
+   does, at most 12 words (rule 3's cautious line excepted), never restating the legend or
+   another option; no line restates the line above it, and a card's meta never repeats its name.
+10. *Budgets.* Open words, labels and buttons counted: at most 60 on a dialog without a question,
+    100 with one, plus 30 for each further question or field group (the backup tick with its hint
+    is one); at most 50 on a Done view; at most 14 on a page's row line.
+
+**The 'i'** (`InfoTip.svelte`; the plain-words ruling, 2026-11-29, its glyph by the owner's
+words of 2026-11-30) is the one control that tucks words away. It is a real button in the Tab
+order right after what it explains — the legend of a re-key question, the backup tick's label,
+the body of a dialog that has no question, a page's section head or row label — standing outside
+the legend and outside the label in the DOM (the fieldset is named by `aria-labelledby` on the
+legend's own words, so Narrator does not repeat the 'i' at every radio, and pressing it never
+toggles the tick), set on their line by CSS. Its glyph is drawn at the size of the text beside
+it: 14 px beside the 13 px body (the symbol `i-info-14` in `Icons.svelte`, drawn on a 14-unit
+grid, a ring of radius 6.5 and stroke 1 so its edges fill whole pixels at 100 %, a stem and dot
+2 px wide), 4 px after the last word, its centre on the centre of that text's line box (`line`,
+20 px beside the body, a label or a legend, 22 px beside a section head: the span stands from
+the line's top by half of what the line has to spare), so the line with an 'i' is exactly as
+tall as without it. Its 24 × 24 px press target is drawn around the glyph by `::before`, from
+the last word's edge (4 + 14 + 6 px), taking no room of the line, with the subtle fill on hover
+and press and the house focus ring drawn inside its edge; the 16 px info glyph stays only for
+an info line that leads a paragraph (the Vault page's rule line). It is in the second ink, the
+accent's ink while open. A click, Enter or Space opens it, never hover; its tooltip is its name.
+The flyout has no title, button or link: one paragraph in the body type and the second ink, at
+most 320 px wide, on the surface with its stroke and the pop shadow and a tail on the glyph,
+below it or flipped above where the window has no room, fixed in the dialog's popover layer so
+the dialog never changes height. One is open at a time. Esc closes the flyout only (a second Esc
+closes the dialog), as do the 'i' pressed again, a press outside, focus leaving the 'i', a
+resize and its anchor scrolling out of view. For Narrator it is a toggletip: the button is named
+"About" and a subject of at most 4 words from `strings.ts`, with `aria-expanded`, and a polite
+live region beside it (`role="status"`), empty while closed, receives the paragraph on open, so
+Narrator reads it once when asked and never on mere focus; focus stays on the button. It opens
+closed every time and remembers nothing. No motion, so reduced motion is honoured as it is;
+under a contrast theme the glyph is `ButtonText`, `Highlight` while open, and the flyout
+`Canvas` and `CanvasText` with an edge in the text's ink. It is never on a radio option, a
+button, a title, a bar, a tooltip, the lock screen, a reveal, a Done view or a step that waits
+for a PIN or a touch, and it never holds a never-hidden consequence or its way out, the next
+step, the reason a primary is greyed, text that changes with the answers, digits or a link.
+Seven paragraphs stand behind it: *About re-keying* on the re-key question of the switch, the
+YubiKey's and the password's removals, *Change…* and *Turn on…* (one string); *About re-keying*
+on a recovery key's removal (its own); *About backing up* on the backup tick wherever a re-key
+happens; *About when to replace* on *Replace recovery keys?*'s body; *About re-keying* on *Re-key
+the vault?*'s body; *About this setting* on the *Password with every YubiKey* row; and *About
+backups* on the *Backups and copies* head.
+
+**What is never hidden** (rule 2's list; each item is checked open, outside every 'i', title
+and *Why?*, in every state of its surface, by `plainwords.hidden.test.ts`, the study's 111
+rows): a lost YubiKey leaves only the recovery keys (the switch's bar, its tick and the tick's
+hint, the way out); the password stops opening the vault by itself, and earlier copies still
+open with it alone (the switch's body); removing the last YubiKey or password leaves only the
+recovery keys (the removal's bar); a removed unlock method still opens earlier copies, and may
+open the replaced copies in Enfold's folder until they are deleted (the body of the switch and of
+every removal, and the Vault page's *Replaced copies* row, "yours to delete"); earlier copies
+still open with a YubiKey and the old password, or with a YubiKey alone (*Change…*'s and *Turn
+on…*'s bodies); removing a recovery key that may be lost leaves the others exposed, the way out
+*Replace recovery keys…* (the cautious answer's line); re-keying does not shut out what an earlier
+copy or backup already holds (*Re-key the vault?*'s body, each cautious line, Done's Next line);
+replaced recovery keys still open earlier copies and backups, so keep the old sheets until a
+backup holds the new keys, then destroy them (*Replace recovery keys?*'s body, its Done bar); a
+password on its own can be guessed against any copy of the vault file, the way out a YubiKey,
+and adding one turns *Password with every YubiKey* off (*Add an unlock method*'s bar and note);
+replacing the vault with an older backup leaves out later archives, one made before a re-key may
+still open with recovery keys removed since, and the kept vault still opens with what its last
+change removed until deleted (the import's bar and the consent tick's hint); a recovery key opens
+the vault by itself, opens nothing without the vault file or a backup, and a text file of it
+belongs off this PC (the reveals); after a rebuild the archives open only from a backup or a copy
+(the rebuild's bar); no backup is recorded and every archive is only in this vault file (the
+Vault page's bar); the clearing did not finish and a copy taken now still opens with the removed
+unlock method (the Done bar); the backup asked for was not saved, or waits (the Done bar with
+*Export backup…*, the retire Done's note); a wrong PIN on the last try blocks the YubiKey's PIN
+(the PIN step's bar).
 
 **Notices and their tiers** (ruled 2026-10-18, direction 9 of the design review: every notice
 was one amber bar, so a possible attack, a weakened guarantee and a repair that heals itself
@@ -3790,11 +3913,11 @@ changes are off*, a dialog whose one action is *Close* (so the backdrop closes i
 `technicalCopy`'s sentence for `TamperedReason` — which check failed, in the second register.
 The Vault page's acts, the Archives page's *Compact…*, *Re-key archive…* and *Refresh
 fingerprint*, and the *Refresh fingerprint* in an archive's page's `archive.copy_mismatch` note
-are greyed while Tampered with the title "Changes are off until this vault is replaced with a copy
-you trust; the banner on this page has the button." (`vaultCopy.changesOff`). The title names no
-side (ruled 2026-10-26): the banner stands under the commands on the Archives and Archive pages
-and over the acts on the Vault page, so "the banner above", its earlier words, was false once
-the banner moved into the notice slot. The other changes the state
+are greyed while Tampered with the title "Replace the vault from the banner first."
+(`vaultCopy.changesOff`; the way alone, the plain-words ruling of 2026-11-29, rule 8). The title
+names no side (ruled 2026-10-26): the banner stands under the commands on the Archives and
+Archive pages and over the acts on the Vault page, so "the banner above", its earlier words, was
+false once the banner moved into the notice slot. The other changes the state
 greys are not titled so: an archive's page's *Delete archive…* keeps its own title, "This vault
 file does not match itself, so changes to it are off." (`archivePageCopy.deleteTampered`), and the
 Archives page's *New archive…* (in the command bar and in the empty list), *Import archives from a
@@ -4397,8 +4520,9 @@ transition starts, the tokens collapse to 0 — and the settle with them.
   them, are the section size (16/22), since the dialog's title already stands at 20/28 and a 20
   px lead under it would rank the step with the act; the touch's lead is the hero, as on the
   lock screen. An enrolment draws a two-part line under the title, *Prove it is you · Add the
-  new unlock method* — two halves, not three steps — its first half passing at the core's
-  `SwapKey` or at the new secret's prompt; its swap is the key art over "Remove <the YubiKey
+  new unlock method* — two halves, not three steps — while it runs and not at its Done, where
+  the end's title and Next line stand alone (the plain-words ruling, 2026-11-29, rule 5) —
+  its first half passing at the core's `SwapKey` or at the new secret's prompt; its swap is the key art over "Remove <the YubiKey
   that proved it>" and "Then insert the new YubiKey. Enfold carries on by itself.", and its
   second half's wait reads "Now insert the new YubiKey" (the core's own words for the swap, "the
   key to enroll", are never shown); a YubiKey that already unlocks the vault, inserted as the new
@@ -4431,45 +4555,49 @@ transition starts, the tokens collapse to 0 — and the settle with them.
   YubiKey and re-keying the vault…" or "Adding the YubiKey…" for *Switch to a YubiKey…*; then,
   when a backup was asked for, "Saving the backup…". The end keeps its title and adds under it, as they
   apply, read from the left on the neutral panel — an end that adds anything is never drawn on
-  the touch's green: a replacement's receipt, one row per recovery key, its label
-  and "<new ID> replaces <old ID>", and what to do with the replaced recovery keys'
-  sheets; an attention bar when the retirement of the file's earlier state did not
-  land, "The vault file still holds its state from before this change: a copy of it
-  taken now still opens with the unlock method removed. <why> Until Enfold has cleared
-  it, changes to the unlock methods, re-keying the vault, backups, and creating,
-  importing, re-keying, forgetting, restoring or deleting archives wait; Enfold tries
-  again at each of them and at the next unlock. You can still open your archives and change the
-  files inside them." — its first sentence in the act's own words: "with a YubiKey and the old
-  password", "with a YubiKey alone", "with the replaced recovery keys", "still holds the vault's
-  old key", none after adding an unlock method or turning the password off, and "The vault file
-  still holds earlier versions of its list of archives", with ", which the vault's old key
-  reads" after a re-key, where only those are left — ending "The backup you asked for waits
-  too." when the act's backup was skipped for it; an attention bar when the backup failed, "The
-  backup was not saved. <why> Export one from Backups and copies."; after a YubiKey's enrolment
-  proved with *Use recovery key instead*, the line of §13's *The recovery-key proof*; and the
-  next step, decided from what the act committed, which its final state carries: an info line
-  with its sentence and, under it, a small standard button that closes this dialog and opens the
-  next act's, in one chain with the password first (§13), its line ending "Enfold first tries
-  again to finish clearing the vault file." while the retirement's bar stands: after a re-keying
-  removal of a YubiKey that left only recovery keys, "Add the new YubiKey or a password now;
-  then, if an earlier copy of the vault file may be out there, replace the recovery keys."
-  ("…change the password and replace the recovery keys." with the password on; "or a password"
-  since 2026-11-07, option A) with *Add an unlock method…*,
-  which stays the next step while the vault has recovery keys alone, an unlock method added from
-  it going on in the same chain; after a re-keying removal with the password on, "If an earlier
-  copy of the vault file may be out there, change the password, then replace the recovery keys."
-  with *Change…*; after a re-keying removal with it off, or a re-keying password change or
-  turning on, "If an earlier copy of the vault file may be out there, replace the recovery keys
-  too." with *Replace recovery keys…* ("an earlier copy or backup … the other recovery keys"
-  after a recovery key's removal), each in the singular where one recovery key is left; after a
-  replacement with the password on, "If an earlier copy of the vault file may be out there,
-  change the password too: the vault's own record of it was readable the same way." with
-  *Change…*, unless the password was changed earlier in the same chain; and never back to
-  recovery keys or a password change the same chain made — a chain being the acts begun from one
-  another's ends, which an act begun from the page itself that re-keys starts anew and a lock
+  the touch's green: a replacement's receipt, one row per recovery key, its label and "<new ID>
+  replaces <old ID>"; then at most one bar, each with its button, then a note, then the Next line
+  (the plain-words ruling, 2026-11-29; *On-screen words*). A replacement's bar, while no backup
+  holds the new keys, "No backup holds the new keys yet; keep the old sheets until one does, then
+  destroy them." with *Export backup…* (the line "Keep the old sheets until the new backup
+  opens, then destroy them." once its backup was written; each in the singular for one key).
+  Where the retirement of the file's earlier state did not land, the attention bar says what a
+  copy taken now opens with, in the act's own words, and that Enfold retries: "The vault file's
+  old state is not cleared: a copy taken now still opens with the removed unlock method. Enfold
+  tries again at each change." ("…with a YubiKey and the old password", "…with a YubiKey alone",
+  "…with the replaced recovery keys", "…still holds the vault's old key", "…with the password
+  alone" by the act; "The vault file's old state is not cleared. Enfold tries again at each
+  change." after adding an unlock method, a rename or turning the password off, which withdrew
+  nothing; and the list of archives' earlier versions where only those are left), with *Why?*,
+  which opens *Why changes wait*: the code's own line and the acts held meanwhile, "Until it has,
+  changes to unlock methods, re-keying, backups, and creating, importing, forgetting, restoring
+  or deleting archives wait. Archives open as usual." — then the note "The backup you asked for
+  waits too." when the act's backup was skipped for it. Where the backup failed, the bar "The
+  backup was not saved: <why>" with *Export backup…*, which closes this dialog and begins the
+  export. After a YubiKey's enrolment proved with *Use recovery key instead*, the line of §13's
+  *The recovery-key proof*. Last, the next step, decided from what the act committed, which its
+  final state carries, and drawn only after the cautious answer (an act answered "I still have
+  it" ends with none): its Next line, and its command as the foot's accent with *Close* beside
+  it, the press closing this dialog and opening the next act's, in one chain with the password
+  first (§13): after a re-keying removal that left only recovery keys, "Next: add a YubiKey or a
+  password, then replace the recovery keys." ("…then change the password and replace the
+  recovery keys." with the password on) with *Add an unlock method…*, which stays the next step
+  while the vault has recovery keys alone, an unlock method added from it going on in the same
+  chain; after a re-keying removal with the password on, "Next: change the password, then
+  replace the recovery keys." with *Change…*; after a re-keying removal with it off, or a
+  re-keying password change or turning on, "Next: replace the recovery keys." with *Replace
+  recovery keys…* ("the other recovery keys" after a recovery key's removal), each in the
+  singular where one recovery key is left; after a replacement with the password on, "Next: if
+  the vault file was copied, change the password too." with *Change…*, unless the password was
+  changed earlier in the same chain; after *Switch to a YubiKey…*, "Next: add a second YubiKey,
+  kept apart, in case this one is lost." when it kept the vault's key, else the change or the
+  replacement as above; and never back to recovery keys or a password change the same chain made
+  — a chain being the acts begun from one another's ends, which an act begun from the page
+  itself that re-keys starts anew and a lock
   ends. A recovery key's enrolment ends in the recovery key's dialog rather than here, so its
-  next step is said once that dialog has closed, in the Vault page's notice slot: the same
-  sentence, *Add an unlock method…* and a close button. A failure of a removal, a password
+  next step is said once that dialog has closed, in the Vault page's notice slot: its
+  Next line in the Done view's words (`ceremonyCopy.nextLine`, the plain-words ruling,
+  2026-11-29), *Add an unlock method…* and a close button. A failure of a removal, a password
   change, turning the password on or off, a re-key or a replacement adds "Nothing was changed."
   under its bar, save a save that could not be confirmed or a conflict with another writer,
   which says so in its own words; a replacement that had shown recovery keys adds "The
@@ -4687,7 +4815,8 @@ backup…* at first run; and, since phase 4b, *Move to…* and *Copy name*; and,
 and *Details…* in `archivesCopy`, the dialog titled *Details*, "Details: Photos 2024"); a command ends with "…" exactly when a dialog or a picker follows, and
 the dialog's primary repeats its verb and object. A consequence dialog's title is a question
 naming the object and its body at most two sentences, the consequence for the user's files and
-then the safety net (`dialogCopy`), the mechanism behind a "How this works" disclosure. Two
+then the safety net (`dialogCopy`), the mechanism behind a "How this works" disclosure where
+one is kept (§6, *On-screen words*: the Vault page's forms have none since 2026-11-29). Two
 registers: the format's words — keystore, slot, superblock, registry, KID, key version, seq,
 generation, VMK, session keys, envelope, zstd, entangled — stand only in `technicalCopy`, which
 an archive's *Details* dialog, a warning's "Why?" and a "How this works" read; a vitest over
@@ -5015,7 +5144,9 @@ beside the PIN and after it (§2.2's one order; ruled 2026-10-17, this said "bef
 whenever it is on — the standalone-password and recovery ways in never ask,
 whatever the switch says — and the typed password lives with the attempt (§2.2), so a cancel, a
 retry and an adopted pending touch neither lose it nor ask again. The Vault page shows one row,
-*Password with every YubiKey*, "On: …" or "Off: …", with *Change…*, *Turn off…* or *Turn on…*
+*Password with every YubiKey*, its line the state alone — "On", "Off", or "On, from the next
+YubiKey added" — and what the setting does behind its label's 'i', *About this setting* (the
+plain-words ruling, 2026-11-29), with *Change…*, *Turn off…* or *Turn on…*
 (ruled 2026-10-17: "entangled" is the format's word and stays in this prose; the row read
 *Entangled password*), backed by `Keys.EntangledState() {On, CanEnable,
 Reason}`: turning it on asks whether the vault file could have been copied before now and then
@@ -5028,15 +5159,14 @@ since nothing should suggest weakening the vault (ruled 2026-10-18; its primary 
 *Turn off password*, over a body that said nothing of the proof asked next), while turning it on
 and changing it keep the accent; each is a ceremony for the VMK by any way in and then re-wraps
 every hardware slot offline from the kept `K_P`, drawing a fresh `entangle_salt` (FORMAT §6).
-On a vault with no YubiKey the row says so (ruled 2026-11-07, from the cached facts the status and
-`EntangledState.HasHardware` / `HasStandalone` carry): beside a standalone password with the switch
-off, "Off: this vault has no YubiKey.", *Turn on…* greyed "This takes effect with a YubiKey: Switch
-to a YubiKey… on the password's card sets it."; beside one with the switch left on (a vault made
-before option A), "On, but this vault has no YubiKey: Switch to a YubiKey… sets the password asked
-with it.", *Change…* greyed "Switch to a YubiKey… sets it." and *Turn off…* live; on recovery keys
-alone with it on, "On: the next YubiKey added asks for its PIN and then this password.", *Change…*
-and *Turn off…* live, since a YubiKey added later is wrapped from the kept `K_P`; on recovery keys
-alone with it off, the row as before.
+On a vault with no YubiKey the row follows the cached facts the status and
+`EntangledState.HasHardware` / `HasStandalone` carry (ruled 2026-11-07; worded by the plain-words
+ruling, `lib/rekey.ts` `passwordRow`): beside a standalone password with the switch off, "Off",
+*Turn on…* greyed "Switch to a YubiKey first."; beside one with the switch left on (a vault made
+before option A), "On, from the next YubiKey added", *Change…* greyed "Switch to a YubiKey
+first." and *Turn off…* live; on recovery keys alone with it on, "On, from the next YubiKey
+added", *Change…* and *Turn off…* live, since a YubiKey added later is wrapped from the kept
+`K_P`; on recovery keys alone with it off, "Off".
 **No field asks for the old password** (the ruling of 2026-09-07; reworded 2026-10-27, since the
 proof itself may ask it): the change proves an unlock method first, as every act on this page
 does, so proving with a YubiKey asks for the vault's current password with its PIN, as an unlock
@@ -5052,8 +5182,9 @@ be revisited.
 Turning it on is refused where the slot invariant would break (FORMAT §6.4): in a vault whose
 active slots are all hardware keys, one password would then stand in front of every way in, so
 `Keys.SetEntangled(true)` is refused for the invariant's reason before the ceremony starts and
-before a password is typed, worded "Every YubiKey would then need this password. Add a recovery
-key first." with the action that runs `BeginEnroll(recovery, label)`; `CanEnable` greys the
+before a password is typed; the row says it as its line, "Off. Add a recovery key to turn it
+on.", with *Add a recovery key…* in *Turn on…*'s place, which opens *Add an unlock method* on
+a recovery key (one line, not a bar and a title saying it twice); `CanEnable` greys the
 switch ahead of any ceremony, as *Remove* is greyed from `SlotView.Removable`. The same
 predicate from the other side: with the password on, `Removable` is false for the last recovery
 slot when every other active slot is a hardware key. Turning it off is never refused. Enrolling a
@@ -5106,26 +5237,27 @@ page. The form, *Switch to a YubiKey?* (520 px, a form that opens on the checked
 password's question, its height not changing with the answers; where the window is too short its
 body scrolls under the fixed foot, as every dialog's does — 777 px of body in a 580 px view at
 1086 × 694 and a 440 px one at 866 × 554, the bar and its tick within the first 330 px; the
-owner accepted the scroll, 2026-11-27), says
-everything before anything is asked: "From now on the vault opens with a YubiKey and a password
-together: the YubiKey's PIN, then the password, then a touch. The password stops opening it by
-itself. The recovery key stays as it is." ("The recovery keys stay as they are."); while
-Enfold's folder keeps replaced vault files, the removal's line for "the password"; one attention
-bar, "**If this YubiKey is lost, only the recovery key opens the vault.**" ("…only a recovery
-key…"), holding the tick "I know where this vault's recovery key is kept." ("…one of this vault's
-recovery keys…"), unticked each time the form opens, and under it "If not, Cancel, then use Show
-recovery key… on its card, or Replace recovery keys… on this page."; *Name this YubiKey*, optional,
-its placeholder the enrol dialog's; **The password asked after the YubiKey's PIN** over *This
-vault's password, the same words* (pre-selected; "Typed once, as the proof. The vault then needs
-the YubiKey and the password together.") and *A new password* ("Typed twice, before the YubiKey
-is set up. A recovery key can prove it is you instead of the old password."); *Turn on…*'s
-question, *Could the vault file have been copied before now?*, re-keying on its first,
-pre-selected answer; an info line whichever the answers, "Re-keying protects the future, not the
-past: … whoever opened it with the password knows those words and could read the recovery key,
-which still opens this vault: choose a new password here or change it afterwards, then replace
-the recovery key with Replace recovery keys… on this page." (plural as the house's); *How this
-works*; and *Switch to a YubiKey* or *Switch and re-key* (accent), greyed until the tick is
-given, its title "Tick that you know where the recovery key is kept.", beside *Cancel*. A user who
+owner accepted the scroll, 2026-11-27; since the plain-words ruling of 2026-11-29 it stands in
+a 1086 × 694 window with no scrollbar), reads, in order: its body, "The password then opens the
+vault only with a YubiKey. Earlier copies still open with the password alone, and the 2 replaced
+copies in Enfold's folder may, until you delete them." (the clause on replaced copies only while
+Enfold's folder keeps any, in the singular for one); one attention bar, "If this YubiKey is lost,
+only a recovery key opens the vault.", holding the tick "I know where a recovery key for this
+vault is kept", unticked each time the form opens, and under it its way out, "If not, Cancel and
+use Show recovery key… first."; *Name this YubiKey*, optional, its placeholder the enrol
+dialog's; the question *Password* over *Keep this vault's password* (pre-selected) and *Choose a
+new password*, with no second lines; *Turn on…*'s question, *Could the vault file have been
+copied before now?*, with its 'i', *About re-keying*, re-keying on its first, pre-selected
+answer, whose second line is the follow-up by the password's answer and the recovery keys, "Re-
+keys the vault. Then change the password and replace the recovery keys." with the same words,
+"Re-keys the vault. Then replace the recovery keys." with a new password (singular for one), the
+other's "The vault keeps its key."; the Next line by the password's answer, its two lines'
+room kept so the box does not move, "Next: type the password, then insert the YubiKey, enter its
+PIN and touch it." or "Next: type the password, then the new password twice, then the YubiKey's
+PIN and a touch."; and *Switch to a YubiKey* or *Switch and re-key* (accent), greyed until the
+tick is given, its title the way, "Tick that you know where a recovery key is kept.", beside
+*Cancel*. How the PIN, the password and the touch follow one another, and the re-keying's
+limits, are this spec's (above) and the 'i''s, no longer the form's. A user who
 wants the YubiKey alone turns the password off afterwards with *Turn off…*.
 
 The ceremony's dialog is *Switch to a YubiKey*, with the enrolment's two-part line (§6). Its proof
@@ -5149,20 +5281,17 @@ and "Nothing was changed: the password still opens the vault.", with *Start agai
 for this vault; it is unused, and takes one of the YubiKey's slots.", a cancel included: a
 cancelled switch with such a key stays on its dialog as "The switch was cancelled" over the
 nothing-changed line and that one, with *Close* alone, where every other cancel closes its dialog.
-A retirement owed is the house's bar, its first sentence "…a copy of it taken now still opens with
-the password alone." Done reads *Switched to a YubiKey* or *Switched to a YubiKey and vault
-re-keyed*, over "<label> now opens this vault with its PIN, then the password, and a touch. The
-password no longer opens it by itself." ("…then the new password, and a touch. The old password no
-longer opens it." with a new password) and "If <label> is lost, unlock with the recovery key, then
-add a new YubiKey here." ("…with a recovery key…"), then one next step, an info line with a small
-standard button: re-keyed with the same words, "If an earlier copy of the vault file may be out
-there, change the password, then replace the recovery key." with *Change…*; re-keyed with a new
-password, "…replace the recovery key too." with *Replace recovery keys…* (a new password chosen in
-a re-keying switch counts as the chain's change); not re-keyed, "A second YubiKey, kept apart,
-opens the vault when this one is not at hand." with *Add an unlock method…*, an act of its own
-rather than a step in a chain; *Close* in the foot. Afterwards the password's card is gone, the
-YubiKey's reads "added today", the row reads "On: every YubiKey asks for its PIN and then this
-password.", and the backups card says the last backup is behind when the vault was re-keyed.
+A retirement owed is the house's bar, "The vault file's old state is not cleared: a copy taken now
+still opens with the password alone. Enfold tries again at each change." Done reads *Switched to
+a YubiKey* or *Switched to a YubiKey and vault re-keyed*, then its Next line with its command as
+the foot's accent and *Close* beside it (the plain-words ruling, 2026-11-29: the PIN, password
+and touch order, said a third time, and the if-lost line, the form's bar, went): re-keyed with
+the same words, "Next: change the password, then replace the recovery keys." with *Change…*;
+re-keyed with a new password, "Next: replace the recovery keys." with *Replace recovery keys…*
+(a new password chosen in a re-keying switch counts as the chain's change); not re-keyed,
+"Next: add a second YubiKey, kept apart, in case this one is lost." with *Add an unlock
+method…*, an act of its own rather than a step in a chain. Afterwards the password's card is gone, the
+YubiKey's reads "added today", the row reads "On", and the backups card says the last backup is behind when the vault was re-keyed.
 
 **A password added to a vault whose switch is on ends the switch** (ruled 2026-11-07, the
 downgrade's option A for 1.0). A standalone password joins only a vault with no YubiKey (FORMAT
@@ -5223,10 +5352,13 @@ written with `revision = max(local, incoming) + 1` and this vault's `device_id` 
 
 **The rotate dialog** — *Re-key the vault?*, opened by *Re-key vault…* (ruled 2026-10-17; it was
 *Rotate now…*, which collided with the archive's *Rotate key…*), its body "Every unlock method
-gets the new key now; one of them proves it is you first, and the other YubiKeys need not be
-present. Backups made before today keep opening with the methods they had." (ruled 2026-10-27;
-it said "no YubiKey is needed for this", while the proof is a YubiKey wherever the vault has
-one; on a vault with no YubiKey the first sentence ends at "first") and its buttons *Re-key
+gets the vault's new key. Earlier copies and backups keep opening with the unlock methods they
+had, and reaching the archives they held." with its 'i', *About re-keying*, saying when to
+re-key and that an archive stays open to an earlier copy until *Re-key archive…* runs on it,
+and the Next line "Next: one unlock method; the other YubiKeys need not be present." ("Next:
+one unlock method." on a vault with no YubiKey; the plain-words ruling, 2026-11-29; it said "no
+YubiKey is needed for this" until 2026-10-27, while the proof is a YubiKey wherever the vault has
+one) and its buttons *Re-key
 vault*, or *Re-key, then back up* once the backup is ticked (it opens unticked, ruled
 2026-11-07; it opened ticked whenever the vault had a recovery key), and *Cancel* — shows
 the last backup's time and offers a backup by the rule every dialog that re-keys shares
@@ -5242,39 +5374,49 @@ no removed recovery key.
 
 **Re-keying at a removal, a password change and turning the password on** (ruled 2026-10-27;
 DESIGN §5, *Revocation*). *Remove…* opens *Remove <name>?* — "(added <date>)" after the name
-where two methods share it — a form. Its body says what stops and what still opens: "Desk
-YubiKey stops unlocking this vault now. An earlier copy of the vault file still opens with it; a
-backup never held it.", or for a recovery key, the one method a backup holds, "Copies and
-backups of the vault made earlier still open with it."; while Enfold's folder keeps replaced
-vault files (`RetiredCopies`), a line says that those which had the method still open with it
-until they are deleted; where the YubiKey removed is the last of the vault's YubiKeys and no
-password remains, a line says "After this the vault has only its recovery keys: add the new
-YubiKey or a password here now, or after unlocking with a recovery key." ("or a password" since
-2026-11-07, option A) Then it asks DESIGN §5's factual
+where two methods share it — a form. Its body says what stops and what still opens, the replaced copies counted with their
+way out (the plain-words ruling, 2026-11-29): "Desk YubiKey stops opening this vault now. Earlier
+copies of the vault file still open with it, and the 2 replaced copies in Enfold's folder may,
+until you delete them.", or for a recovery key, the one method a backup holds, "<label> (<ID>)
+stops opening this vault now. Earlier copies and backups still open with it, …" (the clause on
+replaced copies only while Enfold's folder keeps any, `RetiredCopies`, singular for one). Where
+no YubiKey or password would remain (`lib/rekey.ts` `lastProtector`: the last YubiKey, or the only
+password beside recovery keys alone), one attention bar: "After this only the recovery keys open
+the vault. Add a YubiKey or a password here afterwards." Then it asks DESIGN §5's factual
 question, naming the method: "Why are you removing this YubiKey?" (or "this recovery key?") over
-*Lost, stolen, or I am not sure*, first and pre-selected, and *I still have it and it was never
-out of my control*; a standalone password is asked "Why are you removing this password?" over
+*Lost, stolen, or I am not sure*, first and pre-selected, and *I still have it, and it never left
+my control*; a standalone password is asked "Why are you removing this password?" over
 *Someone else may know it, or I am not sure* and *Only I have ever known it*, since a password
-is not lost but known. Under each answer a second line says what it does, "The vault is
-re-keyed, as recommended." or "The vault keeps its key."; the dialog opens on the checked answer
-(§6, Forms), and its height does not change with the answer. Under the question an info line
-says the limit plainly, whichever the answer: "Re-keying protects the future, not the past:
-whatever someone could open until now, they may already have copied.", and, while the vault has
-a recovery key besides any removed, what is left to do about it, in the singular where one is
-left: whoever opened an earlier copy with the method could also read the recovery keys — and,
-with the password on, the vault's own record of the password — so the user changes the password
-afterwards and then replaces the recovery keys with *Replace recovery keys…* (below), a
-YubiKey's line with the password on saying to change the password even where no recovery key is
-left; for a recovery key, whoever has it can open an earlier copy or backup and read the other
-recovery keys there, so *Replace recovery keys…* is the act to take instead, which removes this
-one too, and the user checks the unlock methods and removes any they did not add (FORMAT R38),
-then, with the password on, changes the password. *Change…* opens *Change the password for every
-YubiKey?*, whose body says one unlock method proves it is you first and the other YubiKeys need
-not be present, and which asks "Why are you changing the password?" with the standalone
-password's two answers; *Turn on…* asks "Could the vault file have been copied before now?" over
-*Yes, or I am not sure* and *No, it was never copied*, since a copy made before the switch keeps
-opening with a YubiKey alone; each has the info line in its own words, pointing to *Replace
-recovery keys…*. *Turn off…* asks nothing and offers no re-key: the file then opens without the
+is not lost but known. Under each answer a second line says what it does, so the dialog opens on
+the checked answer (§6, Forms) and its height does not change with the answer: the other's "The
+vault keeps its key.", the cautious one's the re-key and the follow-up the end will name, in at
+most 15 words, per state as `followUp` picks it (`cautiousLineOf`): "Re-keys the vault. Then add
+a YubiKey, change the password, replace the recovery keys." for the last YubiKey with the
+password on ("…Then add a YubiKey or a password, then replace the recovery keys." with it off,
+and for the only password); "Re-keys the vault. Then change the password and replace the
+recovery keys." where another YubiKey stays and the password is on ("…Then replace the recovery
+keys." with it off, and where another password stays), singular for one recovery key; for a
+recovery key, "Re-keys the vault. The others may be exposed: Cancel and use Replace recovery
+keys…" ("The other may be exposed" for one), since whoever has it can open an earlier copy or
+backup and read the other recovery keys there. The question's legend has an 'i', *About
+re-keying*, with what re-keying cannot do (a recovery key's removal its own paragraph, which
+adds that *Replace recovery keys…* replaces them all and to check the unlock methods for any
+the user did not add, FORMAT R38): the limit no longer stands open under the question, as its
+"protects the future, not the past" line did until 2026-11-29. *Change…* opens *Change the password for every
+YubiKey?*, whose body reads "Every YubiKey will ask for the new password. Earlier copies still
+open with a YubiKey and the old password." and whose Next line reads "Next: one unlock method,
+then the new password. Other YubiKeys need not be here.", and which asks "Why are you changing
+the password?" with the standalone password's two answers; *Turn on…* opens *Require a password
+with every YubiKey?*, its body "Every YubiKey will ask for this password after its PIN, so a
+stolen YubiKey alone cannot open this vault file. Earlier copies still open with a YubiKey
+alone.", its Next line "Next: one unlock method, then choose the password.", and asks "Could the
+vault file have been copied before now?" over *Yes, or I am not sure* and *No, it was never
+copied*, since a copy made before the switch keeps opening with a YubiKey alone; each cautious
+answer's line is "Re-keys the vault. Then replace the recovery keys." (singular for one), and
+each legend has the shared 'i'. On a vault with no YubiKey (recovery keys alone, the switch kept
+for the next YubiKey added) each body is its first sentence alone, since no earlier copy need
+hold a YubiKey, and the cautious line is "Re-keys the vault." alone, since *Replace recovery
+keys…* is greyed there and the end names no next step. *Turn off…* asks nothing and offers no re-key: the file then opens without the
 password anyway, so a re-key would revoke nothing. The first answer makes the act and the re-key
 one commit (FORMAT §8), so a crash, a failure or a lock leaves the old state whole or the new
 one; every act that writes the slot region, the re-key, the replacement and an enrolment among
@@ -5287,21 +5429,17 @@ removal the invariant would refuse is refused before any ceremony. A re-keying r
 YubiKey does not ask for the YubiKey it takes away: the wait names the other YubiKeys, and where
 none remains and no standalone password does, the proof is one of the vault's recovery keys; a
 password's removal is proved by typing a password, the one removed included. **The backup** is
-one rule in the five dialogs, the rotate dialog's and the replacement's included: the *Last
-backup* fact, a reason — the replacement's, the removed recovery key's on either answer, the
-re-key's, or, where a backup is owed, why a backup matters — then *Export a backup afterwards*,
-drawn whenever a recovery key remains after the act and, since 2026-11-07, unticked as the
-dialog opens whatever the act and the answer (the owner: a local backup is a marginal feature for
-most users, and ticked by default it added confusion and copies of the key material; it may
-matter again with a cloud backup or sync); until then it was ticked on every answer that re-keys —
-the act's own re-key leaves every earlier backup at the vault's old key, which the backups card
-then calls behind — at a recovery key's removal on either answer, since the backups made while
-it was enrolled hold it, and otherwise while no backup is recorded here, the last is over a week
-old, was made before the vault was last re-keyed or holds only replaced recovery keys; where no
-recovery key would remain, "No backup of this vault can be made without a recovery key." stands
-in its place, with no reason above it. The tick is the user's from then on: the answer no longer
-moves it (it followed the answer until 2026-11-07), and the two
-answers' reasons share one place, so that the dialog's height does not change. Each primary
+one rule in the five dialogs, the rotate dialog's and the replacement's included: *Export a
+backup afterwards*, with its hint, "Last backup: none recorded" or the last one's time, drawn
+whenever a recovery key remains after the act and, since 2026-11-07, unticked as the dialog opens
+whatever the act and the answer (the owner: a local backup is a marginal feature for most users,
+and ticked by default it added confusion and copies of the key material; it may matter again
+with a cloud backup or sync); why a backup taken afterwards matters stands behind the tick's 'i',
+*About backing up* ("A backup made before now is at the vault's old key; restoring it would
+bring that key back. One made afterwards would not."; the replacement's tick has none), where
+until 2026-11-29 a reason stood open above the tick; where no recovery key would remain, "No
+backup of this vault can be made without a recovery key." stands in its place. The tick is the
+user's from then on: the answer does not move it (it followed the answer until 2026-11-07). Each primary
 names what its press does, the backup included: *Remove and re-key*, *Remove unlock method*,
 *Remove, re-key and back up*, *Remove, then back up*, and likewise *Change…*, *Turn on…*,
 *Re-key, then back up* and *Replace, then back up*. The backup is written inside the act's
@@ -5321,33 +5459,31 @@ changed earlier in the chain, and otherwise nothing; and an end never points bac
 keys or a password change its own chain made, a chain being the acts begun from one another's
 ends: an act begun from the page itself that re-keys starts a new one, so that a later exposure
 gets the whole advice again (§6, Controls). Each end decides from what its act committed, and
-each says when the step is needed: "If an earlier copy of the vault file may be out there". Each
+says the step as its Next line, only after the cautious answer, with its command as the foot's
+accent (§6; the plain-words ruling, 2026-11-29; the cautious answer's second line said it
+before the press). Each
 act is its own commit, not one repair: until the chain's last act lands, the recovery keys an
 earlier copy held still open the vault, and whoever holds one reads what the vault file holds
 meanwhile.
 
 **Replace recovery keys…** (ruled 2026-10-27; DESIGN §5, the table's fourth row; FORMAT R38). In
 the head of *Unlock methods*, beside *Add an unlock method…* and *Re-key vault…*; greyed while
-the vault has no recovery key ("This vault has no recovery key to replace.") or only recovery
-keys ("Add a YubiKey or a password first: a new recovery key can be shown again only through
-one."; the core refuses with `vault.setup_needed`: no protector would remain to show a
+the vault has no recovery key ("Add a recovery key first.") or only recovery keys ("Add a
+YubiKey or a password first."; the way alone, the plain-words ruling of 2026-11-29: a new
+recovery key can be shown again only through one; the core refuses with `vault.setup_needed`: no protector would remain to show a
 new recovery key again, and adding one is the next step anyway). Its dialog, *Replace
 the recovery key?* or *Replace the 2 recovery keys?*, a form that opens on its submit
-and says each line in the singular for one recovery key, says that Enfold makes as many
-new recovery keys as the vault has, one for each, that the old ones stop unlocking this
-vault and that copies and backups made before still open with them; when it is needed
-— an earlier copy of the vault file, or a backup, may have been opened by someone
-else, who could then read every recovery key in it — and, since a replacement replaces
-recovery keys only, to remove first the unlock method that copy was opened with, if it
-was a YubiKey or a password, and any unlock method the user did not add; with the password on,
-to change the password too, unless a re-keying password change or turning the password on came
-earlier in the same chain; to have somewhere to keep each new recovery key before starting, and
-that Enfold's idle lock, after the vault's idle time without input (`idleEffectiveMinutes`, the
-time the session runs on, never a stored value the core clamps), ends the replacement with
-nothing changed; the backup block, unticked as it opens (ruled 2026-11-07; it was always
-ticked), its reason saying that every earlier backup then opens only
-with replaced recovery keys; and *Replace recovery keys* (accent; *Replace recovery key* for
-one) or *Replace, then back up*, and *Cancel*. `Keys.ReplaceRecoveryKeys(backupPath,
+and says each line in the singular for one recovery key, reads (the plain-words ruling,
+2026-11-29): its body, "You get 2 new recovery keys, and the old ones stop opening this vault.
+Earlier copies and backups still open with the old ones.", with its 'i', *About when to
+replace* — "Replace them when an earlier copy or backup of the vault may have been opened by
+someone else: it holds every recovery key. If it was opened with a YubiKey or a password, remove
+that unlock method first." —; one line on what to have ready, "Have a printer or a drive ready:
+if Enfold locks after 10 minutes idle, nothing is changed." (`idleEffectiveMinutes`, the time
+the session runs on, never a stored value the core clamps); the backup tick, unticked as it
+opens (ruled 2026-11-07; it was always ticked), with its hint and no 'i'; and *Replace recovery
+keys* (accent; *Replace recovery key* for one) or *Replace, then back up*, and *Cancel*.
+Changing the password too stands at the end's Next line, not here. `Keys.ReplaceRecoveryKeys(backupPath,
 withRecoveryKey)` is one ceremony of kind `replace`: the proof (a YubiKey, else the password,
 or a recovery key by the user's word, ruled 2026-11-29: *Use recovery key instead* below);
 then, for each old recovery key in the order the page lists them, a new recovery key made with
@@ -5370,12 +5506,14 @@ confirmed, or a conflict with another writer, which may come after the replaceme
 committed — is Broken, and the dialog and the Vault page's bar say to keep every sheet until,
 after *Reopen*, the Vault page's IDs say which recovery keys are the vault's, never to destroy
 them; the bar then settles itself by those IDs, at the first read of the unlock methods after
-the reopen's unlock. The end lists the same rows and, by what the backup did, says to destroy
-the replaced recovery keys' sheets and files once the new backup opens, or to export one now; of
-the backups made before, it says that they still open with the replaced recovery keys and that
-this vault can still import archives from them (FORMAT §18.2), and leaves
-them to the user. Its next step is *Change…* where the password is on and was not changed
-earlier in the chain; otherwise it offers none. The backups card then says, until a new backup
+the reopen's unlock. The end lists the same rows and, by what the backup did, one line on the old sheets:
+while no backup holds the new keys, the attention bar "No backup holds the new keys yet; keep
+the old sheets until one does, then destroy them." with *Export backup…*; once its backup was
+written, "Keep the old sheets until the new backup opens, then destroy them." (each in the
+singular for one). The backups made before still open with the replaced recovery keys, and this
+vault can still import archives from them (FORMAT §18.2); the end leaves them to the user. Its
+Next line, "Next: if the vault file was copied, change the password too.", with *Change…*, stands
+where the password is on and was not changed earlier in the chain; otherwise it offers none. The backups card then says, until a new backup
 is recorded, that the last one "opens only with recovery keys this vault no longer has".
 
 **The recovery-key proof** (ruled 2026-11-29, overturning 2026-10-17's "the dialogs offer no
@@ -5445,8 +5583,9 @@ take out first — unless a YubiKey of the vault is in the reader, which is wait
 YubiKey that already unlocks the vault is (§3 Keys, ruled 2026-11-06) — and the end says the
 next step: "Now remove the lost YubiKey: Remove… on its card asks why, and re-keys the vault
 when it was lost." A new recovery key is shown as any added
-one is, its caption saying "48 digits. They can be shown again from the Vault page only after
-you add a YubiKey or a password and prove it."; *Remove…* on the lost YubiKey is then enabled,
+one is, its note saying when it can be shown again: "Show recovery key… shows it again, after a
+YubiKey or a password.", or, on a vault of recovery keys alone, "… once a YubiKey or a password is
+added." (the plain-words ruling, 2026-11-29, which cut the digits' caption); *Remove…* on the lost YubiKey is then enabled,
 which is how a user with no spare YubiKey yet withdraws the lost one. No moment of an act but the
 proof's waits on the user offers a recovery key; a YubiKey added with a recovery key is why the
 replacement asks for unknown unlock methods to be removed. So the case the feature exists for — one YubiKey, lost, and one recovery

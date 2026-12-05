@@ -1,14 +1,14 @@
 // The first unlock method of a new vault, as the create, restore and
 // finish-setup dialogs ask it (APP.md §6, ruled 2026-10-17): a radio
-// group of cards — YubiKey, Password — over the recovery key's fixed
-// line. Until one is chosen each card shows its line alone; the chosen
+// group of cards — YubiKey, Password — over the Next line. Until one is
+// chosen each card shows its line alone; the chosen
 // card opens on its fields. The password, the standalone one or the one
 // every YubiKey must carry, is typed here in two fields, judged here, and
 // sent by the page at the ceremony's first Choose prompt (the store's
 // holdChosen) — never as an argument of the bound call (APP.md §1).
 //
 // Pure: which card is open, which fields it shows, what Continue refuses,
-// what the two lines under the cards say and what the dialog starts the
+// what the line under the cards says and what the dialog starts the
 // ceremony with. FirstWayIn renders from it.
 import { firstMethodCopy } from "./strings";
 import { confirmSecretProblem, secretProblem } from "./validate";
@@ -80,16 +80,10 @@ export function refuses(f: FirstForm): boolean {
   return !!(p.method || p.password || p.again);
 }
 
-// fixedLine is the recovery key's line under the two cards: not a choice,
-// so not a card (ruled 2026-10-17; it was a third card, and with a card
-// open the dialog outgrew an 820 px window). A create makes one and shows
-// it after; an adopted backup keeps its own, which opens it first.
-export function fixedLine(context: FirstContext = "create"): string {
-  return context === "adopt" ? firstMethodCopy.recoveryKept : firstMethodCopy.recoveryMade;
-}
-
 // nextLine is the line under the cards: what comes after Continue, by the
-// choice, in a caption. Empty until a card is chosen — the line keeps one
+// choice, in a caption. It also says the recovery key, shown once on a
+// create, the backup's own asked first on an adopt: the recovery key's own
+// caption under the cards is cut (the plain-words ruling, 2026-11-29). Empty until a card is chosen — the line keeps one
 // caption line's height, so nothing below it moves when it fills.
 export function nextLine(method: FirstMethod, context: FirstContext = "create"): string {
   if (!method) return "";

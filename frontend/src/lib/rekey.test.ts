@@ -6,13 +6,13 @@ import {
   backupBar,
   backupOwed,
   backupPossible,
-  backupReason,
   backupSavedOnClose,
   backupTicked,
+  cautiousLineOf,
+  cautiousOf,
   ceremonyTitleOf,
   chainAfter,
   chainFor,
-  digitsLater,
   failedNotes,
   followUp,
   lastProtector,
@@ -22,7 +22,6 @@ import {
   primaryOf,
   questionOf,
   recoveryNoteOf,
-  rekeyLimitOf,
   removeRule,
   DEFAULT_RECOVERY_NAME,
   renameAsked,
@@ -38,12 +37,11 @@ import {
   replaceResult,
   retireBar,
   swapWordsOf,
-  switchEndItems,
   switchGreyed,
   switchPrimary,
   switchShown,
 } from "./rekey";
-import type { AfterFacts, Chain, LastAct } from "./rekey";
+import type { AfterFacts, CautiousState, Chain, LastAct } from "./rekey";
 import { CeremonyStep, Code } from "./api";
 import { ceremonyCopy, codeText, dialogCopy, replaceCopy, retireHeld, switchCopy, vaultCopy } from "./strings";
 
@@ -56,48 +54,14 @@ const now = 1_760_000_000_000;
 const sec = now / 1000;
 const day = 86_400;
 
-describe("the question and its limit (questionOf, rekeyLimitOf)", () => {
+describe("the question (questionOf)", () => {
   const q = dialogCopy.rekeyQuestion;
-  const l = dialogCopy.rekeyLimit;
   it("asks a YubiKey and a recovery key whether lost, a password whether known, the switch whether copied", () => {
-    expect(questionOf("remove", "hardware")).toEqual({ legend: "Why are you removing this YubiKey?", rekey: "Lost, stolen, or I am not sure", keep: "I still have it and it was never out of my control" });
+    expect(questionOf("remove", "hardware")).toEqual({ legend: "Why are you removing this YubiKey?", rekey: "Lost, stolen, or I am not sure", keep: "I still have it, and it never left my control" });
     expect(questionOf("remove", "recovery")).toEqual({ legend: q.recovery, rekey: q.lost, keep: q.kept });
     expect(questionOf("remove", "password")).toEqual({ legend: q.password, rekey: q.known, keep: q.onlyMe });
     expect(questionOf("password")).toEqual({ legend: "Why are you changing the password?", rekey: "Someone else may know it, or I am not sure", keep: "Only I have ever known it" });
     expect(questionOf("on")).toEqual({ legend: "Could the vault file have been copied before now?", rekey: "Yes, or I am not sure", keep: "No, it was never copied" });
-  });
-  it("says a YubiKey's and a password's limit, the password first where it is on", () => {
-    expect(rekeyLimitOf({ act: "remove", type: "hardware", passwordOn: false, otherLeft: 2 })).toBe(`${l.future} ${l.method("YubiKey")}`);
-    expect(rekeyLimitOf({ act: "remove", type: "password", passwordOn: false, otherLeft: 2 })).toBe(`${l.future} ${l.method("password")}`);
-    expect(rekeyLimitOf({ act: "remove", type: "hardware", passwordOn: true, otherLeft: 2 })).toBe(`${l.future} ${l.methodOn}`);
-  });
-  it("says one recovery key left in the singular, every act's line", () => {
-    // The acceptance scenario's vault: one YubiKey removed, one recovery key left.
-    expect(rekeyLimitOf({ act: "remove", type: "hardware", passwordOn: false, otherLeft: 1 })).toBe(
-      `${l.future} If an earlier copy of the vault file may be out there, whoever opened it with this YubiKey could also read the recovery key, which still opens this vault: replace it afterwards with Replace recovery keys… on this page.`,
-    );
-    expect(rekeyLimitOf({ act: "remove", type: "password", passwordOn: false, otherLeft: 1 })).toBe(`${l.future} ${l.methodOne("password")}`);
-    expect(rekeyLimitOf({ act: "remove", type: "hardware", passwordOn: true, otherLeft: 1 })).toBe(`${l.future} ${l.methodOnOne}`);
-    expect(rekeyLimitOf({ act: "remove", type: "recovery", passwordOn: false, otherLeft: 1 })).toBe(`${l.future} ${l.recoveryOne}`);
-    expect(rekeyLimitOf({ act: "remove", type: "recovery", passwordOn: true, otherLeft: 1 })).toBe(`${l.future} ${l.recoveryOne} Then change the password.`);
-    expect(rekeyLimitOf({ act: "password", passwordOn: true, otherLeft: 1 })).toBe(`${l.future} ${l.changeOne}`);
-    expect(rekeyLimitOf({ act: "on", passwordOn: false, otherLeft: 1 })).toBe(`${l.future} ${l.onOne}`);
-    for (const t of [l.methodOne("YubiKey"), l.methodOnOne, l.recoveryOne, l.changeOne, l.onOne]) expect(t, t).not.toMatch(/recovery keys(?!…)/);
-  });
-  it("draws the second sentence only while a recovery key is left besides any removed", () => {
-    expect(rekeyLimitOf({ act: "remove", type: "hardware", passwordOn: false, otherLeft: 0 })).toBe(l.future);
-    expect(rekeyLimitOf({ act: "remove", type: "hardware", passwordOn: true, otherLeft: 0 })).toBe(`${l.future} ${l.methodOnNoRecovery}`);
-    expect(rekeyLimitOf({ act: "remove", type: "recovery", passwordOn: true, otherLeft: 0 })).toBe(l.future);
-    expect(rekeyLimitOf({ act: "password", passwordOn: true, otherLeft: 0 })).toBe(l.future);
-    expect(rekeyLimitOf({ act: "on", passwordOn: false, otherLeft: 0 })).toBe(l.future);
-  });
-  it("points a recovery key's removal to the replacement, then the password where it is on", () => {
-    expect(rekeyLimitOf({ act: "remove", type: "recovery", passwordOn: false, otherLeft: 2 })).toBe(`${l.future} ${l.recovery}`);
-    expect(rekeyLimitOf({ act: "remove", type: "recovery", passwordOn: true, otherLeft: 2 })).toBe(`${l.future} ${l.recovery} Then change the password.`);
-  });
-  it("says the change's and the switch's", () => {
-    expect(rekeyLimitOf({ act: "password", passwordOn: true, otherLeft: 2 })).toBe(`${l.future} ${l.change}`);
-    expect(rekeyLimitOf({ act: "on", passwordOn: false, otherLeft: 2 })).toBe(`${l.future} ${l.on}`);
   });
 });
 
@@ -147,26 +111,6 @@ describe("the backup's tick (backupTicked)", () => {
   });
 });
 
-describe("the reason under the last backup (backupReason)", () => {
-  it("says the re-key's on the re-keying answer and for a re-key", () => {
-    expect(backupReason({ owed: false, act: "remove", rekey: true, removing: "hardware" })).toBe(dialogCopy.backupAfter.whyRekey);
-    expect(backupReason({ owed: false, act: "rotate", rekey: true })).toBe(dialogCopy.backupAfter.whyRekey);
-  });
-  it("names the recovery key removed, on either answer", () => {
-    const why = "Backups made while Paper was an unlock method hold it and open with it; one made afterwards does not.";
-    expect(backupReason({ owed: false, act: "remove", rekey: false, removing: "recovery", label: "Paper" })).toBe(why);
-    expect(backupReason({ owed: false, act: "remove", rekey: true, removing: "recovery", label: "Paper" })).toBe(why);
-  });
-  it("says the replacement's, in the singular for one key", () => {
-    expect(backupReason({ owed: false, act: "replace", rekey: true, count: 2 })).toBe(dialogCopy.backupAfter.whyReplace);
-    expect(backupReason({ owed: false, act: "replace", rekey: true, count: 1 })).toBe(dialogCopy.backupAfter.whyReplaceOne);
-  });
-  it("says the owed one's, and nothing otherwise", () => {
-    expect(backupReason({ owed: true, act: "password", rekey: false })).toBe("A backup is what brings your archives back if this vault is lost.");
-    expect(backupReason({ owed: false, act: "password", rekey: false })).toBeUndefined();
-  });
-});
-
 describe("the dialogs' primaries (primaryOf)", () => {
   it("names what the press does, the backup included, for every act", () => {
     const all = (act: Parameters<typeof primaryOf>[0]) => [primaryOf(act, false, false), primaryOf(act, true, false), primaryOf(act, false, true), primaryOf(act, true, true)];
@@ -193,12 +137,23 @@ describe("the last protector (lastProtector)", () => {
   const B = { recipientId: "b", type: "hardware" };
   const R1 = { recipientId: "r1", type: "recovery" };
   const R2 = { recipientId: "r2", type: "recovery" };
+  const P1 = { recipientId: "p1", type: "password" };
+  const P2 = { recipientId: "p2", type: "password" };
   it("is the only YubiKey beside recovery keys alone", () => {
     expect(lastProtector([A, R1, R2], A)).toBe(true);
   });
   it("is not a YubiKey with another beside it, nor a recovery key", () => {
     expect(lastProtector([A, B, R1], A)).toBe(false);
     expect(lastProtector([A, R1, R2], R1)).toBe(false);
+  });
+  // The plain-words ruling (2026-11-29): the only password draws the same
+  // bar when no YubiKey and no other password stays.
+  it("is the only password where no YubiKey and no other password stays", () => {
+    expect(lastProtector([P1, R1, R2], P1)).toBe(true);
+    expect(lastProtector([P1, P2, R1], P1)).toBe(false);
+    expect(lastProtector([P1, A, R1], P1)).toBe(false);
+    // The YubiKey's case counts a password as staying.
+    expect(lastProtector([A, P1, R1], A)).toBe(false);
   });
 });
 
@@ -284,18 +239,10 @@ describe("Switch to a YubiKey…'s command (switchShown, switchGreyed)", () => {
   });
 });
 
-describe("Switch to a YubiKey…'s form and end (switchPrimary, switchEndItems)", () => {
+describe("Switch to a YubiKey…'s form and end (switchPrimary, failedNotes)", () => {
   it("names its press: the switch, and the re-key with it; never a backup", () => {
     expect(switchPrimary(false)).toBe("Switch to a YubiKey");
     expect(switchPrimary(true)).toBe("Switch and re-key");
-  });
-  it("says at Done what now opens the vault by the password chosen, then what a loss means", () => {
-    const d = { kind: "toToken", step: "done", slotLabel: "Desk YubiKey", after: after(["AAAA-0001"], true) };
-    expect(switchEndItems({ ...d, keepPassword: true }, 9).map((i) => i.text)).toEqual([switchCopy.doneSame("Desk YubiKey"), switchCopy.ifLost("Desk YubiKey", 1)]);
-    expect(switchEndItems({ ...d, keepPassword: false }, 9).map((i) => i.text)).toEqual([switchCopy.doneNew("Desk YubiKey"), switchCopy.ifLost("Desk YubiKey", 1)]);
-    expect(switchEndItems({ ...d, after: after(["AAAA-0001", "AAAA-0002"], true) }, 1)[1].text).toBe(switchCopy.ifLost("Desk YubiKey", 2));
-    expect(switchEndItems({ ...d, step: "failed" }, 1)).toEqual([]);
-    expect(switchEndItems({ ...d, kind: "enroll" }, 1)).toEqual([]);
   });
   it("says after a failure that the password still opens the vault, and that a key made stays on the YubiKey", () => {
     expect(failedNotes({ kind: "toToken", step: "failed", error: "io" })).toEqual([switchCopy.nothingChanged]);
@@ -312,20 +259,30 @@ describe("Switch to a YubiKey…'s form and end (switchPrimary, switchEndItems)"
 describe("Switch to a YubiKey…'s next step (followUp)", () => {
   const t = ceremonyCopy.followUp;
   const end = (o: { rekey: boolean; keepPassword: boolean; ids?: string[] }) => ({ kind: "toToken", step: "done", rekey: o.rekey, keepPassword: o.keepPassword, after: after(o.ids ?? ["AAAA-0001"], true) });
+  it("says the Done view's Next line in the ruled words, per answer (the plain-words ruling, 2026-11-29)", () => {
+    const keep = act({ act: "toToken", rekey: true, keepPassword: true, chain: { id: 1, replaced: [], changed: false } });
+    const fresh = act({ act: "toToken", rekey: true, keepPassword: false, chain: { id: 1, replaced: [], changed: false } });
+    const no = act({ act: "toToken", rekey: false, keepPassword: true });
+    const two = ["AAAA-0001", "AAAA-0002"];
+    const line = (f: { key: string } | null) => (f ? ceremonyCopy.nextLine[f.key] : undefined);
+    expect(line(followUp(no, end({ rekey: false, keepPassword: true, ids: two })))).toBe("Next: add a second YubiKey, kept apart, in case this one is lost.");
+    expect(line(followUp(keep, end({ rekey: true, keepPassword: true, ids: two })))).toBe("Next: change the password, then replace the recovery keys.");
+    expect(line(followUp(fresh, end({ rekey: true, keepPassword: false, ids: two })))).toBe("Next: replace the recovery keys.");
+  });
   it("re-keyed with the same words: change the password first, then the recovery keys", () => {
     const a = act({ act: "toToken", rekey: true, keepPassword: true, chain: { id: 1, replaced: [], changed: false } });
-    expect(followUp(a, end({ rekey: true, keepPassword: true }))).toEqual({ act: "change", text: t.changeFirstOne });
-    expect(followUp(a, end({ rekey: true, keepPassword: true, ids: ["AAAA-0001", "AAAA-0002"] }))).toEqual({ act: "change", text: t.changeFirst });
+    expect(followUp(a, end({ rekey: true, keepPassword: true }))).toMatchObject({ act: "change", text: t.changeFirstOne });
+    expect(followUp(a, end({ rekey: true, keepPassword: true, ids: ["AAAA-0001", "AAAA-0002"] }))).toMatchObject({ act: "change", text: t.changeFirst });
   });
   it("re-keyed with a new password: replace the recovery key", () => {
     const a = act({ act: "toToken", rekey: true, keepPassword: false, chain: { id: 1, replaced: [], changed: false } });
-    expect(followUp(a, end({ rekey: true, keepPassword: false }))).toEqual({ act: "replace", text: t.replaceOne });
-    expect(followUp(a, end({ rekey: true, keepPassword: false, ids: ["AAAA-0001", "AAAA-0002"] }))).toEqual({ act: "replace", text: t.replace });
+    expect(followUp(a, end({ rekey: true, keepPassword: false }))).toMatchObject({ act: "replace", text: t.replaceOne });
+    expect(followUp(a, end({ rekey: true, keepPassword: false, ids: ["AAAA-0001", "AAAA-0002"] }))).toMatchObject({ act: "replace", text: t.replace });
   });
   it("not re-keyed: a second YubiKey kept apart, whatever the password", () => {
     for (const keepPassword of [true, false]) {
       const a = act({ act: "toToken", rekey: false, keepPassword });
-      expect(followUp(a, end({ rekey: false, keepPassword }))).toEqual({ act: "add", text: switchCopy.addSecond });
+      expect(followUp(a, end({ rekey: false, keepPassword }))).toMatchObject({ act: "add", text: switchCopy.addSecond });
     }
   });
   it("says first that the press retries the clearing, while a retirement is owed", () => {
@@ -342,19 +299,116 @@ describe("Switch to a YubiKey…'s next step (followUp)", () => {
   });
 });
 
+// ---- The cautious answer's second line (the plain-words ruling, 2026-11-29) --
+
+// cautiousLineOf mirrors followUp state by state (rule 3): every state a form
+// can stand in is played to its end with the facts the act leaves there,
+// and the line the form drew must be the one for the next step the end
+// names. A recovery key's removal names its way out, Replace recovery
+// keys…, whatever the end names.
+describe("the cautious answer's line agrees with the end's next step (cautiousLineOf)", () => {
+  const l = dialogCopy.rekeyLine;
+  // One state, and the end the act would reach from it.
+  function end(o: CautiousState): ReturnType<typeof followUp> {
+    const kind = o.act === "on" ? "entangle" : o.act;
+    const ids = Array.from({ length: o.recoveryLeft }, (_, i) => `K${i}`);
+    const a: LastAct = { act: o.act === "toToken" ? "toToken" : o.act, type: o.type, rekey: true, keepPassword: o.keepPassword, fromFollow: false, chain: { id: 1, replaced: o.unreplaced === false ? ids : [], changed: false } };
+    const after: AfterFacts = { recoveryIds: ids, entangled: o.act === "remove" ? o.passwordOn : true, setupNeeded: !!o.leavesSetup };
+    return followUp(a, { kind, step: CeremonyStep.StepDone, rekey: true, keepPassword: o.keepPassword, after });
+  }
+  const states: CautiousState[] = [];
+  for (const passwordOn of [false, true]) {
+    for (const recoveryLeft of [1, 2, 3]) {
+      for (const unreplaced of [true, false]) {
+        states.push({ act: "remove", type: "hardware", passwordOn, recoveryLeft, unreplaced });
+        states.push({ act: "remove", type: "password", passwordOn, recoveryLeft, unreplaced });
+        states.push({ act: "remove", type: "recovery", passwordOn, recoveryLeft, unreplaced });
+        states.push({ act: "password", passwordOn, recoveryLeft, unreplaced });
+        states.push({ act: "on", passwordOn, recoveryLeft, unreplaced });
+        states.push({ act: "toToken", passwordOn, recoveryLeft, unreplaced, keepPassword: true });
+        states.push({ act: "toToken", passwordOn, recoveryLeft, unreplaced, keepPassword: false });
+        // The last YubiKey or password: recovery keys alone are at least 2.
+        if (recoveryLeft >= 2) {
+          states.push({ act: "remove", type: "hardware", passwordOn, recoveryLeft, unreplaced, leavesSetup: true });
+          states.push({ act: "remove", type: "password", passwordOn, recoveryLeft, unreplaced, leavesSetup: true });
+          // Change and Turn on on a vault of recovery keys alone (the
+          // panel's repair: the form named a step its end did not).
+          states.push({ act: "password", passwordOn, recoveryLeft, unreplaced, leavesSetup: true });
+          states.push({ act: "on", passwordOn, recoveryLeft, unreplaced, leavesSetup: true });
+        }
+      }
+    }
+  }
+
+  it("plays every state", () => {
+    expect(states.length).toBe(2 * 3 * 2 * 7 + 2 * 2 * 2 * 4);
+  });
+  it("names the next step the end names, in every state", () => {
+    for (const o of states) {
+      const f = end(o);
+      const line = cautiousLineOf(o);
+      const k = cautiousOf(o);
+      const at = JSON.stringify(o);
+      if (o.act === "remove" && o.type === "recovery") {
+        // Its way out, whatever the end names first.
+        expect(line, at).toBe(o.recoveryLeft === 1 ? l.exposedOne : l.exposed);
+        continue;
+      }
+      expect(k?.key ?? null, at).toBe(f?.key ?? null);
+      expect(k?.act ?? null, at).toBe(f?.act ?? null);
+      expect(line, at).toBe(f ? l[f.key] : l.alone);
+    }
+  });
+  it("says the ruled line in each state the ruling lists", () => {
+    // The last YubiKey, the password on / off (remove-yubikey).
+    expect(cautiousLineOf({ act: "remove", type: "hardware", passwordOn: true, recoveryLeft: 2, leavesSetup: true })).toBe("Re-keys the vault. Then add a YubiKey, change the password, replace the recovery keys.");
+    expect(cautiousLineOf({ act: "remove", type: "hardware", passwordOn: false, recoveryLeft: 2, leavesSetup: true })).toBe("Re-keys the vault. Then add a YubiKey or a password, then replace the recovery keys.");
+    // Another YubiKey or a password stays.
+    expect(cautiousLineOf({ act: "remove", type: "hardware", passwordOn: true, recoveryLeft: 2 })).toBe("Re-keys the vault. Then change the password and replace the recovery keys.");
+    expect(cautiousLineOf({ act: "remove", type: "hardware", passwordOn: false, recoveryLeft: 2 })).toBe("Re-keys the vault. Then replace the recovery keys.");
+    // The only password and no YubiKey (remove-password), and another stays.
+    expect(cautiousLineOf({ act: "remove", type: "password", passwordOn: false, recoveryLeft: 2, leavesSetup: true })).toBe("Re-keys the vault. Then add a YubiKey or a password, then replace the recovery keys.");
+    expect(cautiousLineOf({ act: "remove", type: "password", passwordOn: false, recoveryLeft: 2 })).toBe("Re-keys the vault. Then replace the recovery keys.");
+    // A recovery key's removal, 2 others and 1.
+    expect(cautiousLineOf({ act: "remove", type: "recovery", passwordOn: false, recoveryLeft: 2 })).toBe("Re-keys the vault. The others may be exposed: Cancel and use Replace recovery keys…");
+    expect(cautiousLineOf({ act: "remove", type: "recovery", passwordOn: false, recoveryLeft: 1 })).toBe("Re-keys the vault. The other may be exposed: Cancel and use Replace recovery keys…");
+    // Change, Turn on, 2 recovery keys and 1.
+    for (const act of ["password", "on"] as const) {
+      expect(cautiousLineOf({ act, passwordOn: true, recoveryLeft: 2 })).toBe("Re-keys the vault. Then replace the recovery keys.");
+      expect(cautiousLineOf({ act, passwordOn: true, recoveryLeft: 1 })).toBe("Re-keys the vault. Then replace the recovery key.");
+      // On a vault of recovery keys alone, the re-key alone (composed).
+      expect(cautiousLineOf({ act, passwordOn: true, recoveryLeft: 2, leavesSetup: true })).toBe("Re-keys the vault.");
+    }
+    // The switch: the password kept, a new one, and 1 recovery key.
+    expect(cautiousLineOf({ act: "toToken", passwordOn: false, recoveryLeft: 2, keepPassword: true })).toBe("Re-keys the vault. Then change the password and replace the recovery keys.");
+    expect(cautiousLineOf({ act: "toToken", passwordOn: false, recoveryLeft: 2, keepPassword: false })).toBe("Re-keys the vault. Then replace the recovery keys.");
+    expect(cautiousLineOf({ act: "toToken", passwordOn: false, recoveryLeft: 1, keepPassword: true })).toBe("Re-keys the vault. Then change the password and replace the recovery key.");
+  });
+  it("keeps every cautious line to 15 words", () => {
+    for (const t of Object.values(l)) expect(t.split(/\s+/).filter((w) => /[A-Za-z0-9]/.test(w)).length, t).toBeLessThanOrEqual(15);
+  });
+  it("names the Done view's Next line for every next step the end can name", () => {
+    for (const o of states) {
+      const f = end(o);
+      if (f) expect(ceremonyCopy.nextLine[f.key], JSON.stringify(o)).toMatch(/^Next: /);
+    }
+  });
+});
+
 // ---- The password's row and option A (ruled 2026-11-07) ----------------------
 
 describe("the password's row by the vault's ways in (passwordRow, E4)", () => {
-  it("says a vault with a standalone password and the switch off has no YubiKey, and greys Turn on…", () => {
-    expect(passwordRow({ on: false, hasHardware: false, hasStandalone: true })).toEqual({ line: vaultCopy.passwordOffNoYubiKey, turnOnWhy: vaultCopy.turnOnNeedsYubiKey });
+  it("says a vault with a standalone password and the switch off is off, and greys Turn on… with the way", () => {
+    expect(passwordRow({ on: false, hasHardware: false, hasStandalone: true })).toEqual({ line: vaultCopy.passwordOff, turnOnWhy: vaultCopy.turnOnNeedsYubiKey });
+    expect(vaultCopy.turnOnNeedsYubiKey).toBe("Switch to a YubiKey first.");
   });
-  it("says the switch left on beside a standalone password waits for the switch, and greys Change… alone", () => {
-    expect(passwordRow({ on: true, hasHardware: false, hasStandalone: true })).toEqual({ line: vaultCopy.passwordOnNoYubiKey, changeWhy: vaultCopy.changeBySwitch });
+  it("says the switch left on beside a standalone password waits for the next YubiKey, and greys Change… alone", () => {
+    expect(passwordRow({ on: true, hasHardware: false, hasStandalone: true })).toEqual({ line: vaultCopy.passwordOnNext, changeWhy: vaultCopy.changeBySwitch });
   });
   it("says on recovery keys alone with the switch on that the next YubiKey asks for it, nothing greyed", () => {
     expect(passwordRow({ on: true, hasHardware: false, hasStandalone: false })).toEqual({ line: vaultCopy.passwordOnNext });
   });
-  it("keeps today's two lines otherwise", () => {
+  it("keeps the state's two words otherwise", () => {
     expect(passwordRow({ on: false, hasHardware: false, hasStandalone: false })).toEqual({ line: vaultCopy.passwordOff });
     expect(passwordRow({ on: true, hasHardware: true, hasStandalone: false })).toEqual({ line: vaultCopy.passwordOn });
     expect(passwordRow({ on: false, hasHardware: true, hasStandalone: false })).toEqual({ line: vaultCopy.passwordOff });
@@ -381,13 +435,13 @@ describe("the end's next step (followUp)", () => {
   const fresh = (): Chain => ({ id: 1, replaced: [], changed: false });
   it("offers the replacement after a re-keying removal of a YubiKey with the password off", () => {
     const a = act({ act: "remove", type: "hardware", rekey: true, chain: fresh() });
-    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0001", "AAAA-0002"]) }))).toEqual({ act: "replace", text: t.replace });
-    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0001"]) }))).toEqual({ act: "replace", text: t.replaceOne });
+    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0001", "AAAA-0002"]) }))).toMatchObject({ act: "replace", text: t.replace });
+    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0001"]) }))).toMatchObject({ act: "replace", text: t.replaceOne });
   });
   it("offers the password first with it on", () => {
     const a = act({ act: "remove", type: "hardware", rekey: true, chain: fresh() });
-    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0001", "AAAA-0002"], true) }))).toEqual({ act: "change", text: t.changeFirst });
-    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0001"], true) }))).toEqual({ act: "change", text: t.changeFirstOne });
+    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0001", "AAAA-0002"], true) }))).toMatchObject({ act: "change", text: t.changeFirst });
+    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0001"], true) }))).toMatchObject({ act: "change", text: t.changeFirstOne });
   });
   it("says the acceptance scenario's one recovery key in the singular", () => {
     // Desk YubiKey removed as lost, one recovery key left (3.4, step 4), then the change (step 5).
@@ -399,35 +453,35 @@ describe("the end's next step (followUp)", () => {
   });
   it("offers to add an unlock method first where the removal left recovery keys alone", () => {
     const a = act({ act: "remove", type: "hardware", rekey: true, chain: fresh() });
-    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0001", "AAAA-0002"], false, true) }))).toEqual({ act: "add", text: t.addFirst });
-    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0001", "AAAA-0002"], true, true) }))).toEqual({ act: "add", text: t.addFirstOn });
+    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0001", "AAAA-0002"], false, true) }))).toMatchObject({ act: "add", text: t.addFirst });
+    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0001", "AAAA-0002"], true, true) }))).toMatchObject({ act: "add", text: t.addFirstOn });
   });
   it("says the other recovery keys after a recovery key's removal, one of them in the singular", () => {
     const a = act({ act: "remove", type: "recovery", rekey: true, chain: fresh() });
-    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0002", "AAAA-0003"]) }))).toEqual({ act: "replace", text: t.replaceRecovery });
-    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0002", "AAAA-0003"], true) }))).toEqual({ act: "change", text: t.changeFirstRecovery });
-    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0002"]) }))).toEqual({ act: "replace", text: t.replaceRecoveryOne });
-    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0002"], true) }))).toEqual({ act: "change", text: t.changeFirstRecoveryOne });
+    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0002", "AAAA-0003"]) }))).toMatchObject({ act: "replace", text: t.replaceRecovery });
+    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0002", "AAAA-0003"], true) }))).toMatchObject({ act: "change", text: t.changeFirstRecovery });
+    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0002"]) }))).toMatchObject({ act: "replace", text: t.replaceRecoveryOne });
+    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0002"], true) }))).toMatchObject({ act: "change", text: t.changeFirstRecoveryOne });
   });
   it("goes on after an enrolment begun from a follow-up, and says nothing after one begun from the page", () => {
     // The vault was left with recovery keys alone, so at least 2 of them.
     const ch = fresh();
-    expect(followUp(act({ act: "enroll", type: "token", fromFollow: true, chain: ch }), done("enroll", { after: after(["AAAA-0001", "AAAA-0002"], true) }))).toEqual({ act: "change", text: t.changeFirst });
-    expect(followUp(act({ act: "enroll", type: "token", fromFollow: true, chain: ch }), done("enroll", { after: after(["AAAA-0001", "AAAA-0002"]) }))).toEqual({ act: "replace", text: t.replace });
+    expect(followUp(act({ act: "enroll", type: "token", fromFollow: true, chain: ch }), done("enroll", { after: after(["AAAA-0001", "AAAA-0002"], true) }))).toMatchObject({ act: "change", text: t.changeFirst });
+    expect(followUp(act({ act: "enroll", type: "token", fromFollow: true, chain: ch }), done("enroll", { after: after(["AAAA-0001", "AAAA-0002"]) }))).toMatchObject({ act: "replace", text: t.replace });
     expect(followUp(act({ act: "enroll", type: "token" }), done("enroll", { after: after(["AAAA-0001", "AAAA-0002"], true) }))).toBeNull();
   });
   it("offers the replacement after a re-keying password change and a re-keying turn-on", () => {
-    expect(followUp(act({ act: "password", rekey: true, chain: fresh() }), done("password", { rekey: true, after: after(["AAAA-0001", "AAAA-0002"], true) }))).toEqual({ act: "replace", text: t.replace });
-    expect(followUp(act({ act: "on", rekey: true, chain: fresh() }), done("entangle", { rekey: true, after: after(["AAAA-0001", "AAAA-0002"], true) }))).toEqual({ act: "replace", text: t.replace });
-    expect(followUp(act({ act: "password", rekey: true, chain: fresh() }), done("password", { rekey: true, after: after(["AAAA-0001"], true) }))).toEqual({ act: "replace", text: t.replaceOne });
-    expect(followUp(act({ act: "on", rekey: true, chain: fresh() }), done("entangle", { rekey: true, after: after(["AAAA-0001"], true) }))).toEqual({ act: "replace", text: t.replaceOne });
+    expect(followUp(act({ act: "password", rekey: true, chain: fresh() }), done("password", { rekey: true, after: after(["AAAA-0001", "AAAA-0002"], true) }))).toMatchObject({ act: "replace", text: t.replace });
+    expect(followUp(act({ act: "on", rekey: true, chain: fresh() }), done("entangle", { rekey: true, after: after(["AAAA-0001", "AAAA-0002"], true) }))).toMatchObject({ act: "replace", text: t.replace });
+    expect(followUp(act({ act: "password", rekey: true, chain: fresh() }), done("password", { rekey: true, after: after(["AAAA-0001"], true) }))).toMatchObject({ act: "replace", text: t.replaceOne });
+    expect(followUp(act({ act: "on", rekey: true, chain: fresh() }), done("entangle", { rekey: true, after: after(["AAAA-0001"], true) }))).toMatchObject({ act: "replace", text: t.replaceOne });
   });
   it("never loops in one chain: a replacement then a change", () => {
     // The replacement, begun from the page, then the change its end offered.
     let ch: Chain | null = chainFor(null, false, "replace", true, 1);
     const replace = done("replace", { rekey: true, newIds: ["NEW1-0001"], after: after(["NEW1-0001"], true) });
     ch = chainAfter(ch, replace);
-    expect(followUp(act({ act: "replace", rekey: true, chain: ch }), replace)).toEqual({ act: "change", text: t.changeAfterReplace });
+    expect(followUp(act({ act: "replace", rekey: true, chain: ch }), replace)).toMatchObject({ act: "change", text: t.changeAfterReplace });
     ch = chainFor(ch, true, "password", true, 2);
     const change = done("password", { rekey: true, after: after(["NEW1-0001"], true) });
     ch = chainAfter(ch, change);
@@ -438,7 +492,7 @@ describe("the end's next step (followUp)", () => {
     let ch: Chain | null = chainFor(null, false, "password", true, 1);
     const change = done("password", { rekey: true, after: after(["OLD1-0001"], true) });
     ch = chainAfter(ch, change);
-    expect(followUp(act({ act: "password", rekey: true, chain: ch }), change)).toEqual({ act: "replace", text: t.replaceOne });
+    expect(followUp(act({ act: "password", rekey: true, chain: ch }), change)).toMatchObject({ act: "replace", text: t.replaceOne });
     ch = chainFor(ch, true, "replace", true, 2);
     const replace = done("replace", { rekey: true, newIds: ["NEW1-0001"], after: after(["NEW1-0001"], true) });
     ch = chainAfter(ch, replace);
@@ -446,7 +500,7 @@ describe("the end's next step (followUp)", () => {
     expect(followUp(act({ act: "replace", rekey: true, fromFollow: true, chain: ch }), replace)).toBeNull();
   });
   it("offers the password after a replacement begun from the head with it on, and nothing with it off", () => {
-    expect(followUp(act({ act: "replace", rekey: true, chain: fresh() }), done("replace", { rekey: true, after: after(["NEW1-0001"], true) }))).toEqual({ act: "change", text: t.changeAfterReplace });
+    expect(followUp(act({ act: "replace", rekey: true, chain: fresh() }), done("replace", { rekey: true, after: after(["NEW1-0001"], true) }))).toMatchObject({ act: "change", text: t.changeAfterReplace });
     expect(followUp(act({ act: "replace", rekey: true, chain: fresh() }), done("replace", { rekey: true, after: after(["NEW1-0001"]) }))).toBeNull();
   });
   it("gives the whole advice again for a later compromise, once the chain has gone", () => {
@@ -454,7 +508,7 @@ describe("the end's next step (followUp)", () => {
     // change begun from its card, the same recovery IDs in after.
     const later = chainFor(null, false, "password", true, 2);
     const change = done("password", { rekey: true, after: after(["NEW1-0001", "NEW2-0002"], true) });
-    expect(followUp(act({ act: "password", rekey: true, chain: chainAfter(later, change) }), change)).toEqual({ act: "replace", text: t.replace });
+    expect(followUp(act({ act: "password", rekey: true, chain: chainAfter(later, change) }), change)).toMatchObject({ act: "replace", text: t.replace });
   });
   it("says nothing without the committed facts, after a kept removal, a failure or a turn-on without a re-key", () => {
     const a = act({ act: "remove", type: "hardware", rekey: true, chain: fresh() });
@@ -470,10 +524,17 @@ describe("the end's next step (followUp)", () => {
     expect(followUp(act({ act: "remove", type: "recovery", rekey: true, chain: fresh() }), done("remove", { rekey: true, after: after([]) }))).toBeNull();
     expect(followUp(act({ act: "remove", type: "recovery", rekey: true, chain: fresh() }), done("remove", { rekey: true, after: after(["AAAA-0002", "AAAA-0003"], false, true) }))).toBeNull();
   });
-  it("offers to add only after a YubiKey's removal: a password's that leaves recovery keys alone says nothing", () => {
+  // The plain-words ruling (2026-11-29): the only password's removal draws
+  // the same bar as the last YubiKey's, and its end offers to add as that
+  // one's does, as its cautious answer said before the press.
+  it("offers to add after a YubiKey's or a password's removal that leaves recovery keys alone, and after no other", () => {
     // A password and two recovery keys; the password removed with a re-key.
     const a = act({ act: "remove", type: "password", rekey: true, chain: fresh() });
-    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0001", "AAAA-0002"], false, true) }))).toBeNull();
+    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0001", "AAAA-0002"], false, true) }))).toMatchObject({ act: "add", key: "addFirst", text: t.addFirst });
+    // A recovery key's removal cannot leave recovery keys alone without a
+    // YubiKey or a password it did not take: nothing to add.
+    const r = act({ act: "remove", type: "recovery", rekey: true, chain: fresh() });
+    expect(followUp(r, done("remove", { rekey: true, after: after(["AAAA-0001", "AAAA-0002"], false, true) }))).toBeNull();
   });
   it("answers a vault left with recovery keys alone first: add again, never change or replace", () => {
     const ch = fresh();
@@ -481,8 +542,8 @@ describe("the end's next step (followUp)", () => {
     // Its enrolment ends where the core ends it: the new key's showing, no
     // prompt, the committed facts set (never Done while the vault is open).
     const recoveryEnd = { kind: "enroll", step: "recovery", promptId: "", after: after(["AAAA-0001", "AAAA-0002", "AAAA-0003"], true, true) };
-    expect(followUp(act({ act: "enroll", type: "recovery", fromFollow: true, chain: ch }), recoveryEnd)).toEqual({ act: "add", text: t.addFirstOn });
-    expect(followUp(act({ act: "enroll", type: "recovery", fromFollow: true, chain: ch }), { ...recoveryEnd, after: after(["AAAA-0001", "AAAA-0002", "AAAA-0003"], false, true) })).toEqual({ act: "add", text: t.addFirst });
+    expect(followUp(act({ act: "enroll", type: "recovery", fromFollow: true, chain: ch }), recoveryEnd)).toMatchObject({ act: "add", text: t.addFirstOn });
+    expect(followUp(act({ act: "enroll", type: "recovery", fromFollow: true, chain: ch }), { ...recoveryEnd, after: after(["AAAA-0001", "AAAA-0002", "AAAA-0003"], false, true) })).toMatchObject({ act: "add", text: t.addFirst });
     // Not before that end.
     expect(followUp(act({ act: "enroll", type: "recovery", fromFollow: true, chain: ch }), { ...recoveryEnd, step: "deriving" })).toBeNull();
     // The same enrolment begun from the page offers nothing: the Vault page's own line says to add one.
@@ -495,8 +556,8 @@ describe("the end's next step (followUp)", () => {
   });
   it("says the press retries the clearing first while the retirement is owed", () => {
     const a = act({ act: "remove", type: "hardware", rekey: true, chain: fresh() });
-    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0001", "AAAA-0002"]), retireError: "io" }))).toEqual({ act: "replace", text: t.replace + t.retryFirst });
-    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0001"]), retireError: "io" }))).toEqual({ act: "replace", text: t.replaceOne + t.retryFirst });
+    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0001", "AAAA-0002"]), retireError: "io" }))).toMatchObject({ act: "replace", text: t.replace + t.retryFirst });
+    expect(followUp(a, done("remove", { rekey: true, after: after(["AAAA-0001"]), retireError: "io" }))).toMatchObject({ act: "replace", text: t.replaceOne + t.retryFirst });
   });
   it("reads a core's null list of recovery keys as none", () => {
     expect(followUp(act({ act: "password", rekey: true, chain: fresh() }), done("password", { rekey: true, after: after(null, true) }))).toBeNull();
@@ -537,7 +598,7 @@ describe("the idle time the replacement's ready line names (replaceMinutes)", ()
     expect(replaceMinutes({ idleEffectiveMinutes: 30 })).toBe(30);
     const stored60 = { idleMinutes: 60, idleEffectiveMinutes: 10 };
     expect(replaceMinutes(stored60)).toBe(10);
-    expect(dialogCopy.replaceRecoveryKeys.ready(replaceMinutes(stored60), 2)).toContain("Enfold locks after 10 minutes without input");
+    expect(dialogCopy.replaceRecoveryKeys.readyNote(replaceMinutes(stored60))).toContain("if Enfold locks after 10 minutes idle");
   });
   it("falls back to the default only while the status names no number", () => {
     expect(replaceMinutes({ idleEffectiveMinutes: 0 })).toBe(10);
@@ -640,22 +701,23 @@ describe("a replacement's receipt and its end (pairRows, replaceBackupItems)", (
     expect(pairRows({ oldIds: ["AAAA-0001"], newIds: ["51D0-77AA"] }, slots)[0].label).toBe("Safe");
     expect(pairRows({ oldIds: null, newIds: null }, slots)).toEqual([]);
   });
-  it("says to destroy the replaced sheets once the new backup opens, when it was written", () => {
-    expect(replaceBackupItems({ kind: "replace", backedUp: true, keepCount: 2 })).toEqual([{ tone: "plain", text: replaceCopy.backedUp }]);
-    expect(replaceBackupItems({ kind: "replace", backedUp: true, keepCount: 1 })).toEqual([{ tone: "plain", text: replaceCopy.backedUpOne }]);
+  it("keeps the old sheets until the new backup opens, when it was written", () => {
+    expect(replaceBackupItems({ kind: "replace", backedUp: true, keepCount: 2 })).toEqual([{ tone: "plain", text: replaceCopy.backedUpKeep }]);
+    expect(replaceBackupItems({ kind: "replace", backedUp: true, keepCount: 1 })).toEqual([{ tone: "plain", text: replaceCopy.backedUpKeepOne }]);
   });
-  it("bars that no backup holds the new keys when none was asked for", () => {
-    expect(replaceBackupItems({ kind: "replace", keepCount: 2 })).toEqual([{ tone: "attention", text: replaceCopy.noBackup }]);
-    expect(replaceBackupItems({ kind: "replace", keepCount: 1 })).toEqual([{ tone: "attention", text: replaceCopy.noBackupOne }]);
+  it("bars that no backup holds the new keys when none was asked for, with Export backup…", () => {
+    expect(replaceBackupItems({ kind: "replace", keepCount: 2 })).toEqual([{ tone: "attention", text: replaceCopy.noBackupKeep, exports: true }]);
+    expect(replaceBackupItems({ kind: "replace", keepCount: 1 })).toEqual([{ tone: "attention", text: replaceCopy.noBackupKeepOne, exports: true }]);
+    expect(replaceCopy.noBackupKeep).toBe("No backup holds the new keys yet; keep the old sheets until one does, then destroy them.");
   });
-  it("says why a backup failed, then when to destroy the replaced sheets", () => {
+  it("says why a backup failed on the bar, with Export backup…, then keeps the old sheets", () => {
     expect(replaceBackupItems({ kind: "replace", backupError: "file.exists", keepCount: 1 })).toEqual([
-      { tone: "attention", text: ceremonyCopy.backupNotSaved(codeText("file.exists")) },
-      { tone: "plain", text: replaceCopy.afterFailedBackupOne },
+      { tone: "attention", text: ceremonyCopy.backupNotSavedBar(codeText("file.exists")), exports: true },
+      { tone: "plain", text: replaceCopy.failedKeepOne },
     ]);
   });
-  it("leaves a backup the retirement held back to the retirement's bar, then says none holds the new keys", () => {
-    expect(replaceBackupItems({ kind: "replace", backupError: "vault.retire_owed", keepCount: 2 })).toEqual([{ tone: "attention", text: replaceCopy.noBackup }]);
+  it("leaves the one bar to the retirement where it held the backup back, the old sheets kept on a plain line", () => {
+    expect(replaceBackupItems({ kind: "replace", backupError: "vault.retire_owed", keepCount: 2 })).toEqual([{ tone: "plain", text: replaceCopy.noBackupKeep }]);
   });
   it("says nothing of the kind for another act", () => {
     expect(replaceBackupItems({ kind: "remove", backedUp: true })).toEqual([]);
@@ -679,15 +741,26 @@ describe("a failed act's captions (failedNotes)", () => {
 });
 
 describe("the end's bars (retireBar, backupBar)", () => {
-  it("says what the file still holds, why, what waits, and the backup too when it waits", () => {
+  it("says what a copy taken now opens with and that Enfold tries again, the held acts behind Why?, and the backup when it waits", () => {
     const bar = retireBar({ kind: "remove", rekey: true, retireError: "io", backupError: "vault.retire_owed" });
-    expect(bar).toBe(
-      `The vault file still holds its state from before this change: a copy of it taken now still opens with the unlock method removed. ${codeText("io")} Until Enfold has cleared it, ${retireHeld} The backup you asked for waits too.`,
-    );
+    expect(bar).toEqual({
+      text: "The vault file's old state is not cleared: a copy taken now still opens with the removed unlock method. Enfold tries again at each change.",
+      why: `${codeText("io")} Until it has, changes to unlock methods, re-keying, backups, and creating, importing, forgetting, restoring or deleting archives wait. Archives open as usual.`,
+      backupWaits: true,
+    });
+    expect(retireBar({ kind: "remove", rekey: true, retireError: "io" })?.backupWaits).toBe(false);
     expect(retireBar({ kind: "remove", rekey: true })).toBeUndefined();
   });
+  it("words the bar by what is left: nothing withdrawn, or only earlier lists of archives", () => {
+    expect(retireBar({ kind: "enroll", retireError: "io" })?.text).toBe(ceremonyCopy.retireNothing);
+    expect(retireBar({ kind: "entangle", retireError: "io", after: { entangled: false } })?.text).toBe(ceremonyCopy.retireNothing);
+    expect(retireBar({ kind: "remove", rekey: true, retireError: "io", retireRemnant: true })?.text).toBe(ceremonyCopy.retireRemnant(true));
+    expect(retireBar({ kind: "remove", rekey: false, retireError: "io", retireRemnant: true })?.text).toBe(ceremonyCopy.retireRemnant(false));
+    expect(retireBar({ kind: "replace", keepCount: 1, retireError: "io" })?.text).toContain("still opens with the replaced recovery key.");
+    expect(retireBar({ kind: "toToken", rekey: true, retireError: "io" })?.text).toContain("still opens with the password alone.");
+  });
   it("bars a backup not saved, but not one the retirement held back, nor a replacement's", () => {
-    expect(backupBar({ kind: "remove", backupError: "io" })).toBe(ceremonyCopy.backupNotSaved(codeText("io")));
+    expect(backupBar({ kind: "remove", backupError: "io" })).toBe(`The backup was not saved: ${codeText("io")}`);
     expect(backupBar({ kind: "remove", backupError: "vault.retire_owed" })).toBeUndefined();
     expect(backupBar({ kind: "replace", backupError: "io" })).toBeUndefined();
     expect(backupBar({ kind: "remove" })).toBeUndefined();
@@ -701,11 +774,6 @@ describe("the small decisions of the page", () => {
     expect(afterRecoveryProof(d, act({ act: "enroll", type: "token" }))).toBe(false);
     expect(afterRecoveryProof(d, act({ act: "enroll", type: "recovery", withRecoveryKey: true }))).toBe(false);
     expect(afterRecoveryProof({ kind: "enroll", step: "failed" }, act({ act: "enroll", type: "token", withRecoveryKey: true }))).toBe(false);
-  });
-  it("says when a recovery key added with the switch can be shown again", () => {
-    expect(digitsLater(act({ act: "enroll", type: "recovery", withRecoveryKey: true }))).toBe(true);
-    expect(digitsLater(act({ act: "enroll", type: "recovery" }))).toBe(false);
-    expect(digitsLater(null)).toBe(false);
   });
   it("shows the backup's done line on close after an export and after an act that wrote one", () => {
     expect(backupSavedOnClose({ kind: "export", step: "done" })).toBe(true);
@@ -722,17 +790,18 @@ describe("the small decisions of the page", () => {
     // A new kind is never titled as another act.
     expect(ceremonyTitleOf({ kind: "remove" }, 1)).toBe("Remove an unlock method");
   });
-  it("says what to add first on a YubiKey's greyed Remove…, and the rule on the others", () => {
-    expect(removeRule("hardware")).toBe(vaultCopy.ruleYubiKey);
-    expect(removeRule("recovery")).toBe(vaultCopy.rule);
-    // The password's names the switch, on its card (ruled 2026-11-07, E3).
-    expect(removeRule("password")).toBe(vaultCopy.rulePassword);
-    expect(removeRule("password").startsWith(vaultCopy.rule)).toBe(true);
-  });
-  it("says on the last YubiKey's greyed Remove… that a password can follow it (option A)", () => {
-    expect(removeRule("hardware", true)).toBe(vaultCopy.ruleLastYubiKey);
-    expect(removeRule("hardware", false)).toBe(vaultCopy.ruleYubiKey);
-    expect(removeRule("recovery", true)).toBe(vaultCopy.rule);
+  // The plain-words ruling (2026-11-29, rule 8): the way alone, the rule
+  // line under the cards saying the reason.
+  it("says the way first on every greyed Remove…, never the rule", () => {
+    expect(removeRule("hardware")).toBe("Add another YubiKey or a recovery key first.");
+    expect(removeRule("hardware", 0)).toBe(vaultCopy.ruleYubiKey);
+    expect(removeRule("password")).toBe("Add another unlock method first.");
+    expect(removeRule("recovery", 1)).toBe(vaultCopy.rulePassword);
+    expect(removeRule("recovery", 0)).toBe("Add another recovery key first.");
+    for (const t of [vaultCopy.ruleYubiKey, vaultCopy.rulePassword, vaultCopy.ruleRecovery]) {
+      expect(t.split(/\s+/).length, t).toBeLessThanOrEqual(10);
+      expect(t, t).not.toContain(vaultCopy.rule);
+    }
   });
 });
 

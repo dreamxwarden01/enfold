@@ -597,8 +597,8 @@ export function endsWithMore(
   o: { follow?: boolean; nextLine?: boolean } = {},
 ): boolean {
   if (c.step !== CeremonyStep.StepDone) return false;
-  // Switch to a YubiKey…'s Done always says what now opens the vault and
-  // what a loss means (lib/rekey.ts switchEndItems).
+  // Switch to a YubiKey…'s Done stands on the neutral done view whatever it
+  // carries, as it has since it was ruled (2026-11-07).
   if (c.kind === "toToken") return true;
   return !!c.retireError || !!c.backupError || (c.kind === "replace" && !!c.newIds?.length) || !!o.follow || !!o.nextLine;
 }

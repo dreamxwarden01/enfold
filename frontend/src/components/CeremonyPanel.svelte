@@ -42,25 +42,27 @@
   // could pass (its PIN blocked, a key it cannot hold or use) answered by
   // Use another YubiKey (lib/lockscreen anotherAsked), the line that a key
   // made on the YubiKey stays there at every end after it, a cancel after
-  // that drawn as an end (keptAfterCancel), and its Done's lines (lib/rekey
-  // switchEndItems). No backup line anywhere in it.
+  // that drawn as an end (keptAfterCancel), and its Done, its title and its
+  // Next line alone (the plain-words ruling, 2026-11-29). No backup line
+  // anywhere in it.
   import { CeremonyStep, Code, Vault, submitSecret } from "../lib/api";
   import type { CeremonyState } from "../lib/api";
   import { fade } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { getContext, untrack } from "svelte";
   import { store } from "../lib/state.svelte";
-  import { ceremonyCopy, codeText, dialogCopy, doneTitleOf, lockCopy, phaseLeadOf, replaceCopy, retriesText, stepText, switchCopy } from "../lib/strings";
+  import { ceremonyCopy, codeText, commandCopy, dialogCopy, doneTitleOf, lockCopy, phaseLeadOf, replaceCopy, retriesText, stepText, switchCopy, technicalCopy } from "../lib/strings";
   import { motion, delay, FAST, GAP } from "../lib/motion";
   import { NO_TRACK, key as formKey, track } from "../lib/pinform";
   import { NO_HALVES, anotherAsked, blockedMeansOf, choosesVaultPassword, dialogFoot, dialogViewOf, dialogWay, discs, endsWithMore, green, halvesAfter, insertLed, keptAfterCancel, lastTry, mergesPassword, nothingChanged, offersRecoverySwitch, pinLeads, provesFirst, recoverySwitchAt, retriesTone, twoHalves, typedProofLeads } from "../lib/lockscreen";
-  import { afterRecoveryProof, backupBar, failedNotes, pairRows, primaryOf, recoveryNoteOf, replaceBackupItems, retireBar, swapWordsOf, switchEndItems } from "../lib/rekey";
+  import { afterRecoveryProof, backupBar, failedNotes, pairRows, primaryOf, recoveryNoteOf, replaceBackupItems, retireBar, swapWordsOf } from "../lib/rekey";
   import { HeldView } from "../lib/stage.svelte";
   import { DIALOG_HOST } from "../lib/dialogs";
   import type { DialogHost } from "../lib/dialogs";
   import SecretInput from "./SecretInput.svelte";
   import RecoveryInput from "./RecoveryInput.svelte";
   import KeyArt from "./KeyArt.svelte";
+  import Dialog from "./Dialog.svelte";
 
   interface Props {
     c: CeremonyState;
@@ -72,17 +74,20 @@
     // page's button pressed anew. Left out, a failure has Close alone.
     onagain?: () => void;
     // follow: the end's next step (lib/rekey.ts followUp, read by the page
-    // from the act's committed facts and its chain): the sentence, and the
-    // command its button opens. The press closes this dialog and opens the
-    // next act's.
+    // from the act's committed facts and its chain): the Next line, and the
+    // command its button opens, the foot's accent. The press closes this
+    // dialog and opens the next act's.
     follow?: { text: string; label: string; onpress: () => void };
     // onrecovery: Use recovery key instead, which the page passes for every
     // act it can begin again proved by a recovery key; drawn only while
     // offersRecoverySwitch holds. The page cancels this ceremony and begins
     // the act again with a recovery key.
     onrecovery?: () => void;
+    // onexport: Export backup… on an end's bar (the plain-words ruling,
+    // 2026-11-29): the page closes this dialog and begins the export.
+    onexport?: () => void;
   }
-  let { c, onclose, onagain, follow, onrecovery }: Props = $props();
+  let { c, onclose, onagain, follow, onrecovery, onexport }: Props = $props();
 
   // The dialog this panel stands in (Dialog.svelte): its foot band and its
   // green are lent to the panel while it is mounted.
@@ -103,7 +108,11 @@
     const next = halvesAfter(untrack(() => halves), c);
     if (next !== halves) halves = next;
   });
-  const lineShown = $derived(twoHalves(c.kind));
+  // The halves stand while the act runs, not at its Done: the end says
+  // what changed and what is next, never the proof order again (the
+  // plain-words ruling, 2026-11-29, rule 5; its Done view of the switch is
+  // the title, the Next line and the buttons).
+  const lineShown = $derived(twoHalves(c.kind) && c.step !== CeremonyStep.StepDone);
   const halfStates = $derived(discs(2, halves.phase));
   const second = $derived(twoHalves(c.kind) && halves.phase >= 1);
 
@@ -339,7 +348,8 @@
   // 2026-10-27): a replacement's receipt and what its backup did, a
   // retirement that did not land, a backup that was not saved, the next
   // step, the line after an enrolment proved with the switch.
-  const ends = $derived([...switchEndItems(c, store.slots.filter((s) => s.type === "recovery").length), ...replaceBackupItems(c)]);
+  const ends = $derived(replaceBackupItems(c));
+  let whyOpen = $state(false);
   const retire = $derived(retireBar(c));
   const backupNotSaved = $derived(backupBar(c));
   // The recovery view's note, by why a recovery key proves it (lib/rekey.ts
@@ -577,23 +587,29 @@
                   {#each rows as r, i (i)}<dt>{r.label}</dt><dd>{r.text}</dd>{/each}
                 </dl>
               {/if}
+              <!-- The plain-words ruling (2026-11-29): at most one bar, each
+                   with its button — Export backup… where the backup was not
+                   saved or no backup holds the new keys, Why? where the
+                   clearing did not finish, the held acts behind it — then a
+                   note, then the Next line, whose command is the foot's
+                   accent. -->
               {#each ends as item, i (i)}
                 {#if item.tone === "attention"}
-                  <div class="bar attention"><svg class="i"><use href="#i-warn" /></svg><span>{item.text}</span></div>
+                  {@render endBar(item.exports ? "#i-backup" : "#i-warn", item.text, item.exports)}
                 {:else}
                   <p>{item.text}</p>
                 {/if}
               {/each}
-              {#if retire}<div class="bar attention"><svg class="i"><use href="#i-warn" /></svg><span>{retire}</span></div>{/if}
-              {#if backupNotSaved}<div class="bar attention"><svg class="i"><use href="#i-backup" /></svg><span>{backupNotSaved}</span></div>{/if}
-              {#if follow}
-                <!-- The cure is a command, so a button (APP.md §6, Controls),
-                     beside the sentence that says when it is needed. -->
-                <div class="infoline follow">
-                  <svg class="i"><use href="#i-info" /></svg>
-                  <div class="said"><span>{follow.text}</span><button type="button" class="btn sm" onclick={follow.onpress}>{follow.label}</button></div>
+              {#if retire}
+                <div class="bar attention">
+                  <svg class="i"><use href="#i-warn" /></svg>
+                  <span class="grow">{retire.text}</span>
+                  <button type="button" class="btn link" onclick={() => (whyOpen = true)}>{technicalCopy.why}</button>
                 </div>
+                {#if retire.backupWaits}<p>{ceremonyCopy.backupWaits}</p>{/if}
               {/if}
+              {#if backupNotSaved}{@render endBar("#i-backup", backupNotSaved, true)}{/if}
+              {#if follow}<p>{follow.text}</p>{/if}
               {#if nextLine}<p>{ceremonyCopy.afterRecoveryProof}</p>{/if}
             </div>
           {/if}
@@ -668,6 +684,29 @@
   <p class="said-aloud" aria-live="polite">{saidAloud}</p>
 </div>
 
+<!-- An end's bar with Export backup… as its button where it has one (the
+     plain-words ruling, 2026-11-29): the press closes this dialog and
+     begins the export, as a next step's button does. -->
+{#snippet endBar(icon: string, text: string, exports?: boolean)}
+  <div class="bar attention">
+    <svg class="i"><use href={icon} /></svg>
+    <span class="grow">{text}</span>
+    {#if exports && onexport}<button type="button" class="btn sm" onclick={onexport}>{commandCopy.exportBackup}</button>{/if}
+  </div>
+{/snippet}
+
+{#if whyOpen && retire}
+  <!-- Why changes wait: the code's own line and the acts held meanwhile,
+       behind the bar's Why? as the Tampered bar's is (TamperedBar). Close
+       is its one action, so the backdrop closes it too. -->
+  <Dialog title={ceremonyCopy.retireWhyTitle} onclose={() => (whyOpen = false)} dismissable>
+    <p>{retire.why}</p>
+    {#snippet actions()}
+      <button type="button" class="btn accent" onclick={() => (whyOpen = false)}>{dialogCopy.close}</button>
+    {/snippet}
+  </Dialog>
+{/if}
+
 <!-- Use recovery key instead (ruled 2026-11-06, R3): a standard button, the
      supporting one beside the foot's accent, start-aligned under what it
      follows, with the glyph the Vault page's recovery-key row wears; the
@@ -692,6 +731,11 @@
       <button type="button" class="btn accent" onclick={useAnother} use:takeFocus>{switchCopy.another}</button>
     {:else if b === "again"}
       <button type="button" class="btn accent" onclick={again}>{lockCopy.startAgain}</button>
+    {:else if b === "close" && follow && shown === "done"}
+      <!-- The Next line's command is the end's accent, Close beside it
+           (the plain-words ruling, 2026-11-29): one accent on the view. -->
+      <button type="button" class="btn accent" onclick={follow.onpress}>{follow.label}</button>
+      <button type="button" class="btn" onclick={onclose}>{dialogCopy.close}</button>
     {:else if b === "close"}
       <button type="button" class="btn accent" onclick={onclose}>{dialogCopy.close}</button>
     {:else}
@@ -742,7 +786,4 @@
   /* An end's items: under the centred check and title, at the view's
      full width and read from the left, 12 apart (APP.md §6). */
   .ends { align-self: stretch; display: flex; flex-direction: column; gap: var(--s3); text-align: left; }
-  /* The next step's line: its sentence, and under it the command's button
-     at its own width. */
-  .follow .said { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); min-width: 0; }
 </style>

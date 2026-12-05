@@ -262,7 +262,8 @@ read false while the vault is not unlocked, or with no backup recorded:
 
 Vault.InspectFile answers "rekeyed" from POST /mock/state {"fileRekeyed":
 true} (false by default): the file is this vault's at a key it has since
-replaced.
+replaced; and "vaultMatches" from {"fileMatches": false} (true by default):
+the file is a backup of another vault.
 
 The Archive page's copy_mismatch note (the fingerprint names this copy):
 POST /mock/state {"stat": {"copyMismatch": true}} before the archive is
@@ -752,6 +753,9 @@ state = {
     # Vault.InspectFile's rekeyed (FileInfo.Rekeyed): the file is this
     # vault's, made before the vault was last re-keyed.
     "fileRekeyed": False,
+    # Vault.InspectFile's vaultMatches (FileInfo.VaultMatches): false, the
+    # file is another vault's.
+    "fileMatches": True,
 }
 
 # Scenes the lock screen cannot reach on its own here (the mock dispatches
@@ -4256,7 +4260,7 @@ METHODS = {
     3747209322: lambda a: None,                                 # keys.ChangeEntangledPassword (the same)
     3774546620: last_export_at,                                 # vault.LastExportAt (backup.at)
     2057616059: backup_status,                                  # vault.BackupStatus (APP.md 13)
-    3319062579: lambda a: {"path": a[0], "kind": "backup", "modifiedAt": NOW - 90000, "vaultMatches": True, "slotCount": 1, "hardware": 0, "password": 0, "recovery": 1, "newer": False,
+    3319062579: lambda a: {"path": a[0], "kind": "backup", "modifiedAt": NOW - 90000, "vaultMatches": bool(state.get("fileMatches", True)), "slotCount": 1, "hardware": 0, "password": 0, "recovery": 1, "newer": False,
                            "recoverySlots": [{"recipientId": "03" * 16, "label": "Recovery key - printed, in the safe", "createdAt": NOW - 600000}], "generation": 4,
                            "rekeyed": bool(state.get("fileRekeyed"))},  # vault.InspectFile
     # The Archives page as the inspector, and the merge (APP.md 13).

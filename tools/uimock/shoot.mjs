@@ -26,6 +26,26 @@
 //     12 px, an arrow at each end and a thumb between them (15 px, as
 //     headless Edge's own bar measured before the app drew its own).
 //
+// In those four looks it also points at the Vault page's 'i' beside the
+// password setting by a real mouse move, with no click, and exits with 1
+// unless its flyout stands at full opacity once faded in, reads
+// strings.ts passwordInfo and takes no pointer; 400 ms after the pointer
+// has left it, is gone or stands at opacity 0, not open (no data-popover)
+// and taking no pointer; and is gone from the document within 2 s (the
+// 'i' on hover, ruled 2026-12-06). The leaving is polled, never raced
+// against the flyout's own timer.
+//
+// Last, in light, it opens Create a vault from the first-run lock stage
+// (the mock's vault state "none") and exits with 1 unless the password
+// with every YubiKey starts ticked, is taken off by one press with nothing
+// asked, the line under the tick reads strings.ts entangleHint and then
+// entangleOff, and a second opening starts ticked again (the password on
+// by default, ruled 2026-12-06); and unless, at the window's first size,
+// the dialog with the YubiKey's card open does not scroll, ticked or not,
+// and keeps at least 16 px to spare ticked, its tick's label, the line
+// under the tick and the Next line each stand on one line, and the two
+// password fields stand side by side (the fit, ruled 2026-12-06).
+//
 // Usage, after npm run build in frontend/ (the mock serves frontend/dist):
 //
 //   node tools/uimock/shoot.mjs --out <dir> --profile <dir> --mock-port <port> --cdp-port <port>
@@ -36,10 +56,12 @@
 // repository must pass (the repository's own copy finds it). It writes,
 // under <dir>: lock-, archives- and files-<look>.png for the looks light,
 // dark, forced-black and forced-white, and lock-<look>.png for
-// forced-black-light-setting and forced-white-dark-setting;
+// forced-black-light-setting and forced-white-dark-setting; vault-tip-<look>.png
+// for the four looks, the 'i''s flyout shown; create-ticked-light.png and
+// create-unticked-light.png, the password tick on and off;
 // mark-zoom-<look>.png and scrollbar-zoom-<look>.png, enlarged so each
 // device pixel shows; and tour.json, the measurements.
-import { writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { launch, startMock, strokeProfile, sleep, REPO } from "./cdp.mjs";
 
@@ -64,6 +86,21 @@ const [W, H] = (A.size || "1086x694").split("x").map(Number);
 const now = Math.floor(Date.now() / 1000);
 const ROW = `tbody tr[data-id="${"a1".repeat(16)}"]`; // Photos 2024 on the Archives page
 const LIST = ".file-split .tablewrap"; // the archive's file list, beside the preview pane
+// The Vault page's 'i' beside the password setting, its name and its
+// paragraph as frontend/src/lib/strings.ts holds them, and what its flyout
+// shows when it stands.
+const STRINGS = readFileSync(path.join(ROOT, "frontend", "src", "lib", "strings.ts"), "utf8");
+const copy = (key) => {
+  const m = STRINGS.match(new RegExp(`^\\s*${key}: ("(?:[^"\\\\]|\\\\.)*"),\\r?$`, "m"));
+  if (!m) throw new Error(`strings.ts holds no ${key}`);
+  return JSON.parse(m[1]);
+};
+const TIP = { name: copy("passwordInfoName"), text: copy("passwordInfo") };
+// The first unlock method's password tick, as strings.ts words it.
+const PW = { createVault: copy("createVault"), entangleHint: copy("entangleHint"), entangleOff: copy("entangleOff") };
+const TIP_B = `.itip-b[aria-label=${JSON.stringify(TIP.name)}]`;
+const FLY = `(() => { const f = document.querySelector(".itip-fly"); if (!f) return null;
+  const cs = getComputedStyle(f); return { text: f.textContent, opacity: +cs.opacity, pointer: cs.pointerEvents, popover: f.hasAttribute("data-popover") }; })()`;
 // The lock stage's mark: fork D's 96 px folded sheet, Sheet(96) cropped to
 // 96 x 72 (Art.svelte, held to internal/brand by art_test.go). It replaced
 // the header's 20 px i-mark, which went with the brand row (2026-11-01).
@@ -207,7 +244,24 @@ function lineProblems(name, l) {
 
 const mock = await startMock({ port: +A["mock-port"], root: ROOT });
 let p;
-const tour = { size: [W, H], scale: SCALE, looks: {} };
+const tour = { size: [W, H], scale: SCALE, looks: {}, mockRetries: [] };
+// The mock's own posts (state, preview), tried up to three times when the
+// connection itself fails: under load one post failed so in 10 runs
+// (2026-12-06, "fetch failed" while staging a look; server.py listens
+// with socketserver's default queue of 5). A post sets state and is safe
+// to repeat; every retry is kept in tour.json.
+const post = mock.post.bind(mock);
+mock.post = async (route, body) => {
+  for (let i = 0; ; i++) {
+    try {
+      return await post(route, body);
+    } catch (e) {
+      if (i >= 2 || !/fetch failed/.test(String(e))) throw e;
+      tour.mockRetries.push({ route, cause: String((e.cause && (e.cause.code || e.cause.message)) || e.cause || e) });
+      await sleep(250);
+    }
+  }
+};
 const problems = [];
 try {
   p = await launch({ port: +A["cdp-port"], profile: A.profile, scale: SCALE, width: W, height: H });
@@ -261,6 +315,7 @@ try {
     await p.screenshot(path.join(OUT, `mark-zoom-${look.name}.png`), MARK, { pad: 2, zoom: 6 });
     r.snap = await p.snapCheck();
     if (r.snap.whole === false) problems.push(`${look.name}: SVG boxes do not land on whole device pixels: ${JSON.stringify(r.snap.boxes)}`);
+
     if (look.lockOnly) continue;
 
     // The Archives page.
@@ -309,9 +364,137 @@ try {
       }
     }
     if (m.scrollTop <= 0) problems.push(`${look.name}: the wheel did not scroll the list`);
+
+    // The Vault page's 'i' beside the password setting, shown by pointing
+    // at it and gone when the pointer leaves (ruled 2026-12-06, in the real
+    // window): a real mouse move, no click, then the fade's end. The Vault
+    // is the rail's second page; the open archive's own row stands between.
+    await park(p);
+    await p.ev(`[...document.querySelectorAll(".rail-item:not(.rail-child)")].filter((b) => b.offsetParent)[1].click()`);
+    await p.waitFor(TIP_B);
+    await p.ev(`document.querySelector(${JSON.stringify(TIP_B)}).scrollIntoView({ block: "center" })`);
+    await sleep(300);
+    await p.hover(TIP_B, { steps: 3 });
+    await sleep(400);
+    const tip = await p.ev(FLY);
+    r.tip = { shown: tip };
+    await p.screenshot(path.join(OUT, `vault-tip-${look.name}.png`));
+    if (!tip) problems.push(`${look.name}: pointing at the Vault page's 'i' showed no flyout`);
+    else {
+      if (tip.text !== TIP.text) problems.push(`${look.name}: the 'i''s flyout reads ${JSON.stringify(tip.text)}, not strings.ts passwordInfo`);
+      if (tip.opacity !== 1) problems.push(`${look.name}: the 'i''s flyout stands at opacity ${tip.opacity} once faded in, not 1`);
+      if (tip.pointer !== "none") problems.push(`${look.name}: the 'i''s flyout takes the pointer (pointer-events ${tip.pointer})`);
+    }
+    // The pointer leaves: 400 ms on, the flyout is gone or stands at
+    // opacity 0, not open and taking no pointer (the layer's promise);
+    // then it is polled until it has left the document, within 2 s.
+    await park(p);
+    const leftAt = Date.now();
+    await sleep(400);
+    r.tip.left = await p.ev(FLY);
+    const l = r.tip.left;
+    if (l && (l.opacity !== 0 || l.popover || l.pointer !== "none")) problems.push(`${look.name}: 400 ms after the pointer left the 'i', its flyout still stands (opacity ${l.opacity}, ${l.popover ? "open" : "not open"}, pointer-events ${l.pointer})`);
+    let still = l;
+    while (still && Date.now() - leftAt < 2000) {
+      await sleep(50);
+      still = await p.ev(FLY);
+    }
+    r.tip.goneMs = still ? null : Date.now() - leftAt;
+    if (still) problems.push(`${look.name}: the 'i''s flyout is still in the document 2 s after the pointer left it`);
+  }
+
+  // The password with every YubiKey, on by default (ruled 2026-12-06):
+  // Create a vault opens with the tick ticked, the line under it the
+  // vault's reach once the YubiKey's card is chosen; one real press takes
+  // it off, with nothing asked, and the line under it then says what is
+  // given up; Escape and a second opening start ticked again. Once, in
+  // light, after the looks, because the first-run state it stages stays in
+  // the mock; the cards are the same in every look, and the vitest suites
+  // pin each dialog.
+  {
+    await p.setTheme("light");
+    await p.setForcedColors(null, { theme: "system" });
+    const TICK = ".dialog .tick input[type=checkbox]";
+    const pw = async () => p.ev(`(() => { const b = document.querySelector(${JSON.stringify(TICK)}); if (!b) return null;
+      const d = document.getElementById(b.getAttribute("aria-describedby") || "");
+      return { checked: b.checked, line: d ? d.textContent : null, asked: document.querySelectorAll(".dialog").length > 1 }; })()`);
+    // The fit at the window's first size (ruled 2026-12-06): the dialog
+    // body's height against the most the dialog may take, and the lines
+    // counted by where their words stand.
+    const fit = async () => p.ev(`(() => {
+      const body = document.querySelector(".dialog-body"); const dlg = body && body.closest(".dialog");
+      if (!body || !dlg) return null;
+      const lines = (el) => { if (!el) return null; const mids = new Set(); const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = w.nextNode(); n; n = w.nextNode()) { if (!n.textContent.trim()) continue; const g = document.createRange(); g.selectNodeContents(n);
+          for (const q of g.getClientRects()) if (q.width > 0.5) mids.add(Math.round((q.top + q.bottom) / 2)); }
+        return mids.size; };
+      const room = parseFloat(getComputedStyle(dlg).maxHeight) - (dlg.getBoundingClientRect().height - body.clientHeight);
+      const tops = (sel) => [...document.querySelectorAll(sel)].map((e) => Math.round(e.getBoundingClientRect().top));
+      const ins = tops(".dialog .pair input"), labs = tops(".dialog .pair label");
+      return { sh: body.scrollHeight, ch: body.clientHeight, spare: Math.floor(room - body.scrollHeight),
+        tick: lines(document.querySelector(".dialog .tick label")), hint: lines(document.querySelector(".dialog .tickhint")),
+        next: lines(document.querySelector(".dialog .next")),
+        sideBySide: ins.length === 2 ? ins[0] === ins[1] && labs.length === 2 && labs[0] === labs[1] : null };
+    })()`);
+    const openCreate = async () => {
+      // A dialog closed by Escape leaves the document once its fade ends;
+      // until then the tick read here would be the closing dialog's.
+      for (let i = 0; i < 60 && (await p.ev(`!!document.querySelector(".dialog")`)); i++) await sleep(50);
+      await p.ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(PW.createVault)}).click()`);
+      await p.waitFor(TICK);
+      await sleep(400);
+    };
+    const r = (tour.password = {});
+    // First run, no vault yet: the lock stage's own Create a vault.
+    await mock.state({ vault: { state: "none" } });
+    await p.goto(mock.url, { waitFor: "button.btn.accent.wide" });
+    await sleep(300);
+    await openCreate();
+    // No card is chosen as the dialog opens; the YubiKey's card, chosen
+    // by a real press on its head, shows the tick.
+    const head = await p.measure(".dialog .mcard:first-child .mhead");
+    await p.click(head.css.x + 24, head.css.y + head.css.height / 2);
+    await sleep(600);
+    r.opened = await pw();
+    r.fitTicked = await fit();
+    await p.screenshot(path.join(OUT, `create-ticked-light.png`));
+    const box = await p.measure(TICK);
+    await p.click(box.css.x + box.css.width / 2, box.css.y + box.css.height / 2);
+    await sleep(400);
+    r.unticked = await pw();
+    r.fitUnticked = await fit();
+    await p.screenshot(path.join(OUT, `create-unticked-light.png`));
+    await p.key("Escape", "Escape", 27);
+    await sleep(400);
+    await openCreate();
+    r.reopened = await pw();
+    await p.key("Escape", "Escape", 27);
+    await sleep(400);
+    const o = r.opened, u = r.unticked, a = r.reopened;
+    if (!o || !o.checked) problems.push(`create: Create a vault opened with the password tick off (${JSON.stringify(o)})`);
+    else if (o.line !== PW.entangleHint) problems.push(`create: the ticked line reads ${JSON.stringify(o.line)}, not strings.ts entangleHint`);
+    if (!u || u.checked) problems.push(`create: one press did not take the password tick off (${JSON.stringify(u)})`);
+    else {
+      if (u.line !== PW.entangleOff) problems.push(`create: the unticked line reads ${JSON.stringify(u.line)}, not strings.ts entangleOff`);
+      if (u.asked) problems.push(`create: taking the password tick off asked something`);
+    }
+    if (!a || !a.checked) problems.push(`create: Create a vault opened a second time with the password tick off (${JSON.stringify(a)})`);
+    const ft = r.fitTicked, fu = r.fitUnticked;
+    if (!ft) problems.push("create: the ticked dialog could not be measured");
+    else {
+      if (ft.sh > ft.ch) problems.push(`create: the dialog scrolls with the YubiKey's card open and ticked (${ft.sh} in ${ft.ch})`);
+      if (ft.spare < 16) problems.push(`create: the ticked dialog keeps ${ft.spare} px to spare, not 16`);
+      for (const k of ["tick", "hint", "next"]) if (ft[k] !== 1) problems.push(`create: the ${k === "tick" ? "tick's label" : k === "hint" ? "line under the tick" : "Next line"} takes ${ft[k]} lines, not 1`);
+      if (ft.sideBySide !== true) problems.push(`create: the two password fields do not stand side by side (${JSON.stringify(ft.sideBySide)})`);
+    }
+    if (!fu) problems.push("create: the unticked dialog could not be measured");
+    else {
+      if (fu.sh > fu.ch) problems.push(`create: the dialog scrolls with the tick off (${fu.sh} in ${fu.ch})`);
+      if (fu.hint !== 1) problems.push(`create: the unticked line takes ${fu.hint} lines, not 1`);
+    }
   }
 } catch (e) {
-  problems.push(String((e && e.stack) || e));
+  problems.push(String((e && e.stack) || e) + (e && e.cause ? ` (cause: ${String(e.cause.code || e.cause.message || e.cause)})` : ""));
 } finally {
   tour.problems = problems;
   mkdirSync(OUT, { recursive: true });

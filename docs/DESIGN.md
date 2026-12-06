@@ -104,9 +104,9 @@ PIV applet later costs one new `slot_type` and one new `alg_id` — the format a
 
 It does give the entangled password a second, independent justification alongside EUCLEAK: it is
 the last line of defence under both "the hardware assumption failed" and "elliptic curves failed".
-That makes it the right thing to recommend for high-value containers — though still not to enable
-by default, since a mandatory high-friction ritual gets defeated by users shortening or removing
-the password, which is worse than not offering it.
+Since 2026-12-06 it is **on by default and marked recommended**; one tick turns it off. The
+statements of December 2026 made "elliptic curves failed" more than a future machine's case
+(`DECISIONS.md` 2026-12-06); the old default, off, feared a forced ritual, and none is forced.
 
 **Operational guidance follows from this and belongs in the product**, not only in a document:
 never put the keystore in public cloud storage; encrypt the storage layer with BitLocker (system

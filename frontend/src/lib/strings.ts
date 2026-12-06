@@ -2340,6 +2340,10 @@ export const vaultCopy = {
   // beside a standalone password that is the switch's, whose title says so.
   passwordOn: "On",
   passwordOff: "Off",
+  // Off on a vault that has a YubiKey (ruled 2026-12-06: the password is
+  // recommended with every YubiKey; it read "Off"). A vault with no
+  // YubiKey keeps "Off".
+  passwordOffRecommended: "Off. Turning it on is recommended.",
   passwordOnNext: "On, from the next YubiKey added",
   // Off where every unlock method is a YubiKey, with its button: one
   // password would then stand in front of all of them.
@@ -2599,7 +2603,13 @@ export const lockCopy = {
   finishTitle: "Finish setting up",
   finishLead: (vault: string): string => `Finish setting up ${vault}`,
   finishBody: "The vault opens with its recovery key first; then the unlock method you choose here is added.",
-  entangleTick: "Also require a password with every YubiKey in this vault",
+  // Ticked by default and marked recommended (the owner's ruling, ruled
+  // 2026-12-06; it read "…with every YubiKey in this vault", unticked).
+  // The setting's own name, the one the Vault page's row and its dialogs
+  // use, with the mark, on one line (ruled 2026-12-06, so the create
+  // dialog fits the window's first size): its words "every YubiKey" say
+  // that a YubiKey added later asks for it too.
+  entangleTick: "Password with every YubiKey (recommended)",
   // The touch a cancelled ceremony left on the YubiKey (APP.md §2.2).
   // The primary says what pressing it does: it picks the touch up.
   pendingTouch: "The YubiKey is still blinking from the unlock you cancelled. Continue, or touch it or pull it out to end it.",
@@ -2673,18 +2683,30 @@ export const lockCopy = {
 export const firstMethodCopy = {
   headCreate: "How you will unlock this vault",
   headImport: "How you will unlock it",
+  // The YubiKey's line ranks the cards while it is closed; open, it folds
+  // away as the Password card's does, and the tick carries the card's one
+  // "recommended" (ruled 2026-12-06: the word never stands twice in one
+  // card).
   token: { title: "YubiKey", line: "PIN and touch. Recommended." },
   password: { title: "Password", line: "At least 8 characters." },
   nameYubiKey: "Name this YubiKey",
-  // The tick's hint, shown ticked or not: the switch is the vault's, so
-  // every YubiKey added later inherits it (APP.md §13, FORMAT.md §3.1).
-  entangleHint: "Every YubiKey added later will ask for it too; the recovery key never does.",
+  // The tick's hint while it is ticked, one line (ruled 2026-12-06): the
+  // switch is the vault's, so every YubiKey added later inherits it
+  // (APP.md §13, FORMAT.md §3.1), which the tick's own words "every
+  // YubiKey" now say; the hint keeps the half they do not.
+  entangleHint: "A recovery key never asks for it.",
+  // In the hint's place while the tick is off (ruled 2026-12-06): what is
+  // given up, open and never behind an 'i', since it says what opens the
+  // vault (rule 2).
+  entangleOff: "Without it, a YubiKey and its PIN alone open this vault.",
   passwordField: "Password",
   again: "Type it again",
   // The radio group's refusal when Continue is pressed with no card chosen.
   chooseOne: "Choose a YubiKey or a password.",
   next: {
-    token: "Next: insert the YubiKey, enter its PIN and touch it. Then your recovery key is shown once.",
+    // One line, in the adopted backup's grammar (ruled 2026-12-06; it was
+    // two sentences on two lines).
+    token: "Next: the YubiKey's PIN and a touch, then your recovery key, shown once.",
     password: "Next: your recovery key is shown once.",
   },
   // An adopted backup opens with its own recovery key before anything is

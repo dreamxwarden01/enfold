@@ -23,7 +23,7 @@
 //   fails as a rendered one would (plainwords.hidden.test.ts).
 //
 // Open is what stands without a press: the rendered text less every
-// InfoTip (its glyph, its live region and its flyout), every title
+// InfoTip (its glyph, its role-tooltip paragraph and its flyout), every title
 // attribute, everything aria-hidden or inert, the half of a pending label
 // that is off, and the panel's words said aloud only; a field's
 // placeholder counts, as the inventory counted it, and of a select only
@@ -36,7 +36,8 @@ import type { FollowUp } from "../lib/rekey";
 import { backupPossible, cautiousLineOf, lastProtector, passwordAlone, primaryOf, questionOf, retireBar } from "../lib/rekey";
 import { addKinds, addOpensOn } from "../lib/lockscreen";
 import { band, keepBand, keepTitle, ways } from "../lib/reveal";
-import { nextLine as firstNext } from "../lib/firstwayin";
+import { ENTANGLE_DEFAULT, nextLine as firstNext, tickHint } from "../lib/firstwayin";
+import { PASSWORD_RULE } from "../lib/validate";
 import { date, dateTime } from "../lib/format";
 import { ceremonyCopy, commandCopy, dialogCopy, firstMethodCopy, importCopy, lockCopy, revealCopy, switchCopy, technicalCopy, vaultCopy } from "../lib/strings";
 import SwitchDialog from "./SwitchDialog.svelte";
@@ -636,6 +637,12 @@ export function surfaces(): Seen[] {
   {
     setStore({ slots: R(2), on: true, st: { setupNeeded: true, retiredCopies: 2, retiredPath: "C:/Users/me/AppData/Local/Enfold/retired" }, archives: 3 });
     out.push(readRender(html(KeysPage, {}), seen({ surface: "vault-page", state: "a vault of recovery keys alone, no backup", kind: "page", counted: true })));
+    // The password's row off on a vault that has a YubiKey, and on (ruled
+    // 2026-12-06: off there, the line says turning it on is recommended).
+    for (const on of [false, true]) {
+      setStore({ slots: [Y1, ...R(2)], on, archives: 3 });
+      out.push(readRender(html(KeysPage, {}), seen({ surface: "vault-page", state: on ? "a YubiKey and 2 recovery keys, the password on" : "a YubiKey and 2 recovery keys, the password off", kind: "page" })));
+    }
   }
 
   // vault-titles: the page rendered once per greyed command, the title
@@ -734,33 +741,50 @@ export function surfaces(): Seen[] {
   // lock-rebuild (pickers: the lock screen holds its create dialog in its
   // own state; the cards are FirstWayIn's, the YubiKey's open). Its
   // allowance: the cards' question, the vault's name, the consent tick and
-  // the open card's name and tick.
+  // the open card's name and tick. The tick is on as the dialog opens
+  // (ENTANGLE_DEFAULT, ruled 2026-12-06), so the counted state, the
+  // heaviest, carries the password pair under it; the tick taken off
+  // trades the pair for the line that says what is given up. The open
+  // card's own line folds away (aria-hidden) as the Password card's does
+  // (ruled 2026-12-06), so it is not open text here; rule 9 is read on
+  // the cards as they rank, closed, where both lines stand.
   {
     setStore({ slots: [], st: { state: VaultState.StateNone, missingPath: "C:/Users/me/AppData/Local/Enfold/vault.eks", damaged: true } });
     const Lk = "Lock";
-    const lines: Line[] = [
-      { role: "title", text: lockCopy.rebuildTitle, wire: [Lk, "rebuild ? lockCopy.rebuildTitle : lockCopy.createTitle"] },
-      { role: "label", text: vaultCopy.name, wire: [Lk, '<TextField id="cv-name" label={vaultCopy.name}'] },
-      { role: "label", text: lockCopy.defaultName, wire: [Lk, "let createName = $state(lockCopy.defaultName);"] },
-      { role: "bar", text: `${store.status!.missingPath} ${lockCopy.rebuildBar}`, wire: [Lk, '<span><span class="mono">{st.missingPath}</span> {lockCopy.rebuildBar}</span>'] },
-      { role: "tick", text: lockCopy.rebuildTick, wire: [Lk, "{lockCopy.rebuildTick}</label>"] },
-      { role: "label", text: firstMethodCopy.headCreate, wire: [Lk, "heading={firstMethodCopy.headCreate}"] },
-      { role: "label", text: firstMethodCopy.token.title, wire: ["FirstWayIn", "{firstMethodCopy.token.title}"] },
-      { role: "second", text: firstMethodCopy.token.line, wire: ["FirstWayIn", "{firstMethodCopy.token.line}"] },
-      { role: "label", text: firstMethodCopy.nameYubiKey, wire: ["FirstWayIn", "label={firstMethodCopy.nameYubiKey}"] },
-      { role: "hint", text: dialogCopy.addUnlockMethod.optional, wire: ["FirstWayIn", "hint={dialogCopy.addUnlockMethod.optional}"] },
-      { role: "label", text: dialogCopy.addUnlockMethod.keyPlaceholder, wire: ["FirstWayIn", "placeholder={dialogCopy.addUnlockMethod.keyPlaceholder}"] },
-      { role: "tick", text: lockCopy.entangleTick, wire: ["FirstWayIn", "{lockCopy.entangleTick}</label>"] },
-      { role: "hint", text: firstMethodCopy.entangleHint, wire: ["FirstWayIn", "{firstMethodCopy.entangleHint}</span>"] },
-      { role: "label", text: firstMethodCopy.password.title, wire: ["FirstWayIn", "{firstMethodCopy.password.title}"] },
-      { role: "second", text: firstMethodCopy.password.line, wire: ["FirstWayIn", "{firstMethodCopy.password.line}"] },
-      { role: "next", text: firstNext("token", "create"), wire: ["FirstWayIn", "const next = $derived(nextLine(method, context));"] },
-      { role: "button", text: lockCopy.rebuildPrimary, wire: [Lk, "{rebuild ? lockCopy.rebuildPrimary : lockCopy.createPrimary}"] },
-      { role: "button", text: dialogCopy.cancel, wire: [Lk, "{dialogCopy.cancel}</button>"] },
-    ];
-    const s = seen({ surface: "lock-rebuild", state: "YubiKey chosen", kind: "dialog", counted: true, questions: 1, groups: 3, lines });
-    s.options = [[firstMethodCopy.token.line, firstMethodCopy.password.line]];
-    out.push(s);
+    const rebuild = (state: string, entangle: boolean, counted: boolean) => {
+      const lines: Line[] = [
+        { role: "title", text: lockCopy.rebuildTitle, wire: [Lk, "rebuild ? lockCopy.rebuildTitle : lockCopy.createTitle"] },
+        { role: "label", text: vaultCopy.name, wire: [Lk, '<TextField id="cv-name" label={vaultCopy.name}'] },
+        { role: "label", text: lockCopy.defaultName, wire: [Lk, "let createName = $state(lockCopy.defaultName);"] },
+        { role: "bar", text: `${store.status!.missingPath} ${lockCopy.rebuildBar}`, wire: [Lk, '<span><span class="mono">{st.missingPath}</span> {lockCopy.rebuildBar}</span>'] },
+        { role: "tick", text: lockCopy.rebuildTick, wire: [Lk, "{lockCopy.rebuildTick}</label>"] },
+        { role: "label", text: firstMethodCopy.headCreate, wire: [Lk, "heading={firstMethodCopy.headCreate}"] },
+        { role: "label", text: firstMethodCopy.token.title, wire: ["FirstWayIn", "{firstMethodCopy.token.title}"] },
+        { role: "label", text: firstMethodCopy.nameYubiKey, wire: ["FirstWayIn", "label={firstMethodCopy.nameYubiKey}"] },
+        { role: "hint", text: dialogCopy.addUnlockMethod.optional, wire: ["FirstWayIn", "hint={dialogCopy.addUnlockMethod.optional}"] },
+        { role: "label", text: dialogCopy.addUnlockMethod.keyPlaceholder, wire: ["FirstWayIn", "placeholder={dialogCopy.addUnlockMethod.keyPlaceholder}"] },
+        { role: "tick", text: lockCopy.entangleTick, wire: ["FirstWayIn", "{lockCopy.entangleTick}</label>"] },
+        { role: "hint", text: tickHint(entangle), wire: ["FirstWayIn", "{tickHint(entangle)}</span>"] },
+      ];
+      if (entangle) {
+        lines.push(
+          { role: "label", text: firstMethodCopy.passwordField, wire: ["FirstWayIn", "label={firstMethodCopy.passwordField}"] },
+          { role: "hint", text: PASSWORD_RULE, wire: ["FirstWayIn", "rule={PASSWORD_RULE}"] },
+          { role: "label", text: firstMethodCopy.again, wire: ["FirstWayIn", "label={firstMethodCopy.again}"] },
+        );
+      }
+      lines.push(
+        { role: "label", text: firstMethodCopy.password.title, wire: ["FirstWayIn", "{firstMethodCopy.password.title}"] },
+        { role: "second", text: firstMethodCopy.password.line, wire: ["FirstWayIn", "{firstMethodCopy.password.line}"] },
+        { role: "next", text: firstNext("token", "create"), wire: ["FirstWayIn", "const next = $derived(nextLine(method, context));"] },
+        { role: "button", text: lockCopy.rebuildPrimary, wire: [Lk, "{rebuild ? lockCopy.rebuildPrimary : lockCopy.createPrimary}"] },
+        { role: "button", text: dialogCopy.cancel, wire: [Lk, "{dialogCopy.cancel}</button>"] },
+      );
+      const s = seen({ surface: "lock-rebuild", state, kind: "dialog", counted, questions: 1, groups: 3, lines });
+      s.options = [[firstMethodCopy.token.line, firstMethodCopy.password.line]];
+      return s;
+    };
+    out.push(rebuild("YubiKey chosen", ENTANGLE_DEFAULT, true), rebuild("YubiKey chosen, the password tick taken off", !ENTANGLE_DEFAULT, false));
   }
 
   // The reveals (pickers: the digits, and what follows them, wait for the

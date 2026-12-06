@@ -1848,8 +1848,8 @@ An export must also be **verifiable**: the user needs a way to confirm the file 
 
 The software slots are hybrid X25519 + ML-KEM-1024 (§3.1) and need no further protection. **The
 hardware slot is not, and cannot be in v1**: the PQ operation would have to run on the token, and
-no shipping YubiKey performs ML-KEM. Yubico has shown a prototype, but it does post-quantum
-*signatures* rather than a KEM, and it is not commercial.
+no shipping YubiKey performs ML-KEM. Yubico's next YubiKey does (ML-KEM in PIV, a new secure
+element), but it is a public beta since 2026-11-03, for evaluation and not for production use.
 
 That the constraint is temporary matters, because it argues against contorting the design around
 it. **ML-KEM is asymmetric**, so encapsulation needs only the stored public key — a PQ hardware
@@ -1874,8 +1874,8 @@ Hence the operational guidance, which belongs in the product and not only in thi
    archives, BitLocker To Go for USB and removable backups. Note precisely what this does and does
    not do: **BitLocker is volume-level**, so a file copied to a cloud folder leaves the protected
    volume in the clear. It defends against a stolen laptop or a lost USB stick, not against upload.
-3. Set an **entangled password** on high-value containers. It is the only thing standing between a
-   harvested keystore and a future quantum adversary, which is a far more concrete reason to
+3. Keep the **entangled password**, on by default since 2026-12-06 (`DECISIONS.md`). It is the only
+   thing between a harvested keystore and whoever can undo the curve, a far more concrete reason to
    recommend it than "defence in depth". Since Revision 2 be precise about what it buys: an
    extracted or quantum-recovered `H` alone still opens nothing, but the Argon2id grind over the
    password can be run before the curve is broken (§18.1), so it is the password's entropy,

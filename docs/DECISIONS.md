@@ -7031,3 +7031,93 @@ enrolment's Done view lost its line of steps. *Rebuild the vault* and *Replace t
 copy* still scroll at 1086 by 694, as before. A *Change* begun from a removal's Next button and
 answered "Only I have ever known it" ends with no Next line, the chain's last step unsaid. The
 "i" beside the 16 px section head is drawn at 14 px like the others.
+
+## 2026-12-06 — The 'i' answers the pointer, and the password with every YubiKey starts on
+
+The owner, after the plain-words build in the real window, and on the statements of 2 December:
+the 'i' sits about right, but "pointing at the i should show the tooltip directly, no click
+needed; it needs a fade in and a fade out; when the mouse moves away the tooltip disappears";
+the password with every YubiKey is to be "enabled by default (it can be turned off) and marked
+as recommended"; the hardware slot's move to P-384 may be made now, "study the design first";
+and a post-quantum hardware slot "has to wait for hardware". The page only; the core is
+untouched, so no outside audit ran.
+
+- **The 'i' is a tooltip.** This overturns 2026-12-05's "opened by a click, Enter or Space,
+  never by hover", its native title and its toggletip for Narrator. The flyout shows at once
+  while a mouse pointer is on the 24 by 24 px target and goes when it leaves; it fades, opacity
+  only, on the linear curve of the Vault page's card commands, 160 ms in and 220 ms out (the
+  curve ruled on 2026-11-29 because an eased fade "read as none at all in the real window"),
+  and not at all under reduced motion. Measured in headless Edge with real pointer moves, 42
+  runs over the Vault page and three dialogs at 100, 125 and 150 per cent, light and dark: no
+  click, no delay, both fades linear at their durations. Nothing at rest moved: the glyph, its
+  line and its target measure as they did at e01d39f at all three scales.
+- **Where the owner did not speak, the lead decided, and these are for the owner's eye.** No
+  delay before it shows. The flyout takes no pointer, as the app's own tooltip takes none, so
+  moving onto it is leaving. A mouse press on the 'i' does nothing: it neither hides the flyout
+  nor pins it. Keyboard focus shows it and blur hides it. Esc hides it and is spent there while
+  the 'i' holds the focus; with the focus elsewhere Esc hides it and goes on, as past the app's
+  own tooltip. A touch or a pen shows it with a tap. A dialog that opens under a resting pointer
+  shows nothing until the pointer moves. For Narrator it is a real tooltip: the paragraph in a
+  `role="tooltip"` element that is always in the document, the button described by it, read
+  once on focus. One box at a time, an 'i''s flyout or the app's own tooltip (`lib/tip.ts`
+  `claimScreen`). The flyout leaves the layer when its fade ends, and by a timer of the fade's
+  own length when the fade's event comes late or never.
+- **The password with every YubiKey is on by default.** Until now it was recommended for vaults
+  of high value and off, on the argument that a forced, high-friction ritual gets defeated by
+  short passwords (`DESIGN.md`, *Known and accepted*). What changed is the other side of that
+  scale. On 2 December 2026 the Office of the National Cyber Director, NSA and CISA said that
+  companies "have disclosed discoveries that impact the security of some cryptography currently
+  in use", ones that "do not present an immediate and widespread threat to that cryptography";
+  NSA's advisory of the same days (PP-26-4956) asks for an inventory of "elliptic curves other
+  than P-384 or P-521 for ECDH or ECDSA" among the algorithms CNSA does not approve. Neither
+  names an attack, a cost or a curve that fell, and nothing in this record or on a screen says
+  that P-256 or a YubiKey is broken. But a copied vault file whose YubiKey slot has no password
+  opens for whoever can undo that one curve, and that was accepted here as the price of a
+  machine that does not exist. It is no longer only that. The password is the one defence that
+  does not rest on the curve, so a new vault gets it unless its owner says no; it is still not
+  forced, which is what the old argument was against.
+- **What was built.** The vault's switch is chosen in four dialogs, all through one tick (the
+  first-unlock-method cards: create, rebuild, finish setting up, an adopted backup); the tick
+  now opens ticked (`lib/firstwayin.ts` `ENTANGLE_DEFAULT`) and only the user's own press takes
+  it off, one press with nothing asked. It reads "Password with every YubiKey (recommended)",
+  the setting's own name. Under it, ticked: "A recovery key never asks for it."; unticked, in
+  the same place and never behind an 'i': "Without it, a YubiKey and its PIN alone open this
+  vault." (it joins the never-hidden table, now 113 rows). On the Vault page the row reads
+  "Off. Turning it on is recommended." where the switch is off on a vault with a YubiKey and
+  *Turn on…* can be pressed. The switch to a YubiKey always keeps a password and *Add an unlock
+  method* inherits the vault's switch, so neither had a default to turn.
+- **The first dialog had to fit.** The window opens at 1100 by 700. With the tick on, choosing
+  the YubiKey's card opened the two password fields and *Create a vault* became 700 px of
+  content in a 579 px body: the Password card and the Next line fell below the fold, on the
+  first screen a new user sees. Five changes, measured one by one, brought it to 552 with 27 px
+  to spare, an error showing or not (*Finish setting up*: 644 to 512). The two password fields
+  stand side by side over one reserved line each, so an error moves nothing (80 px). The tick's
+  label is one line (20): the builder's first wording, "Also require a password with every
+  YubiKey (recommended)", wrapped. The line under the tick is one line (16): "every YubiKey" in
+  the label now says what its first half said. The YubiKey card's own line folds away while the
+  card is open, as the Password card's always has, which also keeps "recommended" from standing
+  twice in one card (16). The Next line is one line, in the grammar the adopted backup's already
+  had: "Next: the YubiKey's PIN and a touch, then your recovery key, shown once." (16). These
+  words are the lead's and are for the owner's eye.
+- **The tour drives both.** It points at the Vault page's 'i' with a real pointer move in its
+  four looks and reads the paragraph, then that the flyout is gone; and it opens *Create a
+  vault*, finds the tick on, takes it off with one press, and measures that the dialog fits.
+  The first form of its flyout check raced the fade's end and failed 6 runs in 15; the timer
+  above and a check that polls for what the layer promises made it 20 of 20, over the builder's
+  and the reviewer's runs on fresh profiles. 2,237 frontend tests (2,183 before).
+- **The record.** `DESIGN.md` and `FORMAT.md` §16 say the new default and why; §16's sentence on
+  Yubico's prototype was stale (its next YubiKey does ML-KEM in PIV, in public beta since
+  2026-11-03, for evaluation only); `SCOPE.md`; `APP.md` §6 and §13.
+- **Left.** A vault of recovery keys alone that gets its first YubiKey through *Add an unlock
+  method* inherits the switch as it stands, off, and is told so only by the row afterwards: the
+  core takes the switch at a create, an adopted backup and a finished setup, never at an
+  enrolment, and changing that is the core's. *Rebuild* and the import of a backup still scroll
+  at the first window size (by 96 and 137 px with the tick on; they scrolled before, by more).
+  The pen's tap was fixed in headless Edge and has met no real pen. Rule 9 reads a group's
+  second lines on the closed cards; it does not yet say how an open card's folded line is read.
+- **P-384.** A read-only study ran the same day — the facts checked at their sources (NSA's
+  text, Yubico's PIV table, Apple's and Android's key-agreement APIs), two maps of every place
+  that knows the curve, three designs written apart, a critic, a judge, two verifiers — and its
+  page asks the owner five rulings. Nothing of it is built, and nothing will be before they are
+  made. What it recommends, in one line: every YubiKey slot a P-384 key made on the card, P-256
+  removed rather than kept beside it, the owner's own key in 9d never touched.

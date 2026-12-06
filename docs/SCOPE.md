@@ -33,7 +33,9 @@ consequences worth stating up front:
 - One keystore file, superblock A/B, slot region A/B, encrypted registry (`FORMAT.md` Part I)
 - Slot types: **hardware (YubiKey PIV 9d, P-256 ECDH)**, **standalone password**, **recovery**
 - Software slots are hybrid X25519 + ML-KEM-1024 (`FORMAT.md` §3.1)
-- Optional entangled password, off by default; the minimum of 8 characters is the only
+- Optional entangled password, on by default and marked recommended wherever a vault's first
+  unlock method is chosen (a create, an adopted backup, finishing setup), one tick to turn it
+  off (ruled 2026-12-06; it was off by default); the minimum of 8 characters is the only
   strength rule (ruled 2026-09-13: no estimate — a word-aware estimate has no standard to
   agree with, the entangled password is optional, and a password as the only way in is not
   the recommended one)

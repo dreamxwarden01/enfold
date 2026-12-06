@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CeremonyStep, Code } from "../../bindings/github.com/dreamxwarden01/enfold/internal/app";
 import * as strings from "./strings";
 import * as validate from "./validate";
-import { archivePageCopy, archivesCopy, bootCopy, leadText, tamperedLead, ceremonyCopy, chipCopy, closeCopy, codeCopy, codeText, collisionCopy, commandCopy, compareCopy, compressedText, conflictCopy, refusedCopy, lockedOpenText, dialogCopy, doneCopy, doneTitleOf, extensionNames, extractCopy, importCopy, lockCopy, phaseLeadOf, purgedText, reclaimedText, replaceCopy, retireHeld, retriesText, revealCopy, sinceText, spaceCopy, stepCopy, switchCopy, tamperedCopy, technicalCopy, typeLabel, unknownCodeParts, vaultCopy, warningCopy } from "./strings";
+import { archivePageCopy, archivesCopy, bootCopy, leadText, tamperedLead, ceremonyCopy, chipCopy, closeCopy, codeCopy, codeText, collisionCopy, commandCopy, compareCopy, compressedText, conflictCopy, refusedCopy, lockedOpenText, dialogCopy, doneCopy, firstMethodCopy, doneTitleOf, extensionNames, extractCopy, importCopy, lockCopy, phaseLeadOf, purgedText, reclaimedText, replaceCopy, retireHeld, retriesText, revealCopy, sinceText, spaceCopy, stepCopy, switchCopy, tamperedCopy, technicalCopy, typeLabel, unknownCodeParts, vaultCopy, warningCopy } from "./strings";
 
 // ---- One word per thing (APP.md §7, ruled 2026-10-17) -------------------
 //
@@ -885,5 +885,34 @@ describe("the type column", () => {
   });
   it("keeps every key folded, since the extension is read folded", () => {
     for (const k of Object.keys(extensionNames)) expect(k).toBe(k.toLowerCase());
+  });
+});
+
+// The owner's ruling (ruled 2026-12-06): the password with every YubiKey is
+// on by default, can be turned off, and is marked recommended. The words say
+// what is true in the house voice and nothing of how: no curve, no
+// mechanism, never that a YubiKey is weak, never a bare "key".
+describe("the password with every YubiKey, recommended", () => {
+  const said = [lockCopy.entangleTick, firstMethodCopy.entangleHint, firstMethodCopy.entangleOff, firstMethodCopy.token.line, firstMethodCopy.next.token, vaultCopy.passwordOffRecommended, vaultCopy.passwordInfo];
+  it("says the tick, its two lines and the row's line in the ruled words", () => {
+    expect(lockCopy.entangleTick).toBe("Password with every YubiKey (recommended)");
+    expect(firstMethodCopy.entangleHint).toBe("A recovery key never asks for it.");
+    expect(firstMethodCopy.entangleOff).toBe("Without it, a YubiKey and its PIN alone open this vault.");
+    expect(firstMethodCopy.token.line).toBe("PIN and touch. Recommended.");
+    expect(firstMethodCopy.next.token).toBe("Next: the YubiKey's PIN and a touch, then your recovery key, shown once.");
+    expect(vaultCopy.passwordOffRecommended).toBe("Off. Turning it on is recommended.");
+    expect(vaultCopy.passwordOff).toBe("Off");
+  });
+  it("names no curve and no mechanism, and never calls a YubiKey weak or a bare key", () => {
+    for (const t of said) {
+      expect(t, t).not.toMatch(/P-?256|P-?384|P-?521|curve|ECDH|ECC|elliptic|quantum|crypto|broken|weak|\bAI\b|attack/i);
+      expect(t, t).not.toMatch(/\b(the|this|a) key\b/i);
+      expect(t, t).not.toMatch(/\b(can't|won't|don't|doesn't|isn't|it's|you're|we're)\b/i);
+    }
+  });
+  it("keeps each line under the tick one sentence and the row's line within 14 words", () => {
+    expect(firstMethodCopy.entangleOff.split(/[.?!]\s/).length).toBe(1);
+    expect(firstMethodCopy.entangleHint.split(/[.?!]\s/).length).toBe(1);
+    expect(vaultCopy.passwordOffRecommended.split(/\s+/).length).toBeLessThanOrEqual(14);
   });
 });

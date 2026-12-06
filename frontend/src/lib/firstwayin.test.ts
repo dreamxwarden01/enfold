@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { asksPassword, begin, keepsPassword, nextLine, problems, refuses, shown } from "./firstwayin";
+import { ENTANGLE_DEFAULT, asksPassword, begin, keepsPassword, nextLine, problems, refuses, shown, tickHint } from "./firstwayin";
 import type { FirstForm } from "./firstwayin";
-import { firstMethodCopy } from "./strings";
+import { firstMethodCopy, lockCopy, vaultCopy } from "./strings";
 import { CONFIRM_SECRET, PASSWORD_RULE, REQUIRED } from "./validate";
 
 // The first unlock method's cards (APP.md §6, ruled 2026-10-17): which card
@@ -36,6 +36,56 @@ describe("the cards", () => {
     expect(keepsPassword({ method: "token", entangle: true }, { method: "token", entangle: false })).toBe(false);
     expect(keepsPassword({ method: "token", entangle: true }, { method: "password", entangle: true })).toBe(false);
     expect(keepsPassword({ method: "password", entangle: false }, { method: "token", entangle: true })).toBe(false);
+  });
+});
+
+// The owner's ruling (ruled 2026-12-06): the password with every YubiKey
+// is on by default, can be turned off, and is marked recommended.
+describe("the password with every YubiKey, on by default", () => {
+  it("starts ticked, so the YubiKey card opens on the password pair", () => {
+    expect(ENTANGLE_DEFAULT).toBe(true);
+    expect(shown("token", ENTANGLE_DEFAULT)).toEqual({ name: true, password: true });
+    // A YubiKey chosen with the tick as it opens asks for the password.
+    expect(refuses(form({ method: "token", entangle: ENTANGLE_DEFAULT }))).toBe(true);
+    expect(problems(form({ method: "token", entangle: ENTANGLE_DEFAULT })).password).toBe(REQUIRED);
+  });
+
+  it("keeps the tick as the user left it when the card changes and comes back, the typed words cleared", () => {
+    // To Password and back: the tick is not reseeded (the form's entangle
+    // is untouched), and the fields the YubiKey's card showed are cleared.
+    expect(keepsPassword({ method: "token", entangle: true }, { method: "password", entangle: true })).toBe(false);
+    expect(keepsPassword({ method: "password", entangle: true }, { method: "token", entangle: true })).toBe(false);
+    expect(keepsPassword({ method: "password", entangle: false }, { method: "token", entangle: false })).toBe(false);
+    // The tick taken off clears the pair, so putting it back asks again
+    // from empty fields.
+    expect(keepsPassword({ method: "token", entangle: true }, { method: "token", entangle: false })).toBe(false);
+  });
+
+  it("says what is given up in the hint's place while it is off, and the vault's reach while it is on", () => {
+    expect(tickHint(true)).toBe(firstMethodCopy.entangleHint);
+    expect(tickHint(false)).toBe(firstMethodCopy.entangleOff);
+    expect(firstMethodCopy.entangleOff).toBe("Without it, a YubiKey and its PIN alone open this vault.");
+    expect(firstMethodCopy.entangleHint).toBe("A recovery key never asks for it.");
+    // One line in each state (ruled 2026-12-06): one sentence each.
+    for (const on of [true, false]) expect(tickHint(on).split(/[.?!;]\s/).length).toBe(1);
+  });
+
+  it("marks the tick recommended, and never says the word twice in the YubiKey's card", () => {
+    expect(lockCopy.entangleTick).toBe("Password with every YubiKey (recommended)");
+    // The tick is the setting's own name, the one the Vault page's row
+    // says, with the mark (ruled 2026-12-06).
+    expect(lockCopy.entangleTick).toBe(`${vaultCopy.password} (recommended)`);
+    const times = (t: string) => (t.match(/recommended/gi) ?? []).length;
+    // Closed, the card's line ranks the cards; open, it folds away
+    // (FirstWayIn) and the tick carries the word: once in the open card.
+    expect(firstMethodCopy.token.line).toBe("PIN and touch. Recommended.");
+    expect(Object.keys(firstMethodCopy.token)).toEqual(["title", "line"]);
+    for (const on of [true, false]) expect(times([lockCopy.entangleTick, tickHint(on)].join(" "))).toBe(1);
+  });
+
+  it("starts the ceremony with the tick on for a YubiKey once the password is typed, and off only when taken off", () => {
+    expect(begin(form({ method: "token", entangle: ENTANGLE_DEFAULT, password: "long enough", again: "long enough" }), "")).toEqual({ kind: "token", label: "", entangle: true, password: "long enough" });
+    expect(begin(form({ method: "token", entangle: false }), "")).toEqual({ kind: "token", label: "", entangle: false, password: "" });
   });
 });
 
@@ -94,7 +144,7 @@ describe("the line under the cards", () => {
   });
 
   it("says what comes next, by the choice", () => {
-    expect(nextLine("token")).toBe("Next: insert the YubiKey, enter its PIN and touch it. Then your recovery key is shown once.");
+    expect(nextLine("token")).toBe("Next: the YubiKey's PIN and a touch, then your recovery key, shown once.");
     expect(nextLine("password")).toBe("Next: your recovery key is shown once.");
   });
 
@@ -119,7 +169,7 @@ describe("the recovery key's caption", () => {
     expect(Object.keys(firstMethodCopy)).not.toContain("recoveryMade");
     expect(Object.keys(firstMethodCopy)).not.toContain("recoveryKept");
     for (const m of ["token", "password"] as const) {
-      expect(nextLine(m, "create")).toMatch(/recovery key is shown once\.$/);
+      expect(nextLine(m, "create")).toMatch(/recovery key(,| is) shown once\.$/);
       expect(nextLine(m, "adopt")).toMatch(/^Next: the backup's recovery key/);
     }
   });
@@ -135,9 +185,9 @@ describe("the next line's shape", () => {
     }
   });
 
-  it("takes two caption lines at the most, and one where only the recovery key follows", () => {
-    for (const t of all) expect(t.length, t).toBeLessThanOrEqual(2 * CAPTION_LINE);
-    expect(nextLine("password").length).toBeLessThanOrEqual(CAPTION_LINE);
-    expect(nextLine("password", "adopt").length).toBeLessThanOrEqual(CAPTION_LINE);
+  // One caption line each (ruled 2026-12-06: the YubiKey's create line
+  // took two, and the create dialog scrolled at the window's first size).
+  it("takes one caption line, whatever the choice", () => {
+    for (const t of all) expect(t.length, t).toBeLessThanOrEqual(CAPTION_LINE);
   });
 });

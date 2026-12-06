@@ -177,6 +177,8 @@ export class Page {
     this.theme = "light";
     this.palette = null;
     this.forcedTheme = "system";
+    // Where the mouse pointer was last moved, in CSS px (hover).
+    this.pointer = null;
   }
 
   // A raw CDP call on this page's session.
@@ -482,6 +484,7 @@ export class Page {
   // Real input, through CDP, at CSS-px points.
   async mouse(x, y, type = "mouseMoved", button = "none", clickCount = 0) {
     await this.send("Input.dispatchMouseEvent", { type, x, y, button, clickCount });
+    this.pointer = { x, y };
   }
   async click(x, y, button = "left") {
     await this.mouse(x, y, "mouseMoved");
@@ -495,6 +498,36 @@ export class Page {
     await this.click(x, y);
     await this.mouse(x, y, "mousePressed", "left", 2);
     await this.mouse(x, y, "mouseReleased", "left", 2);
+  }
+  // hover: the mouse pointer moved onto a point, or onto the centre of the
+  // first element a selector matches, by a real move, so :hover is true
+  // and the page sees pointerenter and pointermove as a person's mouse
+  // gives them (a synthetic event dispatched from script makes neither
+  // true: the 'i' shows on hover, ruled 2026-12-06). steps moves there in
+  // that many even moves from where the pointer last was. Returns the
+  // point, in CSS px.
+  async hover(target, { steps = 1 } = {}) {
+    let at = target;
+    if (typeof target === "string") {
+      const m = await this.measure(target);
+      if (!m) throw new Error(`hover: nothing matches ${target}`);
+      at = { x: m.css.x + m.css.width / 2, y: m.css.y + m.css.height / 2 };
+    }
+    const from = this.pointer ?? at;
+    for (let i = 1; i <= steps; i++) {
+      await this.mouse(from.x + ((at.x - from.x) * i) / steps, from.y + ((at.y - from.y) * i) / steps, "mouseMoved");
+    }
+    this.pointer = { x: at.x, y: at.y };
+    return this.pointer;
+  }
+  // tap: a touch at a point, down and up, as a finger gives it (pointerType
+  // touch, then the compatibility mouse events and the click). Chromium
+  // delivers it only while touch is emulated: the caller turns that on
+  // first (Emulation.setTouchEmulationEnabled, through send) and off after,
+  // so the rest of a tour still sees a mouse.
+  async tap(x, y) {
+    await this.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    await this.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   }
   async wheel(x, y, deltaY, deltaX = 0) {
     await this.send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX, deltaY });

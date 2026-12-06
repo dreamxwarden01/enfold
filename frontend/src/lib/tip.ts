@@ -23,6 +23,23 @@ export const TIP_DELAY = 300;
 export const TIP_GAP = 4;
 export const TIP_MARGIN = 8;
 
+// One tip on the screen at a time, of either kind (ruled 2026-12-06, in
+// the real window): the app's own tooltip and an 'i''s flyout
+// (InfoTip.svelte) both claim the screen when they show, and a claim
+// takes down at once whatever held it before, so the two never stand
+// together. drop is the holder's own way to go at once.
+let onScreen: (() => void) | null = null;
+
+export function claimScreen(drop: () => void): void {
+  const was = onScreen;
+  onScreen = drop;
+  if (was && was !== drop) was();
+}
+
+export function releaseScreen(drop: () => void): void {
+  if (onScreen === drop) onScreen = null;
+}
+
 export interface TipClock {
   set(fn: () => void, ms: number): unknown;
   clear(handle: unknown): void;
@@ -181,6 +198,8 @@ interface TipOpts {
 const params = new WeakMap<HTMLElement, TipOpts>();
 let box: HTMLDivElement | null = null;
 let tips: Tips<HTMLElement> | null = null;
+// The app's tooltip's hold on the screen: an 'i' that shows takes it down.
+const dropApp = () => tips?.dismiss();
 
 function read(p: TipParam | undefined): TipOpts {
   if (!p) return { text: "", cut: false, side: "below" };
@@ -245,8 +264,10 @@ function controller(): Tips<HTMLElement> {
         void box.offsetWidth;
         box.classList.add("on");
         setDescribed(owner, describes(owner, p.text));
+        claimScreen(dropApp);
       },
       hide(owner) {
+        releaseScreen(dropApp);
         setDescribed(owner, false);
         if (!box) return;
         box.classList.remove("on");

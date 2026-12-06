@@ -126,7 +126,10 @@ the password typed in the dialog answers the Choose prompt from the page
 and the next step follows. POST /mock/state {"refuseChosen": true} has the
 next chosen password refused once (vault.password_short), the prompt left
 standing for the panel's password step to ask. Start from first run with POST /mock/state
-{"vault": {"state": "none"}} and a reload.
+{"vault": {"state": "none"}} and a reload. The cards open with the password
+with every YubiKey ticked (ruled 2026-12-06), so a YubiKey chosen asks the
+Choose prompt before its key steps unless the tick was taken off; the vault
+lands with the switch as sent, and the Vault page's row reads it.
 
 A create's or a finish-setup's run past its YubiKey's touch is played as
 events, not posted as a state, since the green holds through what follows
@@ -2788,6 +2791,13 @@ def submit_secret(message):
         CEREMONY["answer"] = value
 
 
+# The cards' tick as every dialog that shows them opens (lib/firstwayin.ts
+# ENTANGLE_DEFAULT; the owner's ruling, ruled 2026-12-06: the password with
+# every YubiKey on by default). The page always sends the tick; this is
+# what a call made by hand without it gets, the same default.
+ENTANGLE_DEFAULT = True
+
+
 def first_way_in(kind, first, entangle, method=""):
     """The core's firstWayIn: the chosen password first, before the key
     (APP.md 3), then the key's own steps. As the core does (enrollToken,
@@ -2850,9 +2860,15 @@ def play(kind, first, entangle, after):
 
 
 def landed(first, entangle, name=None):
+    """The first way in written: the vault's switch is what the cards sent
+    for a YubiKey (the core's CreateOptions.Entangle / AddFirstWayIn), and
+    the Vault page's row reads it from Keys.EntangledState, so both carry
+    it - the row read the at-rest default before (ruled 2026-12-06)."""
     v = state["vault"]
+    on = first == "token" and bool(entangle)
     v.update({"hasHardwareSlot": first == "token", "hasPasswordSlot": first == "password",
-              "entangled": first == "token" and bool(entangle), "setupNeeded": False})
+              "entangled": on, "setupNeeded": False})
+    state["entangled"]["on"] = on
     if name:
         v["displayName"] = name
 
@@ -2861,7 +2877,7 @@ def create_vault(args):
     """Vault.CreateVault(path, displayName, kind, label, entangle, replace):
     the ceremony ends Unlocked with the new recovery key shown once (the
     reveal's one-time URL, which GET /s/ serves here)."""
-    path, name, first, label, entangle, replace = (list(args) + ["", "", "token", "", False, False])[:6]
+    path, name, first, label, entangle, replace = (list(args) + ["", "", "token", "", ENTANGLE_DEFAULT, False])[:6]
 
     def after():
         landed(first, entangle, name or "Personal vault")
@@ -2877,7 +2893,7 @@ def import_file(args):
     """Vault.ImportFile(path, displayName, method, kind, label, entangle,
     replace) of a backup: its recovery key, then the first way in; it ends
     Done with the vault installed and locked."""
-    path, name, _method, first, label, entangle, replace = (list(args) + ["", "", "recovery", "token", "", False, False])[:7]
+    path, name, _method, first, label, entangle, replace = (list(args) + ["", "", "recovery", "token", "", ENTANGLE_DEFAULT, False])[:7]
 
     def after():
         landed(first, entangle, name)
@@ -2891,7 +2907,7 @@ def import_file(args):
 def finish_setup(args):
     """Vault.FinishSetup(kind, label, entangle): the recovery key, then the
     first way in, ending Unlocked."""
-    first, label, entangle = (list(args) + ["token", "", False])[:3]
+    first, label, entangle = (list(args) + ["token", "", ENTANGLE_DEFAULT])[:3]
     v = state["vault"]
     # Refused before its ceremony on a vault whose password is on, whose
     # first way in AddFirstWayIn cannot write: the core answers at once,

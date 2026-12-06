@@ -67,6 +67,24 @@ describe("rule 10, the open words", () => {
   }
 });
 
+// The password's row (ruled 2026-12-06): off on a vault that has a YubiKey,
+// its line says turning it on is recommended, open on the row; on, the
+// state alone.
+describe("the password's row, recommended while off beside a YubiKey", () => {
+  const rowOf = (state: string) => lines(all.find((s) => s.surface === "vault-page" && s.state === state)!, "row");
+  it("says turning it on is recommended while it is off, within the row's 14 words", () => {
+    const off = rowOf("a YubiKey and 2 recovery keys, the password off");
+    expect(off).toContain("Off. Turning it on is recommended.");
+    for (const r of off) expect(wc(r), r).toBeLessThanOrEqual(14);
+  });
+  it("says the state alone while it is on, and on recovery keys alone", () => {
+    expect(rowOf("a YubiKey and 2 recovery keys, the password on")).toContain("On");
+    for (const st of ["a YubiKey and 2 recovery keys, the password on", "a vault of recovery keys alone, no backup"]) {
+      expect(rowOf(st).join(" | "), st).not.toMatch(/recommended/i);
+    }
+  });
+});
+
 describe("rule 1, the shape", () => {
   for (const s of all.filter((x) => x.kind !== "page")) {
     it(`${name(s)}: a body of at most 2 sentences and 32 words, at most one bar of at most 2 sentences and 35 words, at most one Next line of at most 20`, () => {

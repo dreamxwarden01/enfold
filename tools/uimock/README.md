@@ -34,6 +34,22 @@ if either lesson below has come undone, or if the file list's bar is not the one
 the app's own in light and dark (app.css: a 12 px gutter with no arrows, its line on whole
 device pixels), the system's under a contrast palette.
 
+In each of the four looks it also points at the Vault page's 'i' with a real mouse move and
+fails unless the flyout stands faded in, reads `passwordInfo` and takes no pointer; 400 ms after
+the pointer has left, it must be gone or stand at opacity 0, not open (no `data-popover`) and
+taking no pointer, and it must leave the document within 2 s, which the tour polls rather than
+racing the flyout's own timer.
+
+Last, in light, the password stage: from the first-run lock stage (the mock's vault state
+`none`) it opens *Create a vault*, chooses the YubiKey's card with a real press, takes the
+password tick off with a second press and opens the dialog again, and fails unless the tick
+starts ticked, comes off with nothing asked, the line under it reads `entangleHint` and then
+`entangleOff`, and the second opening starts ticked; and unless the dialog fits the window's
+first size: no scroll ticked or not, at least 16 px to spare ticked, the tick's label, the line
+under it and the Next line each on one line, and the two password fields side by side (ruled
+2026-12-06). It writes `create-ticked-light.png` and `create-unticked-light.png`, and the
+`password` entry of `tour.json`.
+
 A copy of `cdp.mjs` outside the repository, such as the one each of the workflow's agents keeps
 in its own folder, cannot tell where the repository is. Pass `--repo <root>` to a copied
 `shoot.mjs`, and `root` to `startMock()` in a copied tour; without it `startMock()` says so and
@@ -59,7 +75,10 @@ copying it.
 - `snapCheck()`: whether SVG boxes land on whole device pixels at all (`whole` is `null` at a
   whole factor, where it proves nothing);
 - `scrollMetrics(selector)`, and real input: `click`, `dblclick`, `rightClick`, `wheel`, `key`,
-  `type`.
+  `type`; `hover(selector or point, { steps })`, a real mouse move that makes `:hover` true and
+  gives the page its pointerenter and pointermove (the 'i' shows on hover, ruled 2026-12-06); and
+  `tap(x, y)`, a touch, which Chromium delivers only while touch is emulated: send
+  `Emulation.setTouchEmulationEnabled` before it and turn it off after.
 
 `startMock({ port, root })` checks that `root` holds `server.py` and the built page, runs
 `server.py` on the tour's own port, and stops at once with the server's last words if it exits;

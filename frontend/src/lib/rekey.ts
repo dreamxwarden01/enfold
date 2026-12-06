@@ -649,13 +649,14 @@ export function switchPrimary(rekey: boolean): string {
 // on (a vault left so before option A): the switch's words are set by the
 // switch, so Change… is greyed and Turn off… stays. On recovery keys alone
 // and on: the next YubiKey added inherits it, Change… and Turn off… live.
-// Otherwise the row's two lines as before.
+// Off on a vault that has a YubiKey: the line says turning it on is
+// recommended (ruled 2026-12-06; it read "Off"); with no YubiKey, "Off".
 export function passwordRow(f: { on: boolean; hasHardware: boolean; hasStandalone: boolean }): { line: string; turnOnWhy?: string; changeWhy?: string } {
   if (!f.hasHardware && f.hasStandalone) {
     return f.on ? { line: vaultCopy.passwordOnNext, changeWhy: vaultCopy.changeBySwitch } : { line: vaultCopy.passwordOff, turnOnWhy: vaultCopy.turnOnNeedsYubiKey };
   }
-  if (!f.hasHardware && f.on) return { line: vaultCopy.passwordOnNext };
-  return { line: f.on ? vaultCopy.passwordOn : vaultCopy.passwordOff };
+  if (!f.hasHardware) return { line: f.on ? vaultCopy.passwordOnNext : vaultCopy.passwordOff };
+  return { line: f.on ? vaultCopy.passwordOn : vaultCopy.passwordOffRecommended };
 }
 
 // passwordAlone: Add an unlock method… with Password chosen on a vault whose

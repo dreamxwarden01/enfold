@@ -20,6 +20,14 @@ export type FirstMethod = "" | "token" | "password";
 // backup (a restore, a finish setting up) opens with its own and keeps it.
 export type FirstContext = "create" | "adopt";
 
+// ENTANGLE_DEFAULT is the tick's state as every dialog that shows the cards
+// opens: on, so the YubiKey card opens on the password pair (the owner's
+// ruling, ruled 2026-12-06; it was off). Only the user's own press in that
+// dialog takes it off: changing the card, a press of the dialog's button
+// and the fields being emptied leave it as it stands, and a dialog opened
+// again mounts the cards anew from here.
+export const ENTANGLE_DEFAULT = true;
+
 export interface FirstForm {
   method: FirstMethod;
   // entangle: the tick for the password with every YubiKey — a YubiKey's
@@ -78,6 +86,13 @@ export function problems(f: FirstForm): Problems {
 export function refuses(f: FirstForm): boolean {
   const p = problems(f);
   return !!(p.method || p.password || p.again);
+}
+
+// tickHint is the line under the tick, which describes it: ticked, the
+// vault's reach; unticked, what is given up (ruled 2026-12-06), open in
+// the same place, never behind an 'i' (rule 2).
+export function tickHint(entangle: boolean): string {
+  return entangle ? firstMethodCopy.entangleHint : firstMethodCopy.entangleOff;
 }
 
 // nextLine is the line under the cards: what comes after Continue, by the

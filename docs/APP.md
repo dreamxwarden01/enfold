@@ -3589,16 +3589,32 @@ a card (ruled 2026-10-17; it was a third card, and with a card open the dialog o
 window), and it has no caption of its own under the cards either: the Next line says it (the
 plain-words ruling, 2026-11-29, cut "Recovery key — always made…"). The
 cards are compact (ruled 2026-10-17): 4 px apart, their inset 12, a strip's, and 8 between the
-parts of an open card but 12 between its two password fields. The two choices are
+parts of an open card. Its two password fields stand side by side, two equal columns 12 apart,
+each with its own label and over one reserved 16 px line, the rule under the first and what is
+wrong under each in that line, so an error moves nothing below them; one layout in both cards
+(ruled 2026-12-06, so the dialog fits the window's first size; they stood one under the other,
+12 apart). The two choices are
 a radio group whose cards are labels round real radios: the arrow keys move the choice and the
 card follows, the card's whole head is the click target, and the focus ring is the card's. Until
 one is chosen — nothing is, as the dialog opens — every card shows only its icon, title and line;
 the chosen card opens on its fields as the other closes, its row growing from nothing over 220 ms
 on the entering curve (none under reduced motion). The YubiKey's card holds *Name this YubiKey*,
-optional, and the tick "Also require a password with every YubiKey in this vault", with its hint
-under it in a caption, ticked or not: "Every YubiKey added later will ask for it too; the recovery
-key never does." (ruled 2026-10-17: the vault's fact the old notes said, back as the option's
-description); ticking it opens *Password* and *Type it again* under the tick. The Password card
+optional, and the tick "Password with every YubiKey (recommended)", the setting's own name as
+the Vault page's row says it, on one line, **ticked as every dialog that shows the cards opens**
+(the owner's ruling, ruled 2026-12-06; it was unticked and read "Also require a password with
+every YubiKey in this vault", then "Also require a password with every YubiKey (recommended)"),
+so the YubiKey's card opens on *Password* and *Type it again* under the tick; it stays as the user leaves it while the card is changed and changed
+back, and only the user's own press in that dialog takes it off, one press with nothing asked
+(`lib/firstwayin.ts` `ENTANGLE_DEFAULT`; the fields still clear when the tick comes off or the
+card closes). Under the tick, in a caption and described by it, one line in each state: while
+ticked, "A recovery key never asks for it." (ruled 2026-12-06; it read "Every YubiKey added later
+will ask for it too; the recovery key never does.", whose first half the tick's words "every
+YubiKey" now say); while unticked, in its place, "Without it, a YubiKey and its PIN alone open
+this vault." (ruled 2026-12-06), open and never behind an 'i', since it says what opens the vault
+(rule 2). The card's line ranks the cards with "Recommended." while it is closed; open, it folds
+away as the Password card's does, hidden from Narrator and no longer describing the radio, and
+the tick carries the card's one "recommended" (ruled 2026-12-06: the word never stands twice in
+one card; open, it read "PIN and touch."). The Password card
 holds the same two fields, and its line folds away as they open (ruled 2026-10-17): the
 requirement it states is the rule under the first field, said once, in the one place the form
 rule turns red — the YubiKey's tick opens the same two fields with no such line above them; a
@@ -3616,10 +3632,12 @@ prompt of a create in the normal case — it says "Using the password you chose.
 the answer is in flight — and asks it as before, two fields under one *Continue*, only when the
 core refuses the answer all the same (`vault.password_short`, which the dialog's judge makes
 unreachable). A card or a tick that closes empties its fields. Under the cards one
-line says what comes next and follows the choice — "Next: insert the YubiKey, enter its PIN and
-touch it. Then your recovery key is shown once." or "Next: your recovery key is shown once." — a
-caption, empty until a choice is made and one caption line tall then (ruled 2026-10-17; it was
-two lines of body either way, which left 40 px empty under the shorter lines). Enter in the name
+line says what comes next and follows the choice — "Next: the YubiKey's PIN and a touch, then
+your recovery key, shown once." (ruled 2026-12-06, one line in the adopted backup's grammar; it
+read "Next: insert the YubiKey, enter its PIN and touch it. Then your recovery key is shown
+once.", on two) or "Next: your recovery key is shown once." — a caption, empty until a choice is
+made and one caption line tall then (ruled 2026-10-17; it was two lines of body either way, which
+left 40 px empty under the shorter lines). Enter in the name
 or a password field presses *Create vault*, and the dialog opens with the focus in the name (the
 form dialogs, below). The create dialog's tallest state, the YubiKey's card ticked, fits an 820 px
 window whole (775 px), and so does the import dialog's backup with the Password card open (779);
@@ -3627,7 +3645,11 @@ the import dialog's backup with the YubiKey's card ticked does not — its file 
 above the cards make a body of 864 px against the 705 an 820 px window leaves it, so that body
 scrolls — and at 1024 × 768 the create dialog ticked and the import dialog's Password card scroll
 by about 50 px (measured 2026-10-17, when the import dialog was 460 px wide; it is 520 px since
-2026-10-28, the order of its body changed with it, above). *Finish setting up* uses
+2026-10-28, the order of its body changed with it, above). At the window's first size (1100 ×
+700, a 1086 × 694 viewport, which leaves the body 579 px) the create dialog with the YubiKey's
+card open and ticked takes 551 px and *Finish setting up* 511, an error showing or not; the
+rebuild (673) and the import's backup (715) still scroll there (measured 2026-12-06 at 100, 125
+and 150 %). *Finish setting up* uses
 the same cards, its recovery line and its next line those of an adopted backup (the import
 dialog, above). The enrol dialog names the YubiKey, never the secret: a YubiKey gets "Name this
 YubiKey" (the label shown in the list of unlock methods; it read "Name this key" until
@@ -3716,24 +3738,46 @@ grid, a ring of radius 6.5 and stroke 1 so its edges fill whole pixels at 100 %,
 2 px wide), 4 px after the last word, its centre on the centre of that text's line box (`line`,
 20 px beside the body, a label or a legend, 22 px beside a section head: the span stands from
 the line's top by half of what the line has to spare), so the line with an 'i' is exactly as
-tall as without it. Its 24 × 24 px press target is drawn around the glyph by `::before`, from
-the last word's edge (4 + 14 + 6 px), taking no room of the line, with the subtle fill on hover
-and press and the house focus ring drawn inside its edge; the 16 px info glyph stays only for
-an info line that leads a paragraph (the Vault page's rule line). It is in the second ink, the
-accent's ink while open. A click, Enter or Space opens it, never hover; its tooltip is its name.
-The flyout has no title, button or link: one paragraph in the body type and the second ink, at
-most 320 px wide, on the surface with its stroke and the pop shadow and a tail on the glyph,
-below it or flipped above where the window has no room, fixed in the dialog's popover layer so
-the dialog never changes height. One is open at a time. Esc closes the flyout only (a second Esc
-closes the dialog), as do the 'i' pressed again, a press outside, focus leaving the 'i', a
-resize and its anchor scrolling out of view. For Narrator it is a toggletip: the button is named
-"About" and a subject of at most 4 words from `strings.ts`, with `aria-expanded`, and a polite
-live region beside it (`role="status"`), empty while closed, receives the paragraph on open, so
-Narrator reads it once when asked and never on mere focus; focus stays on the button. It opens
-closed every time and remembers nothing. No motion, so reduced motion is honoured as it is;
-under a contrast theme the glyph is `ButtonText`, `Highlight` while open, and the flyout
-`Canvas` and `CanvasText` with an edge in the text's ink. It is never on a radio option, a
-button, a title, a bar, a tooltip, the lock screen, a reveal, a Done view or a step that waits
+tall as without it. Its 24 × 24 px target is drawn around the glyph by `::before`, from the
+last word's edge (4 + 14 + 6 px), taking no room of the line, with the subtle fill under the
+pointer and the press and the house focus ring drawn inside its edge; the 16 px info glyph stays
+only for an info line that leads a paragraph (the Vault page's rule line). It is in the second
+ink, the accent's ink while its flyout is shown.
+It is a tooltip (ruled 2026-12-06, in the real window, after the owner used the toggletip it
+was: "pointing at the i shows the tooltip directly, no click needed; it needs a fade-in /
+fade-out effect; when the mouse moves away the tooltip disappears"; this replaced "A click,
+Enter or Space opens it, never hover", its native title and the toggletip for Narrator of
+2026-11-29). The flyout shows at once, with no delay, while a mouse pointer is on the target,
+and goes when the pointer leaves it; it takes no pointer, as the app's own tooltip takes none
+(*Controls*), so moving onto the flyout is leaving. A mouse press on the 'i' does nothing: it
+neither hides the flyout nor pins it, and the focus it gives keeps nothing up. Tab to the 'i'
+shows it at once (keyboard focus alone, `:focus-visible`) and blur hides it; Esc hides it and
+is spent there while the 'i' holds the focus (a second Esc closes the dialog; the flyout carries
+`data-popover` only while shown with the focus on the 'i', so App's own Esc, taken first, leaves
+the notices alone and one Esc never does both), and Enter or Space shows it again. With the
+focus elsewhere and the flyout up by the pointer, Esc hides it and goes on, as it does past the
+app's own tooltip: in a dialog that Esc closes the dialog too, and on the Vault page it closes
+the newest error notice. A touch or a pen, which has no hover, shows it with a tap and hides it with a second
+tap or a tap anywhere else. A dialog that opens under a resting pointer shows no flyout until
+the pointer moves (Chromium sends the enter with no move; measured in headless Edge). It fades,
+opacity only, on the card commands' linear curve, 160 ms in and 220 ms out (*Motion*), none
+under reduced motion; while it fades out it is drawn but no longer shown (no Esc of its own,
+the glyph back in the second ink), a pointer back on the 'i' fades it in from where it stands,
+and once the fade ends it leaves the popover layer. A scroll of any box around it, a resize, its
+anchor out of view, its dialog closing and the window losing focus take it down, the last with
+its fade. The flyout has no title, button or link: one paragraph in the body type and the second
+ink, at most 320 px wide, on the surface with its stroke and the pop shadow and a tail on the
+glyph, below it or flipped above where the window has no room, placed before its first painted
+frame, fixed in the dialog's popover layer so the dialog never changes height. One shows at a
+time, and never with the app's own tooltip (`lib/tip.ts`, `claimScreen`). For Narrator it is a
+real tooltip: the paragraph stands in an element with `role="tooltip"`, always in the document
+and never drawn, which the button's `aria-describedby` names; the button is named "About" and a
+subject of at most 4 words from `strings.ts`, with no `aria-expanded`, no live region and no
+native title (the system's tooltip would stand over this one), so Narrator reads the paragraph
+once with the button on focus, and the drawn flyout is hidden from it, so never twice. It
+remembers nothing. Under a contrast theme the glyph is `ButtonText`, `Highlight` while shown,
+and the flyout `Canvas` and `CanvasText` with an edge in the text's ink. It is never on a radio
+option, a button, a title, a bar, a tooltip, the lock screen, a reveal, a Done view or a step that waits
 for a PIN or a touch, and it never holds a never-hidden consequence or its way out, the next
 step, the reason a primary is greyed, text that changes with the answers, digits or a link.
 Seven paragraphs stand behind it: *About re-keying* on the re-key question of the switch, the
@@ -3745,7 +3789,7 @@ backups* on the *Backups and copies* head.
 
 **What is never hidden** (rule 2's list; each item is checked open, outside every 'i', title
 and *Why?*, in every state of its surface, by `plainwords.hidden.test.ts`, the study's 111
-rows): a lost YubiKey leaves only the recovery keys (the switch's bar, its tick and the tick's
+rows and the 2 added on 2026-12-06): a lost YubiKey leaves only the recovery keys (the switch's bar, its tick and the tick's
 hint, the way out); the password stops opening the vault by itself, and earlier copies still
 open with it alone (the switch's body); removing the last YubiKey or password leaves only the
 recovery keys (the removal's bar); a removed unlock method still opens earlier copies, and may
@@ -3764,7 +3808,8 @@ still open with recovery keys removed since, and the kept vault still opens with
 change removed until deleted (the import's bar and the consent tick's hint); a recovery key opens
 the vault by itself, opens nothing without the vault file or a backup, and a text file of it
 belongs off this PC (the reveals); after a rebuild the archives open only from a backup or a copy
-(the rebuild's bar); no backup is recorded and every archive is only in this vault file (the
+(the rebuild's bar); without the password with every YubiKey, a YubiKey and its PIN alone open
+the vault (the line under the first unlock method's tick while it is off; ruled 2026-12-06); no backup is recorded and every archive is only in this vault file (the
 Vault page's bar); the clearing did not finish and a copy taken now still opens with the removed
 unlock method (the Done bar); the backup asked for was not saved, or waits (the Done bar with
 *Export backup…*, the retire Done's note); a wrong PIN on the last try blocks the YubiKey's PIN
@@ -4034,9 +4079,10 @@ answers at once and settles when left), *leave* 100 ms, *fast* 140 ms (enter), *
 (the only long one: a change of scene), *settle* 320 ms (the one deliberate pause, below),
 *gap* 60 ms (what arrives waits this long for what leaves), and *wash* 1200 ms (`--dur-wash`,
 the fade of a row an operation added, *Lists* below; ruled 2026-10-26). Entering eases out
-(`cubic-bezier(0.2, 0, 0, 1)`), save the Vault page's cards' commands, which fade on a linear
-curve, 160 ms in and 220 ms out (ruled 2026-11-29, *Vault page*: on the entering curve the fade
-read as none at all in the real window); a thing that travels away eases in; a crossfade's exit eases
+(`cubic-bezier(0.2, 0, 0, 1)`), save the Vault page's cards' commands and the 'i''s flyout,
+which fade on a linear curve, 160 ms in and 220 ms out (ruled 2026-11-29, *Vault page*: on the
+entering curve the fade read as none at all in the real window; the 'i' ruled 2026-12-06, *The
+'i'* under *On-screen words*); a thing that travels away eases in; a crossfade's exit eases
 *out* — fast first, 80 ms for a page — so that no two texts share a spot at readable opacity,
 which is what a ghost is. Nothing travels more than 12 px; one thing moves at a time, staggered
 by at most 40 ms; nothing loops but the touch rings, the 14 px waiting ring of a preview on
@@ -4763,7 +4809,7 @@ transition starts, the tokens collapse to 0 — and the settle with them.
   names — above it when there is no room below, and in the rail 4 px to its right (*Rail*,
   above) — shown after 300 ms of hover and at once on keyboard focus, gone on leave, blur,
   Escape, a scroll or a press, and kept away after a press until the pointer has left; one at a
-  time; fading in over the fast duration, at once under reduced motion; taking no pointer. Where
+  time, and never with an 'i''s flyout (`lib/tip.ts`, `claimScreen`; ruled 2026-12-06); fading in over the fast duration, at once under reduced motion; taking no pointer. Where
   it names a cut name it shows only while the name is cut. It is used where a name is cut or an
   icon stands without its label — the crumbs and their ⋯ menu, the compact rail, the rail's cut
   names and its × — and the native title stays everywhere else, where a second of delay and the
@@ -5145,7 +5191,10 @@ whenever it is on — the standalone-password and recovery ways in never ask,
 whatever the switch says — and the typed password lives with the attempt (§2.2), so a cancel, a
 retry and an adopted pending touch neither lose it nor ask again. The Vault page shows one row,
 *Password with every YubiKey*, its line the state alone — "On", "Off", or "On, from the next
-YubiKey added" — and what the setting does behind its label's 'i', *About this setting* (the
+YubiKey added" — save that off on a vault that has a YubiKey it reads "Off. Turning it on is
+recommended." (the owner's ruling, ruled 2026-12-06: the password is recommended with every
+YubiKey and on by default where the switch is chosen; it read "Off"), and what the setting does
+behind its label's 'i', *About this setting* (the
 plain-words ruling, 2026-11-29), with *Change…*, *Turn off…* or *Turn on…*
 (ruled 2026-10-17: "entangled" is the format's word and stays in this prose; the row read
 *Entangled password*), backed by `Keys.EntangledState() {On, CanEnable,
@@ -5166,7 +5215,8 @@ ruling, `lib/rekey.ts` `passwordRow`): beside a standalone password with the swi
 before option A), "On, from the next YubiKey added", *Change…* greyed "Switch to a YubiKey
 first." and *Turn off…* live; on recovery keys alone with it on, "On, from the next YubiKey
 added", *Change…* and *Turn off…* live, since a YubiKey added later is wrapped from the kept
-`K_P`; on recovery keys alone with it off, "Off".
+`K_P`; on recovery keys alone with it off, "Off" (no YubiKey, so nothing is recommended yet:
+ruled 2026-12-06).
 **No field asks for the old password** (the ruling of 2026-09-07; reworded 2026-10-27, since the
 proof itself may ask it): the change proves an unlock method first, as every act on this page
 does, so proving with a YubiKey asks for the vault's current password with its PIN, as an unlock

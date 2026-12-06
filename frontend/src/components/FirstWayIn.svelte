@@ -24,7 +24,7 @@
   import { prefersReducedMotion } from "svelte/motion";
   import { fade } from "svelte/transition";
   import { nextMark, onLeave } from "../lib/forms";
-  import { begin, keepsPassword, nextLine, problems } from "../lib/firstwayin";
+  import { ENTANGLE_DEFAULT, begin, keepsPassword, nextLine, problems, tickHint } from "../lib/firstwayin";
   import type { Begin, FirstContext, FirstMethod } from "../lib/firstwayin";
   import { MOVE, motion } from "../lib/motion";
   import { dialogCopy, firstMethodCopy, lockCopy } from "../lib/strings";
@@ -45,7 +45,9 @@
   let { heading, context = "create", attempt = 0, idPrefix = "fw" }: Props = $props();
 
   let method = $state<FirstMethod>("");
-  let entangle = $state(false);
+  // On as the cards are mounted, each time a dialog opens (lib/firstwayin
+  // ENTANGLE_DEFAULT, ruled 2026-12-06); only the tick itself changes it.
+  let entangle = $state(ENTANGLE_DEFAULT);
   let label = $state("");
   let password = $state("");
   let again = $state("");
@@ -174,6 +176,7 @@
           ruleBroken={pwShow && p.password === PASSWORD_RULE}
           said={pwShow && p.password !== PASSWORD_RULE ? p.password : ""}
           invalid={pwShow}
+          reserve
           bind:value={password}
           onblur={leftPassword}
           oninput={typedPassword}
@@ -185,6 +188,7 @@
           label={firstMethodCopy.again}
           said={againShow ? p.again : ""}
           invalid={againShow}
+          reserve
           bind:value={again}
           onblur={leftAgain}
           oninput={typedAgain}
@@ -203,9 +207,17 @@
          is the click target (APP.md §6). -->
     <div class="mcard" class:open={method === "token"}>
       <label class="mhead">
-        <input type="radio" name="{idPrefix}-method" value="token" checked={method === "token"} onchange={() => choose("token")} aria-describedby="{idPrefix}-token-line" />
+        <input type="radio" name="{idPrefix}-method" value="token" checked={method === "token"} onchange={() => choose("token")} aria-describedby={method === "token" ? undefined : `${idPrefix}-token-line`} />
         <svg class="i micon" aria-hidden="true"><use href="#i-yubi" /></svg>
-        <span class="mtext"><span class="mtitle">{firstMethodCopy.token.title}</span><span id="{idPrefix}-token-line" class="mline">{firstMethodCopy.token.line}</span></span>
+        <!-- The card's line ranks the cards while they are closed; open, it
+             folds away as the Password card's does, and the tick inside
+             carries the card's one "recommended" (ruled 2026-12-06: the
+             word never stands twice in one card, and the fold keeps the
+             create dialog inside the window's first size). -->
+        <span class="mtext">
+          <span class="mtitle">{firstMethodCopy.token.title}</span>
+          <span class="mgrow" class:on={method !== "token"} aria-hidden={method === "token" || undefined}><span class="minner"><span id="{idPrefix}-token-line" class="mline">{firstMethodCopy.token.line}</span></span></span>
+        </span>
       </label>
       <div class="mgrow" class:on={method === "token"} inert={method !== "token"}>
         <div class="minner">
@@ -214,11 +226,15 @@
                  names the YubiKey "YubiKey <serial>" — never an invented
                  name that would read as a default already filled in. -->
             <TextField id="{idPrefix}-label" label={firstMethodCopy.nameYubiKey} hint={dialogCopy.addUnlockMethod.optional} placeholder={dialogCopy.addUnlockMethod.keyPlaceholder} required={false} bind:value={label} />
-            <!-- The tick's hint is the vault's fact, said ticked or not: the
-                 switch is the vault's, not this YubiKey's. -->
+            <!-- The tick is ticked as the dialog opens and marked
+                 recommended (ruled 2026-12-06); taking it off is one press
+                 with nothing asked. The line under it describes it, in one
+                 place by one id: ticked, the vault's fact (the switch is the
+                 vault's, not this YubiKey's); unticked, what is given up,
+                 open, never behind an 'i' (rule 2). -->
             <div class="tick">
               <label class="check"><input type="checkbox" checked={entangle} onchange={(e) => tick(e.currentTarget.checked)} aria-describedby="{idPrefix}-tick-hint" />{lockCopy.entangleTick}</label>
-              <span id="{idPrefix}-tick-hint" class="tickhint">{firstMethodCopy.entangleHint}</span>
+              <span id="{idPrefix}-tick-hint" class="tickhint">{tickHint(entangle)}</span>
             </div>
             <div class="mgrow" class:on={method === "token" && entangle} inert={!(method === "token" && entangle)}>
               <div class="minner">{@render pair("token", method === "token" && entangle)}</div>
@@ -295,17 +311,23 @@
   .mline { display: block; font: var(--t-cap); color: var(--ink-2); }
   /* The expansion (APP.md §6, Motion): the row opens from 0fr to 1fr over
      220 ms on the entering curve; the duration token is zero under
-     prefers-reduced-motion, so nothing animates there. The Password
-     card's line folds the same way as its fields open. */
+     prefers-reduced-motion, so nothing animates there. Each card's line
+     folds the same way as its fields open. */
   .mgrow { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--dur-move) var(--ease-enter); }
   .mgrow.on { grid-template-rows: 1fr; }
   .minner { min-height: 0; overflow: hidden; }
   /* The fields stand under the card's icon, past the radio. */
-  /* 8 between the YubiKey's name, its tick and the fields the tick opens;
-     12 between the two password fields, past the rule under the first,
-     so "Type it again" reads as the next field and not the rule's. */
+  /* 8 between the YubiKey's name, its tick and the fields the tick opens. */
   .mbody { display: flex; flex-direction: column; gap: var(--s2); padding: 0 var(--s3) var(--s3) calc(var(--s3) + 20px + var(--s3)); }
-  .pair { display: flex; flex-direction: column; gap: var(--s3); }
+  /* The two password fields side by side, two equal columns 12 apart,
+     one layout in both cards (ruled 2026-12-06: stacked, they made the
+     create dialog scroll at the window's first size). Each field keeps
+     one reserved 16 px line under it (SecretField reserve), the rule
+     under the first and what is wrong in its place, so an error moves
+     nothing below the row; min-width 0 lets a column narrow to its
+     half. */
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
+  .pair > .field { min-width: 0; }
   /* The tick's hint is the option's description: the caption in the
      second ink, under the label's words, past the 20 px box and its 8. */
   .tick { display: flex; flex-direction: column; }

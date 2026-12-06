@@ -408,10 +408,21 @@ describe("the password's row by the vault's ways in (passwordRow, E4)", () => {
   it("says on recovery keys alone with the switch on that the next YubiKey asks for it, nothing greyed", () => {
     expect(passwordRow({ on: true, hasHardware: false, hasStandalone: false })).toEqual({ line: vaultCopy.passwordOnNext });
   });
-  it("keeps the state's two words otherwise", () => {
+  it("keeps the state's word on recovery keys alone with the switch off, and on a vault with a YubiKey and the switch on", () => {
     expect(passwordRow({ on: false, hasHardware: false, hasStandalone: false })).toEqual({ line: vaultCopy.passwordOff });
     expect(passwordRow({ on: true, hasHardware: true, hasStandalone: false })).toEqual({ line: vaultCopy.passwordOn });
-    expect(passwordRow({ on: false, hasHardware: true, hasStandalone: false })).toEqual({ line: vaultCopy.passwordOff });
+    expect(passwordRow({ on: true, hasHardware: true, hasStandalone: true })).toEqual({ line: vaultCopy.passwordOn });
+  });
+  // Ruled 2026-12-06: the password is recommended with every YubiKey, so
+  // its row says so while it is off on a vault that has one, and only then.
+  it("says turning it on is recommended while it is off on a vault with a YubiKey, nothing greyed", () => {
+    expect(vaultCopy.passwordOffRecommended).toBe("Off. Turning it on is recommended.");
+    expect(passwordRow({ on: false, hasHardware: true, hasStandalone: false })).toEqual({ line: vaultCopy.passwordOffRecommended });
+    expect(passwordRow({ on: false, hasHardware: true, hasStandalone: true })).toEqual({ line: vaultCopy.passwordOffRecommended });
+    for (const hasStandalone of [false, true]) {
+      expect(passwordRow({ on: false, hasHardware: false, hasStandalone }).line).not.toMatch(/recommended/i);
+      for (const on of [false, true]) expect(passwordRow({ on, hasHardware: true, hasStandalone }).line.split(/\s+/).length).toBeLessThanOrEqual(14);
+    }
   });
 });
 

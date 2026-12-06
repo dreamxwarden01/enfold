@@ -1,7 +1,8 @@
 // Rule 2 of the plain-words ruling (2026-11-29), never hidden: a
 // consequence that costs access, weakens the vault, cannot be undone or
 // leaves a copy that still opens stands open every time, in every state.
-// judge.md's check, all 111 rows, as data: each phrase must stand in an
+// judge.md's check, all 111 rows, and the 2 the unticked password added
+// (ruled 2026-12-06), as data: each phrase must stand in an
 // open string of its surface in its state, outside every InfoTip, every
 // title attribute and every Why? (plainwords.kit.ts says what open is).
 //
@@ -117,6 +118,10 @@ const ROWS: [string, string, string][] = [
   ["reveal-new", "after Print", "off this PC"],
   ["reveal-new", "A vault of recovery keys alone", "off this PC"],
   ["lock-rebuild", "YubiKey chosen", "only from a backup or a copy"],
+  // Ruled 2026-12-06: the password tick taken off, what is given up stands
+  // open in its hint's place (a consequence for what opens the vault).
+  ["lock-rebuild", "YubiKey chosen, the password tick taken off", "only from a backup or a copy"],
+  ["lock-rebuild", "YubiKey chosen, the password tick taken off", "a YubiKey and its PIN alone open this vault"],
   ["vault-page", "a vault of recovery keys alone, no backup", "are only in this vault file"],
   ["cer-done-retire", "after a removal answered 'Lost', the password on, a backup asked for", "still opens with the removed unlock method"],
   ["cer-done-retire", "No backup asked for", "still opens with the removed unlock method"],
@@ -150,9 +155,9 @@ function where(s: Seen, phrase: string): { via: "mounted" } | { via: "picker"; w
   return line?.wire ? { via: "picker", wire: line.wire } : undefined;
 }
 
-describe("never hidden: judge.md's 111 rows, each open in its surface and state", () => {
-  it("holds all 111 rows", () => {
-    expect(ROWS).toHaveLength(111);
+describe("never hidden: judge.md's 111 rows and the 2 since, each open in its surface and state", () => {
+  it("holds all 113 rows: judge.md's 111 and the 2 of the unticked password (ruled 2026-12-06)", () => {
+    expect(ROWS).toHaveLength(113);
   });
 
   for (const [surface, state, phrase] of ROWS) {

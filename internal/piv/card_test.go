@@ -91,8 +91,9 @@ func TestInspectKeysFindAndEmpty(t *testing.T) {
 	defer c.Close()
 
 	info, err := c.Inspect(SlotKeyManagement)
-	if err != nil || info.Algorithm != AlgorithmP256 || info.PINPolicy != PINPolicyOnce || info.TouchPolicy != TouchPolicyAlways ||
-		info.Origin != OriginGenerated || !info.Certificate || !bytes.Equal(info.PublicKey, pubBytes(k9d)) || !info.Usable() {
+	if err != nil || info.Algorithm != AlgorithmP384 || info.PINPolicy != PINPolicyOnce || info.TouchPolicy != TouchPolicyAlways ||
+		info.Origin != OriginGenerated || !info.Certificate || len(info.PublicKey) != 97 || !bytes.Equal(info.PublicKey, pubBytes(k9d)) ||
+		!info.Usable() || !info.Adoptable() {
 		t.Fatalf("9d: %+v %v (%s)", info, err, info.WhyNotUsable())
 	}
 	info, err = c.Inspect(Slot(0x82))
@@ -127,7 +128,7 @@ func TestInspectKeysFindAndEmpty(t *testing.T) {
 	if k, err := c.Find(pubBytes(k82)); err != nil || k.Slot != 0x82 {
 		t.Errorf("find 82: %+v %v", k, err)
 	}
-	other, _ := ecdh.P256().GenerateKey(rand.Reader)
+	other, _ := ecdh.P384().GenerateKey(rand.Reader)
 	if _, err := c.Find(other.PublicKey().Bytes()); !errors.Is(err, ErrNoKey) {
 		t.Errorf("find unknown: %v", err)
 	}
@@ -143,13 +144,17 @@ func TestInspectKeysFindAndEmpty(t *testing.T) {
 	}
 }
 
+// Usable and Adoptable over one P-384 key generated on the token, each case
+// changing one fact (FORMAT Revision 3: P-256 is now the curve refused, as
+// P-384 was before). A case that is not usable is not adoptable either.
 func TestUsablePredicate(t *testing.T) {
-	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	k, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	k256, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	base := func() KeyInfo {
-		return KeyInfo{Algorithm: AlgorithmP256, PublicKey: pubBytes(k), ecdsaPub: &k.PublicKey, TouchPolicy: TouchPolicyAlways, PINPolicy: PINPolicyOnce}
+		return KeyInfo{Algorithm: AlgorithmP384, PublicKey: pubBytes(k), ecdsaPub: &k.PublicKey, TouchPolicy: TouchPolicyAlways, PINPolicy: PINPolicyOnce, Origin: OriginGenerated}
 	}
-	if !base().Usable() {
-		t.Fatal("base not usable")
+	if !base().Usable() || !base().Adoptable() {
+		t.Fatal("base not usable, or not adoptable")
 	}
 	cases := map[string]func(*KeyInfo){
 		"cached touch":  func(k *KeyInfo) { k.TouchPolicy = TouchPolicyCached },
@@ -158,16 +163,19 @@ func TestUsablePredicate(t *testing.T) {
 		"pin never":     func(k *KeyInfo) { k.PINPolicy = PINPolicyNever },
 		"bio":           func(k *KeyInfo) { k.PINPolicy = PINPolicyMatchOnce },
 		"bio always":    func(k *KeyInfo) { k.PINPolicy = PINPolicyMatchAlways },
-		"P-384":         func(k *KeyInfo) { k.Algorithm = AlgorithmP384 },
-		"RSA":           func(k *KeyInfo) { k.Algorithm = AlgorithmRSA2048; k.PublicKey = nil; k.ecdsaPub = nil },
-		"no pubkey":     func(k *KeyInfo) { k.PublicKey = nil; k.ecdsaPub = nil },
-		"cert only":     func(k *KeyInfo) { *k = KeyInfo{Certificate: true} },
+		"P-256": func(k *KeyInfo) {
+			k.Algorithm, k.PublicKey, k.ecdsaPub = AlgorithmP256, pubBytes(k256), &k256.PublicKey
+		},
+		"P-256 name": func(k *KeyInfo) { k.Algorithm = AlgorithmP256 },
+		"RSA":        func(k *KeyInfo) { k.Algorithm = AlgorithmRSA2048; k.PublicKey = nil; k.ecdsaPub = nil },
+		"no pubkey":  func(k *KeyInfo) { k.PublicKey = nil; k.ecdsaPub = nil },
+		"cert only":  func(k *KeyInfo) { *k = KeyInfo{Certificate: true} },
 	}
 	for name, mut := range cases {
 		k := base()
 		mut(&k)
-		if k.Usable() {
-			t.Errorf("%s: usable", name)
+		if k.Usable() || k.Adoptable() {
+			t.Errorf("%s: usable %v, adoptable %v", name, k.Usable(), k.Adoptable())
 		}
 		if k.WhyNotUsable() == "" {
 			t.Errorf("%s: no reason", name)
@@ -176,8 +184,17 @@ func TestUsablePredicate(t *testing.T) {
 	// Always is the other acceptable PIN policy.
 	ka := base()
 	ka.PINPolicy = PINPolicyAlways
-	if !ka.Usable() {
-		t.Error("pin always: not usable")
+	if !ka.Usable() || !ka.Adoptable() {
+		t.Error("pin always: not usable, or not adoptable")
+	}
+	// Usable and not adoptable: a key the token reports as imported, or
+	// does not report the origin of (ruled 2026-12-07, ruling 3 (a)).
+	for _, o := range []Origin{OriginImported, OriginUnknown} {
+		ko := base()
+		ko.Origin = o
+		if !ko.Usable() || ko.Adoptable() {
+			t.Errorf("origin %s: usable %v, adoptable %v", o, ko.Usable(), ko.Adoptable())
+		}
 	}
 }
 
@@ -227,10 +244,11 @@ func TestGenerate(t *testing.T) {
 	}
 	// The real thing: PIN once by default, touch always, into 9d.
 	info, err := c.Generate(fx.dev.mgmtKey, GenerateOptions{Slot: SlotKeyManagement})
-	if err != nil || !info.Usable() || info.PINPolicy != PINPolicyOnce || info.TouchPolicy != TouchPolicyAlways || info.Slot != SlotKeyManagement {
+	if err != nil || !info.Usable() || !info.Adoptable() || info.Algorithm != AlgorithmP384 || len(info.PublicKey) != 97 ||
+		info.PINPolicy != PINPolicyOnce || info.TouchPolicy != TouchPolicyAlways || info.Slot != SlotKeyManagement {
 		t.Fatalf("generate: %+v %v", info, err)
 	}
-	if s := fx.dev.slots[0x9d]; s.touchPolicy != pivgo.TouchPolicyAlways || s.pinPolicy != pivgo.PINPolicyOnce {
+	if s := fx.dev.slots[0x9d]; s.alg != pivgo.AlgorithmEC384 || s.touchPolicy != pivgo.TouchPolicyAlways || s.pinPolicy != pivgo.PINPolicyOnce {
 		t.Errorf("policies on the card: %+v", s)
 	}
 	// Occupied now: refused without Overwrite, with what is there.
@@ -323,7 +341,7 @@ func TestTokenCeremonyOnce(t *testing.T) {
 	if !bytes.Equal(tok.PublicKey(), pubBytes(k)) || tok.Info().Slot != SlotKeyManagement {
 		t.Fatal("token identity")
 	}
-	eph, _ := ecdh.P256().GenerateKey(rand.Reader)
+	eph, _ := ecdh.P384().GenerateKey(rand.Reader)
 	want, _ := eph.ECDH(mustECDH(k))
 	// A bad epk never reaches the token.
 	if _, err := tok.ECDH([]byte{1, 2, 3}); !errors.Is(err, ErrParams) {
@@ -350,7 +368,7 @@ func TestTokenCeremonyOnce(t *testing.T) {
 		t.Errorf("piv-go was left to handle the PIN: %+v", fx.dev.lastAuth)
 	}
 	// Second operation on a verified card: no PIN, touch only.
-	eph2, _ := ecdh.P256().GenerateKey(rand.Reader)
+	eph2, _ := ecdh.P384().GenerateKey(rand.Reader)
 	if _, err := tok.ECDH(eph2.PublicKey().Bytes()); err != nil {
 		t.Fatal(err)
 	}
@@ -389,7 +407,7 @@ func TestTokenCeremonyAlways(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	eph, _ := ecdh.P256().GenerateKey(rand.Reader)
+	eph, _ := ecdh.P384().GenerateKey(rand.Reader)
 	for i := 1; i <= 2; i++ {
 		if _, err := tok.ECDH(eph.PublicKey().Bytes()); err != nil {
 			t.Fatalf("op %d: %v", i, err)
@@ -430,7 +448,7 @@ func TestVerifyPINThenTheAgreementSendsNoVerify(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	eph, _ := ecdh.P256().GenerateKey(rand.Reader)
+	eph, _ := ecdh.P384().GenerateKey(rand.Reader)
 	want, _ := eph.ECDH(mustECDH(k))
 	got, err := tok.ECDH(eph.PublicKey().Bytes())
 	if err != nil || !bytes.Equal(got, want) {
@@ -463,7 +481,7 @@ func TestVerifyPINCoversOneAlwaysPolicyAgreement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	eph, _ := ecdh.P256().GenerateKey(rand.Reader)
+	eph, _ := ecdh.P384().GenerateKey(rand.Reader)
 	if _, err := tok.ECDH(eph.PublicKey().Bytes()); err != nil {
 		t.Fatal(err)
 	}
@@ -503,7 +521,7 @@ func TestVerifyPINWrongAndBlocked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	eph, _ := ecdh.P256().GenerateKey(rand.Reader)
+	eph, _ := ecdh.P384().GenerateKey(rand.Reader)
 	if _, err := tok.ECDH(eph.PublicKey().Bytes()); err != nil {
 		t.Fatal(err)
 	}
@@ -527,7 +545,7 @@ func TestTokenErrors(t *testing.T) {
 	kc := fx.dev.addKey(0x82, pivgo.PINPolicyOnce, pivgo.TouchPolicyCached)
 	c := open(t)
 	defer c.Close()
-	eph, _ := ecdh.P256().GenerateKey(rand.Reader)
+	eph, _ := ecdh.P384().GenerateKey(rand.Reader)
 	epk := eph.PublicKey().Bytes()
 
 	// Unusable keys are refused at Token time, with the reason.
@@ -604,7 +622,7 @@ func TestPINRequiredAfterTheFact(t *testing.T) {
 	defer c.Close()
 	p := &testPrompter{pins: []string{"123456"}}
 	tok, _ := c.Token(pubBytes(k), p)
-	eph, _ := ecdh.P256().GenerateKey(rand.Reader)
+	eph, _ := ecdh.P384().GenerateKey(rand.Reader)
 	fx.dev.failECDH = &unverifyingError{fx.dev}
 	if _, err := tok.ECDH(eph.PublicKey().Bytes()); !errors.Is(err, ErrPINRequired) {
 		t.Fatalf("got %v", err)
@@ -625,7 +643,7 @@ func TestCloseResetFailure(t *testing.T) {
 	k := fx.dev.addKey(0x9d, pivgo.PINPolicyOnce, pivgo.TouchPolicyAlways)
 	c := open(t)
 	tok, _ := c.Token(pubBytes(k), &testPrompter{pins: []string{"123456"}})
-	eph, _ := ecdh.P256().GenerateKey(rand.Reader)
+	eph, _ := ecdh.P384().GenerateKey(rand.Reader)
 	if _, err := tok.ECDH(eph.PublicKey().Bytes()); err != nil {
 		t.Fatal(err)
 	}
@@ -657,7 +675,7 @@ func TestCloseAfterGenerateWithFailedReset(t *testing.T) {
 	k := fx.dev.addKey(0x9d, pivgo.PINPolicyOnce, pivgo.TouchPolicyAlways)
 	c = open(t)
 	tok, _ := c.Token(pubBytes(k), &testPrompter{pins: []string{"123456"}})
-	eph, _ := ecdh.P256().GenerateKey(rand.Reader)
+	eph, _ := ecdh.P384().GenerateKey(rand.Reader)
 	if _, err := tok.ECDH(eph.PublicKey().Bytes()); err != nil {
 		t.Fatal(err)
 	}
@@ -682,7 +700,7 @@ func TestCloseDuringPromptEndsTheOperation(t *testing.T) {
 	inPrompt := make(chan struct{})
 	release := make(chan struct{})
 	tok, _ := c.Token(pubBytes(k), &blockingPrompter{inPrompt: inPrompt, release: release})
-	eph, _ := ecdh.P256().GenerateKey(rand.Reader)
+	eph, _ := ecdh.P384().GenerateKey(rand.Reader)
 	opDone := make(chan error, 1)
 	go func() {
 		_, err := tok.ECDH(eph.PublicKey().Bytes())
@@ -716,7 +734,7 @@ func TestForeignVerifiedStateIsNotTrusted(t *testing.T) {
 	defer c.Close()
 	p := &testPrompter{pins: []string{"123456"}}
 	tok, _ := c.Token(pubBytes(k), p)
-	eph, _ := ecdh.P256().GenerateKey(rand.Reader)
+	eph, _ := ecdh.P384().GenerateKey(rand.Reader)
 	if _, err := tok.ECDH(eph.PublicKey().Bytes()); err != nil {
 		t.Fatal(err)
 	}
@@ -758,7 +776,7 @@ func TestConcurrentOperationRefused(t *testing.T) {
 	release := make(chan struct{})
 	p := &blockingPrompter{inPrompt: inPrompt, release: release}
 	tok, _ := c.Token(pubBytes(k), p)
-	eph, _ := ecdh.P256().GenerateKey(rand.Reader)
+	eph, _ := ecdh.P384().GenerateKey(rand.Reader)
 	done := make(chan error, 1)
 	go func() {
 		_, err := tok.ECDH(eph.PublicKey().Bytes())
@@ -879,7 +897,7 @@ func TestTokenReconnectsAfterReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	eph, _ := ecdh.P256().GenerateKey(rand.Reader)
+	eph, _ := ecdh.P384().GenerateKey(rand.Reader)
 	want, _ := eph.ECDH(mustECDH(k))
 	fx.dev.resetNext = true // the reset lands on the VERIFY, after the prompt
 	got, err := tok.ECDH(eph.PublicKey().Bytes())
@@ -913,7 +931,7 @@ func TestPrompterErrorKeepsItsIdentity(t *testing.T) {
 	defer c.Close()
 	gone := errors.New("the key went away")
 	tok, _ := c.Token(pubBytes(k), &testPrompter{cancel: gone})
-	eph, _ := ecdh.P256().GenerateKey(rand.Reader)
+	eph, _ := ecdh.P384().GenerateKey(rand.Reader)
 	_, err := tok.ECDH(eph.PublicKey().Bytes())
 	if !errors.Is(err, ErrCancelled) || !errors.Is(err, gone) {
 		t.Fatalf("the prompter's error was lost: %v", err)
@@ -937,7 +955,7 @@ func TestResumeAfterPromptWaitsForAProbe(t *testing.T) {
 	defer c.Close()
 	inPrompt, release := make(chan struct{}), make(chan struct{})
 	tok, _ := c.Token(pubBytes(k), &blockingPrompter{inPrompt: inPrompt, release: release})
-	eph, _ := ecdh.P256().GenerateKey(rand.Reader)
+	eph, _ := ecdh.P384().GenerateKey(rand.Reader)
 	done := make(chan error, 1)
 	go func() {
 		_, err := tok.ECDH(eph.PublicKey().Bytes())
@@ -1098,7 +1116,7 @@ func TestResetDuringTouchDisambiguationIsHealed(t *testing.T) {
 	defer c.Close()
 	p := &testPrompter{pins: []string{"123456"}}
 	tok, _ := c.Token(pubBytes(k), p)
-	eph, _ := ecdh.P256().GenerateKey(rand.Reader)
+	eph, _ := ecdh.P384().GenerateKey(rand.Reader)
 	_, err := tok.ECDH(eph.PublicKey().Bytes())
 	if !errors.Is(err, ErrTouch) {
 		t.Fatalf("no touch, after the reset was healed: %v", err)

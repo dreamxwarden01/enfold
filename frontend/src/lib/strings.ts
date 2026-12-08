@@ -558,10 +558,33 @@ export const codeCopy: Record<CodeKey, string> = {
   [Code.CodePasswordDeadline]: "The password was not given within 5 minutes; unlock again with the YubiKey.",
   [Code.CodeTokenTooMany]: "Too many operations on one YubiKey. Start again.",
   [Code.CodeTokenReset]: "The YubiKey was released but could not be reset, so it may still be PIN-verified.",
+  // A status notice, never an error (warningCopy says it through here): the
+  // YubiKey a key was just made on took the factory management key. It
+  // says what the setting is and the way out, and nothing about the
+  // YubiKey being broken; it stands among the vault's notices until the
+  // lock (the owner's ruling 5 a of 2026-12-07, FORMAT Revision 3, its
+  // words; APP.md §2.2).
+  [Code.CodeTokenFactoryKey]: "This YubiKey still has its factory management key, so anyone who holds this YubiKey can change what it stores. Set your own with Yubico's software.",
   // A slot here is the YubiKey's own (PIV), the word Yubico's tools show,
-  // not the vault's: strings.test.ts lists the two as exceptions.
+  // not the vault's: strings.test.ts lists these as exceptions.
   [Code.CodeTokenOccupied]: "That slot on the YubiKey holds something already.",
-  [Code.CodeTokenFull]: "Every slot on the YubiKey is occupied. Nothing is overwritten.",
+  // A YubiKey with no free slot of the ones Enfold uses, refused before
+  // anything is asked of it (Amendment A of FORMAT Revision 3, the owner's
+  // words of 2026-12-07: "when it is full, only tell the user and suggest
+  // Yubico Authenticator; no option to delete"). Enfold never deletes or
+  // overwrites a key. From firmware 5.7 one key can be deleted from a
+  // slot, so the way out names the tool and the slots that help (9a, 9c
+  // and 9e do not); an older YubiKey's keys can only be overwritten or the
+  // whole PIV application reset, which no screen suggests, so its words
+  // name no tool. Two sentences, a bar's most (rule 2), and no run of four
+  // words with the management key's step, which can follow in one Switch.
+  [Code.CodeTokenFull]: "Every slot Enfold can use on this YubiKey is taken, and Enfold overwrites nothing. Use another YubiKey, or free slot 9d or one of 82 to 95 with Yubico Authenticator.",
+  [Code.CodeTokenFullFixed]: "Every slot Enfold can use on this YubiKey is taken, and Enfold overwrites nothing. Use another YubiKey.",
+  // A YubiKey that refused to make the key, or whose made key reads back as
+  // one Enfold may not use (the owner's ruling 4 of 2026-12-07, its
+  // words). In Switch to a YubiKey… the button beside it is Use another
+  // YubiKey; elsewhere the act ends here and the sentence is the way out.
+  [Code.CodeTokenCannotMake]: "This YubiKey cannot make the key Enfold needs. Use another YubiKey.",
   [Code.CodeTokenNoMgmtKey]: "The YubiKey stores no PIN-protected management key.",
   [Code.CodeTokenMgmtKey]: "The management key was refused.",
   [Code.CodeTokenTwoKeys]: "Two YubiKeys are inserted. Remove one.",
@@ -2528,6 +2551,14 @@ export const lockCopy = {
   // import's proof): its own instruction, as the YubiKey's and the
   // touch's steps have theirs.
   pinLead: "Type your YubiKey's PIN",
+  // The line under the PIN's lead while Enfold is about to make its own key
+  // on this YubiKey (CeremonyState.willGenerate; lib/lockscreen.ts
+  // madeKeyShown), drawn by the lock screen and by a dialog's panel alike.
+  // A dated exception to 2026-10-17's PIN step, which had no line of its
+  // own: a key Enfold makes stays on the YubiKey for good, and what cannot
+  // be undone stands open every time (APP.md §6, On-screen words rule 2;
+  // the owner's ruling 4 of 2026-12-07, FORMAT Revision 3, its words).
+  madeKey: "Enfold adds its own key to this YubiKey, and it stays there. Nothing else on it changes.",
   // The password-only vault's lead, at rest and in its one step.
   unlockVault: (vault: string): string => `Unlock ${vault}`,
   // A YubiKey that is not this vault's, named for the vault (ruled

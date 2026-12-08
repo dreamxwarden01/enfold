@@ -383,12 +383,20 @@ func (a *attempt) entangled() bool {
 // where a cancel ends it — the lock screen's first step, the panel gone
 // — and the lock screen's note says why, so the next unlock starts from
 // the key.
+//
+// The act is ended in the hold that decides it (the outside audit's second
+// pass, 2026-12-08): the decision and the cancel used to be two holds, and
+// an act whose last password had just been taken could pass the GENERATE's
+// commit point (generateIn) between them, so a key was made on a YubiKey
+// after the deadline had chosen that act to end. Zeroing the kept touch,
+// the log line and the event need no hold and stay outside it.
 func (a *attempt) cacheDeadline() {
 	c := a.c
 	c.mu.Lock()
 	o, done := a.owner, a.finished
 	if o != nil && !done {
 		c.vault.note = CodePasswordDeadline
+		o.cancelWithLocked("password_deadline")
 	}
 	c.mu.Unlock()
 	a.zeroCache()
@@ -396,7 +404,6 @@ func (a *attempt) cacheDeadline() {
 		return
 	}
 	c.log("ceremony %s: the password was not given within %v: the kept touch is gone", o.kind, tokenCacheLife)
-	o.cancelWith("password_deadline")
 	c.emitState()
 }
 

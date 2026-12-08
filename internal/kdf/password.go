@@ -15,19 +15,32 @@ func NormalizePassword(s string) ([]byte, error) {
 	return p, nil
 }
 
-// HardwarePreToken is pre = H, the hardware slot's pre while the slot region
-// header's entangle is 0: the raw 32-byte P-256 ECDH output from the token
-// (R5), and no Argon2id runs at all (§3.1).
+// HardwarePreToken is
+//
+//	pre = HKDF(H, salt = ∅, info = "Enfold/v1/p384/token" ‖ vault_id ‖ recipient_id)
+//
+// the hardware slot's pre while the slot region header's entangle is 0 (§3.1,
+// R3, R5). H is the token's raw 48-byte P-384 ECDH output, and no Argon2id
+// runs at all. Since Revision 3 H always goes through the HKDF: 48 bytes
+// cannot be a 32-byte pre, and neither trimming nor hashing it outside the
+// KDF is a rule anyone could reproduce. Any other length is ErrKeySize,
+// never padded and never trimmed (R5).
+//
+// h is passed to the HKDF as it is, with no copy of this function's own, so
+// the caller's buffer stays the only one to zero; the HKDF output is zeroed
+// once it is in the array.
 //
 // The two hardware derivations are separate functions on purpose: "no
 // entangled password" is a vault-wide fact the slot region header records in
 // its entangle field (R4, FORMAT §6), and a caller chooses this function
 // because of that field — never because a password happened to be absent.
-func HardwarePreToken(h []byte) (pre [KeySize]byte, err error) {
-	if len(h) != KeySize {
+func HardwarePreToken(h []byte, vaultID, recipientID [IDSize]byte) (pre [KeySize]byte, err error) {
+	if len(h) != HardwareHSize {
 		return pre, ErrKeySize
 	}
-	copy(pre[:], h)
+	out := hkdfN(h, nil, Info(InfoHWToken, vaultID, recipientID), KeySize)
+	copy(pre[:], out)
+	Zero(out)
 	return pre, nil
 }
 
@@ -55,24 +68,35 @@ func EntangledKey(password []byte, es EntangleSalt, vaultID [IDSize]byte, p Argo
 
 // HardwarePreEntangled is
 //
-//	pre = HKDF(H ‖ K_P, salt = ∅, info = "Enfold/v1/entangle" ‖ vault_id ‖ recipient_id)
+//	pre = HKDF(H ‖ K_P, salt = ∅, info = "Enfold/v1/p384/entangle" ‖ vault_id ‖ recipient_id)
 //
 // the hardware slot's pre while the slot region header's entangle is 1 (§3.1,
 // R3, R5). It takes K_P, not a password: that is what lets §8 step 4 re-wrap
 // every hardware slot with no token present and no password typed. H first,
-// K_P second; the concatenation is zeroed before returning.
+// K_P second, 80 bytes; the concatenation is zeroed before returning.
 func HardwarePreEntangled(h []byte, kp [KeySize]byte, vaultID, recipientID [IDSize]byte) (pre [KeySize]byte, err error) {
-	if len(h) != KeySize {
+	if len(h) != HardwareHSize {
 		return pre, ErrKeySize
 	}
-	ikm := make([]byte, 0, 2*KeySize)
-	ikm = append(ikm, h...)
-	ikm = append(ikm, kp[:]...)
-	out := hkdfN(ikm, nil, Info(InfoEntangle, vaultID, recipientID), KeySize)
+	ikm := entangleIKM(h, kp)
+	out := hkdfN(ikm, nil, Info(InfoHWEntangle, vaultID, recipientID), KeySize)
 	Zero(ikm)
 	copy(pre[:], out)
 	Zero(out)
 	return pre, nil
+}
+
+// entangleIKM is H ‖ K_P in one allocation of exactly HardwareHSize+KeySize
+// bytes. The capacity is the whole length from the start so that neither
+// append can move the slice: a slice that outgrew its first array would leave
+// H in an array nobody zeroes (Revision 3 made H 48 bytes, past the 64 that
+// two 32-byte halves once needed). The caller checks len(h) and zeroes the
+// result.
+func entangleIKM(h []byte, kp [KeySize]byte) []byte {
+	ikm := make([]byte, 0, HardwareHSize+KeySize)
+	ikm = append(ikm, h...)
+	ikm = append(ikm, kp[:]...)
+	return ikm
 }
 
 // PasswordSlotIKM is A = Argon2id(P, salt', m, t, p) for the standalone

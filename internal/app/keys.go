@@ -392,12 +392,14 @@ func (cer *ceremony) dropKept() {
 }
 
 // anotherHelps is the second half's refusals of the YubiKey inserted that
-// another YubiKey could pass: its PIN blocked, no free slot for a key, a key
-// it cannot use, a key that does not prove itself. Switch to a YubiKey…
-// offers Use another YubiKey at them, the proof kept (enrollTokenOrAnother).
+// another YubiKey could pass: its PIN blocked, no free slot for a key (either
+// firmware's words, Amendment A of FORMAT Revision 3), a key it cannot use,
+// a key that does not prove itself, a key it cannot make (FORMAT Revision
+// 3, the owner's ruling 4). Switch to a YubiKey… offers Use another YubiKey
+// at them, the proof kept (enrollTokenOrAnother).
 func anotherHelps(code Code) bool {
 	switch code {
-	case CodeTokenPINBlocked, CodeTokenFull, CodeTokenNotUsable, CodeTokenProof:
+	case CodeTokenPINBlocked, CodeTokenFull, CodeTokenFullFixed, CodeTokenNotUsable, CodeTokenProof, CodeTokenCannotMake:
 		return true
 	}
 	return false
@@ -1003,8 +1005,10 @@ var hardwareRecords = (*keystore.Keystore).HardwareRecords
 
 // enrollToken is the token half of an enrollment, after
 // releaseUnlocking: wait for the key that unlocked (unlockPub, when one
-// did) to be out of the reader and the key to enroll inserted, then reuse
-// a usable key in 9d or generate one in the first empty slot. Waiting for
+// did) to be out of the reader and the key to enroll inserted, then take
+// the key keyToEnroll chooses: the one this unlock made on that card, an
+// adoptable key in 9d or 82 to 95, or one made in the first empty slot
+// (FORMAT Revision 3). Waiting for
 // the unlocking key to leave is what keeps it from being re-opened and
 // enrolled twice by accident. It is also the token half of a first way
 // in (firstWayIn): a vault's creation, with no file yet and so no vault
@@ -1145,8 +1149,9 @@ func (cer *ceremony) enrollOnce(label string, vault []keystore.SlotInfo) ([]byte
 	return pub, serial, err
 }
 
-// enrollOn is enrollOnce's work on the open card: reuse a usable key in
-// 9d, else generate one in the first empty slot — and then the key
+// enrollOn is enrollOnce's work on the open card: the key this unlock made
+// on it, else the first adoptable key in 9d or 82 to 95, else one generated
+// in the first empty slot (keyToEnroll) — and then the key
 // proves itself, whichever it was (proveKey): enrolling a key is a
 // ceremony the user performs, never something a key in the reader
 // undergoes by itself.
@@ -1166,12 +1171,17 @@ func (cer *ceremony) enrollOn(card Card, label string) ([]byte, error) {
 // §3 Keys): its PIN and its touch, and an agreement checked against its
 // public key — so a key that does not work is never enrolled, and a key
 // is never enrolled without the hand that holds it.
+//
+// The curve is P-384, the hardware slot's one (FORMAT R42): the YubiKey
+// must answer with the 48-byte X coordinate of the agreement, and an answer
+// of any other length is a key that did not prove itself (token.proof),
+// never "firmware too old" (FORMAT Revision 3).
 func (cer *ceremony) proveKey(card Card, pub []byte, label string) error {
-	peer, err := ecdh.P256().NewPublicKey(pub)
+	peer, err := ecdh.P384().NewPublicKey(pub)
 	if err != nil {
 		return fmt.Errorf("%w: the key's public key: %v", ErrTokenUnsupported, err)
 	}
-	eph, err := ecdh.P256().GenerateKey(rand.Reader)
+	eph, err := ecdh.P384().GenerateKey(rand.Reader)
 	if err != nil {
 		return err
 	}
@@ -1222,6 +1232,10 @@ func (cer *ceremony) proveKey(card Card, pub []byte, label string) error {
 		kdf.Zero(want)
 		cer.c.log("ceremony %s: the key's agreement does not match its public key", cer.kind)
 		return &parkAt{StepFailed, CodeTokenProof}
+	case errors.Is(err, ErrTokenBadAnswer):
+		kdf.Zero(want)
+		cer.c.log("ceremony %s: the key's agreement is not 48 bytes", cer.kind)
+		return &parkAt{StepFailed, CodeTokenProof}
 	}
 	kdf.Zero(want)
 	switch {
@@ -1233,54 +1247,129 @@ func (cer *ceremony) proveKey(card Card, pub []byte, label string) error {
 	return err
 }
 
-// keyToEnroll is the key the card will be enrolled with: a usable key
-// already in 9d, else one generated in the first empty slot.
+// keyToEnroll is the key the card will be enrolled with (APP.md §3 Keys,
+// FORMAT Revision 3, ruled 2026-12-07): the slot this unlock already wrote
+// to on this card (3a), else the first adoptable key in 9d, then 82 to 95
+// (3b, the owner's ruling 3 a), else a key made in the first empty slot
+// (3c). The card that already unlocks the vault never reaches here
+// (enrollOnce, matchSlot). Nothing is written to the card except by the one
+// Generate of 3c, into an empty slot, never with Overwrite.
 func (cer *ceremony) keyToEnroll(card Card) ([]byte, error) {
+	// Step 1: WillGenerate speaks of one card; it is set again below only
+	// when this card is about to be given a key, and never outlives this
+	// call, so that no later PIN of the act carries the made-key line.
+	cer.noteWillGenerate(false)
+	defer cer.noteWillGenerate(false)
+	// factoryKey speaks of the key this call returns, and so of the one
+	// card the act enrols if it ends well (the owner's ruling 5 a).
+	cer.c.mu.Lock()
+	cer.factoryKey = false
+	cer.c.mu.Unlock()
 	keys, err := card.Keys()
 	if err != nil {
 		cer.c.log("ceremony %s: reading the keys: %v", cer.kind, err)
 		return nil, err
 	}
 	cer.c.log("ceremony %s: token holds %s", cer.kind, describeKeys(keys))
-	// A key this unlock generated on this card and did not enrol comes first:
-	// an act begun again, or the same YubiKey back after another was tried,
-	// spends no second slot on a second key (ruled 2026-11-07). The rule is
-	// every enrolment's, not Switch to a YubiKey…'s alone, and lasts until
-	// the key is enrolled (every commit drops it from made) or the vault
-	// locks, and only for the act's own vault and unlock (madeScope, APP.md
-	// §3). It still counts as generated, for the ends that say it stays on
-	// the card.
 	serial := card.Serial()
+
+	// 3a: the slot this unlock wrote to on this card and did not enrol
+	// comes first: an act begun again, or the same YubiKey back after
+	// another was tried or after it was pulled during GENERATE, spends no
+	// second slot on a second key (ruled 2026-11-07; by serial and slot,
+	// and written before GENERATE, since FORMAT Revision 3). The rule is
+	// every enrolment's and lasts until the key is enrolled (every commit
+	// drops it from made) or the vault locks, and only for the act's own
+	// vault and unlock (madeScope, APP.md §3). A key found there counts as
+	// generated, for the ends that say it stays on the card.
 	cer.c.mu.Lock()
-	made := cer.c.madeForLocked(cer, serial)
+	m, ok := cer.c.madeForLocked(cer, serial)
 	cer.c.mu.Unlock()
-	for _, k := range keys {
-		if k.Usable && slices.ContainsFunc(made, func(p []byte) bool { return string(p) == string(k.PublicKey) }) {
-			cer.c.log("ceremony %s: reusing the key generated in %02x earlier in this unlock", cer.kind, byte(k.Slot))
+	if ok {
+		k, held := keyInSlot(keys, m.slot)
+		switch {
+		case held && m.pub != nil && string(k.PublicKey) != string(m.pub):
+			// Not the key this unlock made: that one is gone from the slot,
+			// so the memory speaks of nothing, and the rules that follow
+			// decide (a key found there is adopted, not counted as made).
+			cer.c.log("ceremony %s: %02x holds another key than the one made in it earlier in this unlock; forgotten", cer.kind, byte(m.slot))
+			cer.c.mu.Lock()
+			cer.c.forgetMadeLocked(cer, serial, m.slot)
+			cer.c.mu.Unlock()
+		case held && m.pub == nil && certificateAlone(k):
+			// The slot was remembered before its GENERATE was known to have
+			// made anything (a pull during GENERATE), and it holds a
+			// certificate and no key: nothing of this unlock's making is
+			// there, as the piv layer says when it calls such a slot occupied
+			// (internal/piv Generate). It is forgotten as an empty one is,
+			// and the rules that follow decide; the act never says a key was
+			// made (the re-review of FORMAT Revision 3, 2026-12-07, N2).
+			cer.c.log("ceremony %s: %02x, written to earlier in this unlock, holds a certificate and no key: nothing was made there", cer.kind, byte(m.slot))
+			cer.c.mu.Lock()
+			cer.c.forgetMadeLocked(cer, serial, m.slot)
+			cer.c.mu.Unlock()
+		case held && k.Adoptable:
+			cer.c.log("ceremony %s: reusing the key made in %02x earlier in this unlock", cer.kind, byte(m.slot))
+			cer.c.mu.Lock()
+			cer.c.notePublicLocked(cer, serial, m.slot, k.PublicKey)
+			// Made with the factory management key by an earlier act of this
+			// unlock: the card still has it, and this act's end says so.
+			cer.factoryKey = m.factory
+			cer.c.mu.Unlock()
 			cer.noteGenerated()
 			return k.PublicKey, nil
+		case held:
+			// The key made there reads back as one Enfold may not use: it
+			// stays, it is remembered, and no second key is made on this
+			// card in this unlock.
+			cer.c.log("ceremony %s: the key made in %02x earlier in this unlock is not usable (%s)", cer.kind, byte(m.slot), k.WhyNot)
+			cer.noteGenerated()
+			return nil, &parkAt{StepFailed, CodeTokenCannotMake} // parked after the card is released
+		default:
+			// The GENERATE never reached the card: nothing was made.
+			cer.c.log("ceremony %s: %02x, written to earlier in this unlock, is empty: nothing was made there", cer.kind, byte(m.slot))
+			cer.c.mu.Lock()
+			cer.c.forgetMadeLocked(cer, serial, m.slot)
+			cer.c.mu.Unlock()
 		}
 	}
-	for _, k := range keys {
-		if k.Slot == 0x9d && k.Usable {
-			cer.c.log("ceremony %s: reusing the key in 9d", cer.kind)
-			return k.PublicKey, nil
-		}
+
+	// 3b: a key already on the card is adopted before one is made (FORMAT
+	// Revision 3, the owner's ruling 3 a): the first adoptable key in 9d,
+	// then 82 to 95. No management key, no new key.
+	if k, ok := firstAdoptable(keys); ok {
+		cer.c.log("ceremony %s: reusing the key in %02x", cer.kind, byte(k.Slot))
+		return k.PublicKey, nil
 	}
+
+	// 3c: the first empty slot. A full card is refused here, before
+	// anything is asked of it and with nothing written, in the words its
+	// firmware allows: only from 5.7 can one key be deleted from a slot
+	// (Amendment A, ruled 2026-12-07). The firmware is this card's, read
+	// when it was opened and asked now, under the hold that acts.
 	slot, err := card.FirstEmptySlot()
 	if err != nil {
 		cer.c.log("ceremony %s: no empty slot: %v", cer.kind, err)
 		if errors.Is(err, ErrTokenFull) {
-			return nil, &parkAt{StepFailed, CodeTokenFull} // parked after the card is released
+			code := CodeTokenFullFixed
+			if card.DeletesKeys() {
+				code = CodeTokenFull
+			}
+			return nil, &parkAt{StepFailed, code} // parked after the card is released
 		}
 		return nil, err
 	}
 	cer.c.log("ceremony %s: generating in %02x", cer.kind, byte(slot))
-	// The management key: the PIN-protected one first, else typed as hex.
-	// A refused PIN is said and asked again, in place; only a blocked PIN
-	// parks.
+	cer.noteWillGenerate(true) // the PIN's step that follows carries the made-key line
+	// The management key: the PIN-protected one first; where the card
+	// stores none, the factory one, tried by the GENERATE itself, and only
+	// when the card refuses it the one typed as hex (FORMAT Revision 3, the
+	// owner's ruling 5 a of 2026-12-07). A refused PIN is said and asked
+	// again, in place; only a blocked PIN parks.
 	var mgmt []byte
+	defer func() { kdf.Zero(mgmt) }()
 	var note Code
+	factory := false
 	for {
 		st, err := card.PINState()
 		if err != nil {
@@ -1306,37 +1395,194 @@ func (cer *ceremony) keyToEnroll(card Card) ([]byte, error) {
 		case errors.Is(err, ErrTokenPINBlocked):
 			return nil, &parkAt{StepBlocked, CodeTokenPINBlocked}
 		case errors.Is(err, ErrTokenNoProtectedKey):
-			cer.c.log("ceremony %s: no PIN-protected management key; asking for it", cer.kind)
-			hexKey, aerr := cer.ask("mgmtkey", StepManagementKey, PINStatus{})
-			if aerr != nil {
-				return nil, aerr
-			}
-			mgmt, err = decodeHexKey(hexKey)
-			if err != nil {
-				return nil, &parkAt{StepFailed, CodeTokenMgmtKey}
-			}
+			cer.c.log("ceremony %s: no PIN-protected management key; trying the factory one", cer.kind)
+			factory = true
 		default:
 			cer.c.log("ceremony %s: management key after the PIN: %v", cer.kind, err)
 			return nil, err
 		}
 		break
 	}
-	defer kdf.Zero(mgmt)
 	cer.set(func(s *CeremonyState) { s.Step = StepDeriving })
-	info, err := card.Generate(mgmt, GenerateOptions{Slot: slot})
-	if err != nil {
-		cer.c.log("ceremony %s: generate in %02x: %v", cer.kind, byte(slot), err)
+	if factory {
+		// The try is the making of the key: a refused key wrote nothing
+		// (generateIn drops the memory on that answer), so the second
+		// Generate below spends no second slot.
+		pub, err := cer.generateIn(card, serial, slot, true, func() (KeyInfo, error) {
+			return card.GenerateWithFactoryKey(GenerateOptions{Slot: slot})
+		})
+		if !errors.Is(err, ErrTokenManagementKey) {
+			return pub, err
+		}
+		// The prompt carries no note: the user typed nothing that could
+		// have been wrong. A key is still about to be made.
+		cer.c.log("ceremony %s: the factory management key was refused; asking for it", cer.kind)
+		cer.noteWillGenerate(true)
+		hexKey, err := cer.ask("mgmtkey", StepManagementKey, PINStatus{})
+		if err != nil {
+			return nil, err
+		}
+		mgmt, err = decodeHexKey(hexKey)
+		if err != nil {
+			return nil, &parkAt{StepFailed, CodeTokenMgmtKey}
+		}
+		cer.set(func(s *CeremonyState) { s.Step = StepDeriving })
+	}
+	return cer.generateIn(card, serial, slot, false, func() (KeyInfo, error) {
+		return card.Generate(mgmt, GenerateOptions{Slot: slot})
+	})
+}
+
+// generateIn is the one GENERATE of 3c into slot on the card with this
+// serial, sent by gen, and every end of it (FORMAT Revision 3, Q3 step 6):
+// the memory of 3a written before the call and dropped only by an answer
+// that proves nothing was written, WillGenerate cleared as soon as the
+// call returns, whatever it returns. factory says gen sends the factory
+// management key: the memory keeps it, and the act is told when the key
+// is made (ceremony.factoryKey), so that its end can raise the notice
+// (the owner's ruling 5 a). ErrTokenManagementKey comes back as it is, for
+// keyToEnroll to ask for the key after a refused factory one.
+func (cer *ceremony) generateIn(card Card, serial uint32, slot Slot, factory bool, gen func() (KeyInfo, error)) ([]byte, error) {
+	// The memory of 3a is written BEFORE GENERATE is sent (FORMAT Revision
+	// 3): whatever the call answers, a pull, a reset or a key that reads
+	// back unusable included, the slot's next read decides, and no second
+	// key is made on this card in this unlock.
+	//
+	// This hold is the one commit point of the GENERATE (the outside audit,
+	// 2026-12-07: cancellation and lock meet the dispatch at one shared
+	// gate, not at a detached check). CancelUnlock, lockLocked, cancelWith and
+	// the shutdown end the act under this same mutex, so each lands wholly before it or
+	// wholly after it. Before it, a cancel or a lock means nothing is sent,
+	// nothing is remembered and WillGenerate is cleared, here, in the hold
+	// that refuses. The entry it writes in made is the mark that a GENERATE
+	// is in flight: a cancel or a lock that comes after it came during the
+	// GENERATE, and ends as one does (the key may exist; a lock forgets it,
+	// and the next unlock adopts it under ruling 3 a; nothing is asked of
+	// the card again). The mutex is released before gen(), so no lock ever
+	// waits for a card.
+	if cer.c.seams.committing != nil {
+		cer.c.seams.committing() // a test, the management key in hand and the commit point still to come
+	}
+	cer.c.mu.Lock()
+	kept := cer.c.rememberMadeLocked(cer, serial, slot, factory)
+	if !kept {
+		cer.state.WillGenerate = false
+	}
+	cer.c.mu.Unlock()
+	if !kept {
+		cer.c.log("ceremony %s: a cancel, a lock or another vault came before the key was made: nothing is made", cer.kind)
+		return nil, ErrTokenCancelled
+	}
+	began := cer.c.now()
+	info, err := gen()
+	took := cer.c.now().Sub(began)
+	cer.noteWillGenerate(false) // whatever Generate answered
+	switch {
+	case err == nil:
+	case errors.Is(err, ErrTokenGeneratedUnusable):
+		// The key exists and stays in its slot; the memory keeps it, so
+		// that a second try in this unlock stops at 3a.
+		cer.c.log("ceremony %s: generated in %02x in %s, and the key reads back as not usable (%s): %v", cer.kind, byte(slot), took.Round(time.Millisecond), info.WhyNot, err)
+		cer.c.mu.Lock()
+		cer.c.notePublicLocked(cer, serial, slot, info.PublicKey)
+		cer.c.mu.Unlock()
+		cer.noteGenerated()
+		return nil, &parkAt{StepFailed, CodeTokenCannotMake} // parked after the card is released
+	case nothingWritten(err):
+		// An answer that proves nothing was written drops the memory: the
+		// slot found occupied after all, the management key refused, the
+		// card refusing GENERATE itself.
+		cer.c.log("ceremony %s: generate in %02x: %v; nothing was written", cer.kind, byte(slot), err)
+		cer.c.mu.Lock()
+		cer.c.forgetMadeLocked(cer, serial, slot)
+		cer.c.mu.Unlock()
+		if errors.Is(err, ErrTokenCannotMake) {
+			return nil, &parkAt{StepFailed, CodeTokenCannotMake} // parked after the card is released
+		}
+		return nil, err
+	default:
+		// Anything else, a card pulled or reset during GENERATE included,
+		// keeps the memory: the slot's next read decides (3a).
+		cer.c.log("ceremony %s: generate in %02x: %v; the slot is read again before any other key is made", cer.kind, byte(slot), err)
 		return nil, err
 	}
-	cer.c.log("ceremony %s: generated in %02x", cer.kind, byte(slot))
+	cer.c.log("ceremony %s: generated in %02x in %s", cer.kind, byte(slot), took.Round(time.Millisecond))
+	if factory {
+		cer.c.log("ceremony %s: the YubiKey accepted the factory management key", cer.kind)
+	}
 	cer.c.mu.Lock()
-	kept := cer.c.rememberMadeLocked(cer, serial, info.PublicKey)
+	kept = cer.c.notePublicLocked(cer, serial, slot, info.PublicKey)
+	cer.factoryKey = factory
 	cer.c.mu.Unlock()
 	if !kept {
 		cer.c.log("ceremony %s: a lock or another vault came while the key was made: it is not remembered", cer.kind)
 	}
 	cer.noteGenerated()
 	return info.PublicKey, nil
+}
+
+// nothingWritten is an answer of Generate that proves the card was not
+// written to: the slot occupied after all, the management key refused, the
+// card refusing GENERATE itself.
+func nothingWritten(err error) bool {
+	var oe *TokenOccupiedError
+	return errors.As(err, &oe) || errors.Is(err, ErrTokenManagementKey) || errors.Is(err, ErrTokenCannotMake)
+}
+
+// enrolSlotRank is a slot's place in the order an enrolment adopts a key in
+// (FORMAT Revision 3, the owner's ruling 3 a): 9d first, then 82 to 95; -1
+// for every other slot, which Enfold never uses.
+func enrolSlotRank(s Slot) int {
+	switch {
+	case s == 0x9d:
+		return 0
+	case s >= 0x82 && s <= 0x95:
+		return int(s) - 0x81
+	}
+	return -1
+}
+
+// firstAdoptable is the adoptable key in the lowest slot of enrolSlotRank's
+// order, whatever order the card listed its keys in.
+func firstAdoptable(keys []KeyInfo) (KeyInfo, bool) {
+	best, found := KeyInfo{}, false
+	for _, k := range keys {
+		r := enrolSlotRank(k.Slot)
+		if r < 0 || !k.Adoptable || k.PublicKey == nil {
+			continue
+		}
+		if !found || r < enrolSlotRank(best.Slot) {
+			best, found = k, true
+		}
+	}
+	return best, found
+}
+
+// certificateAlone is a slot the card listed for a certificate it holds with
+// no key: the piv layer reports such a slot with no algorithm and the
+// certificate flag (piv.KeyInfo), and so exposes no public key. A GENERATE
+// of Enfold's always leaves a P-384 key, never this.
+func certificateAlone(k KeyInfo) bool {
+	return k.Certificate && k.PublicKey == nil && k.Algorithm == "unknown"
+}
+
+// keyInSlot is what the card listed in slot, if anything.
+func keyInSlot(keys []KeyInfo, slot Slot) (KeyInfo, bool) {
+	for _, k := range keys {
+		if k.Slot == slot {
+			return k, true
+		}
+	}
+	return KeyInfo{}, false
+}
+
+// noteWillGenerate sets the act's WillGenerate (CeremonyState) without an
+// event of its own, as noteGenerated does: the next step the act shows
+// carries it.
+func (cer *ceremony) noteWillGenerate(on bool) {
+	cer.c.mu.Lock()
+	cer.state.WillGenerate = on
+	cer.c.mu.Unlock()
 }
 
 // noteGenerated marks the act's state Generated (CeremonyState) without an
@@ -1821,10 +2067,11 @@ func (c *Core) landChange(cer *ceremony, unl *keystore.Unlocked, rekeys bool, co
 	if err != nil {
 		return c.retireFailedCommit(cer, unl, err)
 	}
-	// A key the act generated is enrolled now: it leaves made, which lists
-	// the keys generated and not enrolled, so that a YubiKey removed later in
-	// this unlock and enrolled again is met by the rules of before (9d, else
-	// a fresh key), never by its old key (APP.md §3).
+	// A key the act generated is enrolled now: it leaves made, which holds
+	// the slots written to and not enrolled, so that a YubiKey removed later
+	// in this unlock and enrolled again is met by the rules that follow it
+	// (an adoptable key in 9d or 82 to 95, else a fresh key; FORMAT
+	// Revision 3), never by the memory of its old key (APP.md §3).
 	c.forgetEnrolled(ks)
 	if c.seams.committed != nil {
 		c.seams.committed() // a test, between the change and its retirement
@@ -1878,52 +2125,109 @@ type madeScope struct {
 	epoch uint64
 }
 
-// madeForLocked is the keys generated on the card with this serial that the
-// act may reuse: made's, when made belongs to the act's scope and the epoch
-// has not moved since the act began; none otherwise. Caller holds the state
-// mutex.
-func (c *Core) madeForLocked(cer *ceremony, serial uint32) [][]byte {
-	v := &c.vault
-	if cer.scope.epoch != v.madeEpoch || v.madeScope != cer.scope {
-		return nil
-	}
-	return slices.Clone(v.made[serial])
+// madeKey is what made remembers of one card (FORMAT Revision 3,
+// 2026-12-07): the slot this unlock wrote a key to, written before
+// GENERATE is sent, and the key's public half once it is known (nil until
+// then, and for a key that exposes none); factory, that the GENERATE sent
+// to it carried the factory management key (the owner's ruling 5 a), so
+// that an act of this unlock that takes the key at 3a still raises the
+// notice. Nothing secret.
+type madeKey struct {
+	slot    Slot
+	pub     []byte
+	factory bool
 }
 
-// rememberMadeLocked records a key the act generated, under the mutex the
-// lock holds: refused, false, when the epoch moved since the act began — a
-// lock, or another vault opened — since the lock already emptied made and
-// the key belongs to no unlock that will come; a made of another scope is
-// replaced. Caller holds the state mutex.
-func (c *Core) rememberMadeLocked(cer *ceremony, serial uint32, pub []byte) bool {
+// madeForLocked is the slot this unlock wrote to on the card with this
+// serial, which the act reads again first (keyToEnroll, 3a): made's, when
+// made belongs to the act's scope and the epoch has not moved since the
+// act began; none otherwise. Caller holds the state mutex.
+func (c *Core) madeForLocked(cer *ceremony, serial uint32) (madeKey, bool) {
 	v := &c.vault
-	if cer.scope.epoch != v.madeEpoch {
+	if cer.scope.epoch != v.madeEpoch || v.madeScope != cer.scope {
+		return madeKey{}, false
+	}
+	m, ok := v.made[serial]
+	if !ok {
+		return madeKey{}, false
+	}
+	return madeKey{slot: m.slot, pub: slices.Clone(m.pub), factory: m.factory}, true
+}
+
+// rememberMadeLocked is the GENERATE's commit point (generateIn): it
+// records, before GENERATE is sent, the slot the act is about to write to
+// on the card with this serial, and whether the GENERATE carries the factory
+// management key, under the mutex a lock and a cancel take to end the act.
+// It is refused, false, when anything has ended the act: the epoch moved
+// since the act began (a lock, Broken, or another vault opened, which
+// already emptied made, so the act belongs to no unlock that will come), or
+// the ceremony was cancelled (its context, the one notion of cancelled the
+// ceremony has: the user's Cancel, a deadline, a lock). A cancel that lands
+// while the management key is fetched is therefore met here and nothing
+// reaches the card (the outside audit, 2026-12-07). A made of another scope
+// is replaced. Caller holds the state mutex.
+func (c *Core) rememberMadeLocked(cer *ceremony, serial uint32, slot Slot, factory bool) bool {
+	v := &c.vault
+	if cer.scope.epoch != v.madeEpoch || cer.ctx.Err() != nil {
 		return false
 	}
 	if v.made == nil || v.madeScope != cer.scope {
-		v.made, v.madeScope = make(map[uint32][][]byte), cer.scope
+		v.made, v.madeScope = make(map[uint32]madeKey), cer.scope
 	}
-	v.made[serial] = append(v.made[serial], slices.Clone(pub))
+	v.made[serial] = madeKey{slot: slot, factory: factory}
 	return true
 }
 
-// forgetEnrolled drops from made every public key the file now holds in a
-// hardware record (keystore.HardwareRecords), after a commit that landed;
-// a serial left with none is dropped too. It only removes, so a lock that
-// emptied made meanwhile is harmless. Every commit that can enrol a key
-// calls it: landChange, a first way in (adoptBackup) and a creation.
+// notePublicLocked gives the entry of this serial and slot the public half
+// of the key found or made there: false, and nothing changed, when the
+// epoch or the scope moved since the act began or the entry is gone, since
+// the check made before the call is made again under the hold that acts.
+// Caller holds the state mutex.
+func (c *Core) notePublicLocked(cer *ceremony, serial uint32, slot Slot, pub []byte) bool {
+	v := &c.vault
+	if cer.scope.epoch != v.madeEpoch || v.madeScope != cer.scope {
+		return false
+	}
+	m, ok := v.made[serial]
+	if !ok || m.slot != slot {
+		return false
+	}
+	if pub != nil {
+		m.pub = slices.Clone(pub)
+		v.made[serial] = m
+	}
+	return true
+}
+
+// forgetMadeLocked drops the entry of this serial and slot: an answer
+// proved nothing was written there, or the slot was found empty. It only
+// removes, and only within the act's scope and epoch. Caller holds the
+// state mutex.
+func (c *Core) forgetMadeLocked(cer *ceremony, serial uint32, slot Slot) {
+	v := &c.vault
+	if cer.scope.epoch != v.madeEpoch || v.madeScope != cer.scope {
+		return
+	}
+	if m, ok := v.made[serial]; ok && m.slot == slot {
+		delete(v.made, serial)
+	}
+}
+
+// forgetEnrolled drops from made every entry whose public key the file now
+// holds in a hardware record (keystore.HardwareRecords), after a commit
+// that landed. It only removes, so a lock that emptied made meanwhile is
+// harmless. Every commit that can enrol a key calls it: landChange, a first
+// way in (adoptBackup) and a creation.
 func (c *Core) forgetEnrolled(ks *keystore.Keystore) {
 	recs := ks.HardwareRecords()
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for serial, keys := range c.vault.made {
-		keys = slices.DeleteFunc(keys, func(p []byte) bool {
-			return slices.ContainsFunc(recs, func(r keystore.SlotInfo) bool { return string(r.PublicKey) == string(p) })
-		})
-		if len(keys) == 0 {
+	for serial, m := range c.vault.made {
+		if m.pub == nil {
+			continue
+		}
+		if slices.ContainsFunc(recs, func(r keystore.SlotInfo) bool { return string(r.PublicKey) == string(m.pub) }) {
 			delete(c.vault.made, serial)
-		} else {
-			c.vault.made[serial] = keys
 		}
 	}
 }
@@ -2661,34 +2965,69 @@ func (cer *ceremony) enterCreated(path string, rk kdf.RecoveryKey) {
 	c.emitState()
 }
 
-// decodeHexKey parses a typed management key.
+// maxManagementKey is the longest management key a YubiKey takes: 32 bytes,
+// an AES-256 key (16 and 24 are the others).
+const maxManagementKey = 32
+
+// decodeHexKey parses a typed management key into one buffer of
+// maxManagementKey bytes, which is the result and which the caller zeroes
+// (keyToEnroll does, on every return). Nothing else holds the key: no
+// buffer of nibbles, no copy of a decoded key of the wrong length, since
+// decodeHexInto clears what it wrote on every error (the outside audit,
+// 2026-12-07).
 func decodeHexKey(s string) ([]byte, error) {
-	b := make([]byte, 0, 32)
-	var nib []byte
+	out := make([]byte, maxManagementKey)
+	n, err := decodeHexInto(out, s)
+	if err != nil {
+		return nil, err // out is zero again
+	}
+	return out[:n], nil
+}
+
+// decodeHexInto decodes the hex digits of s, blanks between them allowed,
+// into dst (maxManagementKey bytes) two digits at a time, and answers how
+// many bytes it wrote: 16, 24 or 32. On every error dst is zeroed before
+// the return, whatever was written to it, and the error names the reason
+// and never the text.
+func decodeHexInto(dst []byte, s string) (int, error) {
+	n, high, half := 0, byte(0), false
+	fail := func(why string) (int, error) {
+		kdf.Zero(dst)
+		high = 0
+		return 0, errors.New(why)
+	}
 	for _, r := range s {
+		var v byte
 		switch {
 		case r >= '0' && r <= '9':
-			nib = append(nib, byte(r-'0'))
+			v = byte(r - '0')
 		case r >= 'a' && r <= 'f':
-			nib = append(nib, byte(r-'a'+10))
+			v = byte(r - 'a' + 10)
 		case r >= 'A' && r <= 'F':
-			nib = append(nib, byte(r-'A'+10))
+			v = byte(r - 'A' + 10)
 		case r == ' ' || r == '\t' || r == '\n' || r == '\r':
+			continue
 		default:
-			return nil, errors.New("not hex")
+			return fail("not hex")
 		}
+		if !half {
+			high, half = v, true
+			continue
+		}
+		if n == len(dst) {
+			return fail("length")
+		}
+		dst[n] = high<<4 | v
+		n, high, half = n+1, 0, false
 	}
-	if len(nib)%2 != 0 {
-		return nil, errors.New("odd length")
+	if half {
+		return fail("odd length")
 	}
-	for i := 0; i < len(nib); i += 2 {
-		b = append(b, nib[i]<<4|nib[i+1])
-	}
-	switch len(b) {
+	switch n {
 	case 16, 24, 32:
-		return b, nil
+		return n, nil
 	}
-	return nil, errors.New("length")
+	return fail("length")
 }
 
 var _ = format.SlotRecovery

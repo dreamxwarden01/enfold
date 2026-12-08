@@ -206,7 +206,10 @@ func generatingCard() *fakeCard {
 
 // F2: a lock that lands while a generation finishes leaves made empty — the
 // key the card returns afterwards is not remembered — so the next unlock
-// generates its own key rather than reuse the last unlock's.
+// does not count it as its own made key. Since FORMAT Revision 3 (the
+// owner's ruling 3 a, 2026-12-07) that unlock adopts it as it adopts any
+// key generated on the card: no second key, no management key, and not
+// Generated, which only the memory of this unlock sets.
 func TestALockDuringAGenerationLeavesNothingRemembered(t *testing.T) {
 	card := generatingCard()
 	reached, release := make(chan struct{}), make(chan struct{})
@@ -248,13 +251,19 @@ func TestALockDuringAGenerationLeavesNothingRemembered(t *testing.T) {
 	if e := h.c.BeginSwitchToToken(SwitchOptions{KeepPassword: true}); e != nil {
 		t.Fatal(e)
 	}
+	mark := h.mark()
 	h.proveWithPassword()
-	h.answerPIN("123456")
-	if st := h.ended(); st.Step != StepDone || !st.Generated {
+	h.answerPIN("123456") // the proof's PIN: nothing is made
+	if st := h.ended(); st.Step != StepDone || st.Generated {
 		t.Fatalf("the next unlock's act: %+v", st)
 	}
-	if n := card.keyCount(); n != 3 {
-		t.Fatalf("%d keys on the card: the previous unlock's key was reused", n)
+	if n, g := card.keyCount(), card.generateCount(); n != 2 || g != 1 {
+		t.Fatalf("%d keys on the card, %d GENERATEs: the previous unlock's key was not adopted", n, g)
+	}
+	for _, s := range h.ceremoniesSince(mark) {
+		if s.Step == StepManagementKey || s.WillGenerate {
+			t.Fatalf("a key adopted asked for a management key or said one would be made: %+v", s)
+		}
 	}
 }
 
@@ -265,7 +274,7 @@ func TestOpeningAnotherVaultForgetsTheKeysMade(t *testing.T) {
 	other := newHarness(t, nil, nil)
 	h.c.mu.Lock()
 	scope := madeScope{vault: h.c.vault.vaultID, epoch: h.c.vault.madeEpoch}
-	h.c.vault.made, h.c.vault.madeScope = map[uint32][][]byte{1: {[]byte("a key")}}, scope
+	h.c.vault.made, h.c.vault.madeScope = map[uint32]madeKey{1: {slot: 0x82, pub: []byte("a key")}}, scope
 	h.c.mu.Unlock()
 	if err := h.c.openVaultFile(h.vault, "Test vault"); err != nil {
 		t.Fatal(err)
@@ -316,9 +325,12 @@ func importBackupWith(t *testing.T, c *Core, rec *recorder, path, digits string,
 	}
 }
 
-// F2: a key generated for one backup's first way in is not reused for
-// another vault's: backup A's import makes a key and fails, backup B's
-// generates its own; then B's commit, and the open of B, leave made empty.
+// F2: a key generated for one backup's first way in is not remembered for
+// another vault's: backup A's import makes a key and fails; backup B's
+// import does not count it as made (not Generated) and, under the owner's
+// ruling 3 a of FORMAT Revision 3, adopts it as any key generated on the
+// card, making none of its own; then B's commit, and the open of B, leave
+// made empty.
 func TestAKeyMadeForOneBackupIsNotAnothersFirstWayIn(t *testing.T) {
 	a, b := newHarness(t, nil, nil), newHarness(t, nil, nil)
 	backupA, backupB := filepath.Join(a.dir, "a.eks"), filepath.Join(b.dir, "b.eks")
@@ -340,11 +352,11 @@ func TestAKeyMadeForOneBackupIsNotAnothersFirstWayIn(t *testing.T) {
 	card.mu.Lock()
 	card.proofLies = false
 	card.mu.Unlock()
-	if st := importBackupWith(t, c, rec, backupB, digits(b.recovery), "123456"); st.Step != StepDone || !st.Generated {
+	if st := importBackupWith(t, c, rec, backupB, digits(b.recovery), "123456"); st.Step != StepDone || st.Generated {
 		t.Fatalf("backup B: %+v", st)
 	}
-	if k := card.keyCount(); k != 3 {
-		t.Fatalf("%d keys on the card: backup A's key was reused for backup B", k)
+	if k, g := card.keyCount(), card.generateCount(); k != 2 || g != 1 {
+		t.Fatalf("%d keys on the card, %d GENERATEs: backup B made a key of its own", k, g)
 	}
 	c.mu.Lock()
 	n = len(c.vault.made)
@@ -409,7 +421,8 @@ func lyingProof(card *fakeCard, lies bool) {
 
 // Finding 1: a commit whose outcome is unknown enters Broken with a key of
 // this unlock remembered; Broken drops it and moves the epoch, so after
-// Reopen and a new unlock the enrolment generates its own key.
+// Reopen and a new unlock the enrolment does not count it as made (not
+// Generated); it adopts it (FORMAT Revision 3, ruling 3 a), making none.
 func TestBrokenForgetsTheKeysMade(t *testing.T) {
 	card := generatingCard()
 	cards := readerWith(card)
@@ -449,11 +462,11 @@ func TestBrokenForgetsTheKeysMade(t *testing.T) {
 		t.Fatal(e)
 	}
 	h.unlockWithRecovery(first)
-	if st := enrolOnRecoveryVault(t, h, first); st.Step != StepDone || !st.Generated {
+	if st := enrolOnRecoveryVault(t, h, first); st.Step != StepDone || st.Generated {
 		t.Fatalf("the enrolment after Broken: %+v", st)
 	}
-	if n := card.keyCount(); n != 3 {
-		t.Fatalf("%d keys on the card: the unlock before Broken lent its key", n)
+	if n, g := card.keyCount(), card.generateCount(); n != 2 || g != 1 {
+		t.Fatalf("%d keys on the card, %d GENERATEs after Broken", n, g)
 	}
 }
 
@@ -500,7 +513,9 @@ func busyDetour(t *testing.T, h *harness) {
 
 // Finding 4: a Busy open between two opens of the same vault is no lock and
 // no other vault, so the key a failed setup made is still remembered after
-// it, and reused; a lock drops it.
+// it, and reused as made (Generated); a lock drops it, and the next setup
+// adopts the key without counting it as made (FORMAT Revision 3, ruling
+// 3 a).
 func TestABusyDetourKeepsTheKeysMade(t *testing.T) {
 	h, cards := lostOnlyHarness(t, "")
 	card := generatingCard()
@@ -519,10 +534,34 @@ func TestABusyDetourKeepsTheKeysMade(t *testing.T) {
 		t.Fatalf("after the lock: %d serials, epoch %d (was %d)", n, e, epoch)
 	}
 
-	// Again, and this time the setup after the detour reuses the key.
+	// After the lock the key is adopted, not remembered: not Generated,
+	// and no second key.
+	lyingProof(card, true)
+	h.rec.reset()
+	if e := h.c.FinishSetup(EnrollOptions{Kind: EnrollToken, Label: "First"}); e != nil {
+		t.Fatal(e)
+	}
+	h.answerRecovery(h.recovery)
+	h.answerPIN("123456")
+	if st := h.end(); st.Step != StepFailed || st.Error != CodeTokenProof || st.Generated {
+		t.Fatalf("the setup after the lock: %+v", st)
+	}
+	h.c.CancelUnlock()
+	h.noCeremony()
+	lyingProof(card, false)
+	if k, g := card.keyCount(), card.generateCount(); k != 2 || g != 1 {
+		t.Fatalf("%d keys on the card, %d GENERATEs after the setup after the lock", k, g)
+	}
+
+	// Again with the made key gone from the card (freed with Yubico's
+	// software): the setup makes one, fails, and after the detour the
+	// setup reuses it as made.
+	card.mu.Lock()
+	delete(card.keys, 0x82)
+	card.mu.Unlock()
 	finishSetupFails(t, h, card)
-	if k := card.keyCount(); k != 3 {
-		t.Fatalf("%d keys on the card after the second failed setup", k)
+	if k, g := card.keyCount(), card.generateCount(); k != 2 || g != 2 {
+		t.Fatalf("%d keys on the card, %d GENERATEs after the second failed setup", k, g)
 	}
 	busyDetour(t, h)
 	h.rec.reset()
@@ -534,8 +573,8 @@ func TestABusyDetourKeepsTheKeysMade(t *testing.T) {
 	if st := h.done(); !st.Generated {
 		t.Fatalf("the setup after the detour: %+v", st)
 	}
-	if k := card.keyCount(); k != 3 {
-		t.Fatalf("%d keys on the card: the detour lost the key made before it", k)
+	if k, g := card.keyCount(), card.generateCount(); k != 2 || g != 2 {
+		t.Fatalf("%d keys on the card, %d GENERATEs: the detour lost the key made before it", k, g)
 	}
 }
 
@@ -744,14 +783,14 @@ func TestFinishSetupMeasuresTheDefaultNameWithItsSerial(t *testing.T) {
 	})
 }
 
-// p256Generator is P-256's generator as an uncompressed point: the
-// keystore's stand-in key for a YubiKey not yet read.
-func p256Generator() []byte {
-	p := elliptic.P256().Params()
-	b := make([]byte, format.P256PubSize)
+// p384Generator is P-384's generator as an uncompressed point: the
+// keystore's stand-in key for a YubiKey not yet read (FORMAT Revision 3).
+func p384Generator() []byte {
+	p := elliptic.P384().Params()
+	b := make([]byte, format.P384PubSize)
 	b[0] = 4
-	p.Gx.FillBytes(b[1:33])
-	p.Gy.FillBytes(b[33:])
+	p.Gx.FillBytes(b[1:49])
+	p.Gy.FillBytes(b[49:])
 	return b
 }
 
@@ -761,7 +800,7 @@ func TestAVaultHoldingThePlaceholderKeyTakesAnotherYubiKey(t *testing.T) {
 	card, _ := cardWithKey("123456")
 	cards := readerWith(card)
 	r, digits := newRecoverySpec(t, "paper")
-	h := rekeyHarness(t, cards, "", digits, r, keystore.HardwareSlot{PublicKey: p256Generator(), Label: "Old YubiKey"})
+	h := rekeyHarness(t, cards, "", digits, r, keystore.HardwareSlot{PublicKey: p384Generator(), Label: "Old YubiKey"})
 	h.unlockWithRecovery(digits)
 	h.rec.reset()
 	if e := h.c.BeginEnroll(EnrollOptions{Kind: EnrollToken, Label: "Desk YubiKey", WithRecoveryKey: true}); e != nil {

@@ -10,7 +10,9 @@ change needs a format version bump. The semantic changes ruled on 2026-09-13 —
 and registry AADs (§7, §11), `seq` continued across compaction (R33), an intact envelope of an
 unsupported `format_version` refused (§10, R33) — are made under that rule, as Revision 2's were
 (§18): no file exists outside a test vault that they could break, so `format_version` stays `1`
-and readers accept the revised layouts only.
+and readers accept the revised layouts only. Revision 3 (§19, ruled 2026-12-07) moved the
+hardware slot from P-256 to P-384 under the same rule: no file exists outside a test vault, so
+`format_version` stays `1` and readers accept the revised layout only.
 
 > **This document was rewritten on 2026-09-01.** An earlier draft described a single container
 > holding slots, index and data together. That design was replaced: the keystore is now its own
@@ -25,8 +27,8 @@ and readers accept the revised layouts only.
 | Byte order | **Little-endian**, everywhere, no exceptions — including the STREAM chunk counter (§12), which deliberately diverges from age's big-endian choice. One rule with no carve-outs is worth more than interoperability we will never use |
 | Integers | `u8`/`u16`/`u32`/`u64` unsigned; `i64` for timestamps |
 | Timestamps | `i64`, Unix seconds UTC. Display and last-resort tie-breaking only — never a merge primitive |
-| Strings | UTF-8, `u16` length-prefixed, no NUL terminator, no BOM |
-| Public keys | Length-prefixed. P-256 uncompressed X9.62 (`0x04 ‖ X ‖ Y`, 65 bytes); X25519 raw (32 bytes) |
+| Strings | UTF-8, `u16` length-prefixed, no NUL terminator, no BOM. The length counts the bytes of the UTF-8 encoding, not characters |
+| Public keys | Length-prefixed. P-384 uncompressed X9.62 (`0x04 ‖ X ‖ Y`, 97 bytes: `X` and `Y` are 48 bytes each, big-endian); X25519 raw (32 bytes). P-384 is the curve NIST SP 800-186 names P-384, which FIPS 186-5 approves, and SEC 2 names `secp384r1` (Go: `crypto/ecdh.P384`) |
 | Reserved fields | **MUST** be written as zero and **MUST** be ignored on read |
 | Unknown records | A reader meeting an unknown record type **MUST** fail closed, never skip. Silently ignoring the unrecognised is how downgrade bugs happen |
 
@@ -99,15 +101,21 @@ and differ only in how `pre` is produced.
 **Hardware slot** (`slot_type = 1`) — classical, see §16 for the accepted limitation.
 
 ```
-H     = ECDH(SK_hw, epk)                          on the token, P-256, after PIN + touch
-pre   = H                                         when the vault has no entangled password
+H     = ECDH(SK_hw, epk)                          on the token, P-384, after PIN + touch;
+                                                  48 bytes (R5)
+pre   = HKDF(H, salt = ∅, info = "Enfold/v1/p384/token" ‖ vault_id ‖ recipient_id) → 32
+                                                  when the vault has no entangled password
                                                   (slot region header entangle = 0, §6)
 otherwise, with the vault's entangled password P (Revision 2, §18.1):
 K_P   = Argon2id(P, vault_salt', m, t, p) → 32    P per R4; m, t, p and entangle_salt (16 bytes)
                                                   are the slot region header's (§6);
                                                   vault_salt' = SHA-256(entangle_salt ‖ vault_id)
-pre   = HKDF(H ‖ K_P, salt = ∅, info = "Enfold/v1/entangle" ‖ vault_id ‖ recipient_id) → 32
+pre   = HKDF(H ‖ K_P, salt = ∅, info = "Enfold/v1/p384/entangle" ‖ vault_id ‖ recipient_id) → 32
 ```
+
+Since Revision 3 (§19) `H` always goes through HKDF, with a password or without: 48 bytes cannot
+be `pre` itself. `curve_id`, `epk` and `slot_pubkey` are bound through the AAD (R14), not through
+the info string.
 
 `K_P` depends on the password alone — not on `H`, not on the slot — so it is computed once per
 unlock and kept under `KWK_secrets` in the registry's secrets section (§7.6), which is what lets
@@ -157,7 +165,7 @@ around their own password**. Hybridising closes it: an attacker must break X2551
 recover `pre`.
 
 The hardware slot cannot be given the same treatment, because the PQ half would have to run on the
-token and no shipping YubiKey does ML-KEM (§16). Its `pre` still rests on P-256 alone — with the
+token and no shipping YubiKey does ML-KEM (§16). Its `pre` still rests on P-384 alone — with the
 entangled password, when set, as the remaining defence.
 
 **Concrete parameters**, verified against Go 1.26's `crypto/mlkem` rather than taken from the spec
@@ -190,7 +198,8 @@ padding. `info = "Enfold/v1/IK" ‖ vault_id ‖ recipient_id` is exactly 12 + 1
 | Derives | `info` prefix | IKM | salt | out |
 | --- | --- | --- | --- | --- |
 | `IK` from `pre` | `Enfold/v1/IK` ‖ vault_id ‖ recipient_id | `pre` | ∅ | 32 |
-| `pre`, hardware entangled | `Enfold/v1/entangle` ‖ vault_id ‖ recipient_id | `H ‖ K_P` | ∅ | 32 |
+| `pre`, hardware, no password | `Enfold/v1/p384/token` ‖ vault_id ‖ recipient_id | `H` | ∅ | 32 |
+| `pre`, hardware entangled | `Enfold/v1/p384/entangle` ‖ vault_id ‖ recipient_id | `H ‖ K_P` | ∅ | 32 |
 | `seed_x`, recovery | `Enfold/v1/recovery/x25519` ‖ vault_id ‖ recipient_id | `R` | `slot_salt` | 32 |
 | `seed_k`, recovery | `Enfold/v1/recovery/mlkem` ‖ vault_id ‖ recipient_id | `R` | `slot_salt` | 64 |
 | `pre`, recovery | `Enfold/v1/recovery/combine` ‖ vault_id ‖ recipient_id | `H_x ‖ K_k` | ∅ | 32 |
@@ -208,6 +217,9 @@ padding. `info = "Enfold/v1/IK" ‖ vault_id ‖ recipient_id` is exactly 12 + 1
 `K_P` (§3.1) is Argon2id, not HKDF, so it has no row: it takes no info string, and its salt rule
 — `vault_salt' = SHA-256(entangle_salt ‖ vault_id)` — is pinned by the vectors like the rows above.
 
+`Enfold/v1/entangle` was Revision 2's label for the P-256 hardware slot. It is retired with
+`curve_id` 1 (§19) and is never used again, for anything.
+
 The recovery and password slots use **distinct** strings even though their shapes are identical.
 Domain separation is free, and it forecloses any construction in which one slot type's output
 could be mistaken for another's.
@@ -218,14 +230,18 @@ machines with different input methods must derive the same key, and combining se
 usual way that fails. **An empty password is rejected at input**; "no entangled password" is the
 slot region header's `entangle` = 0 (§6, §18.1), never inferred from length.
 
-**R5 — Raw ECDH outputs.** A P-256 private scalar, wherever one is given as bytes — a test
-vector's `hw_sk` and `hw_esk`, the app's ephemeral key — is the **32-byte big-endian integer**
-`crypto/ecdh`'s `NewPrivateKey` takes; §1's little-endian rule is for the file's integers, not for
-curve scalars (found by the Revision 2 clean-room check: no sentence said so). P-256 ECDH output is the **32-byte big-endian X coordinate** of the
-shared point, exactly as `crypto/ecdh` returns it. X25519 output is likewise the **raw 32-byte
-u-coordinate**. Nothing is hashed at this stage on either curve; `H` feeds the HKDF of §3.1 — as
-`H ‖ K_P`, or is `pre` itself when the vault has no entangled password — and `H_x` feeds the
-combine step directly.
+**R5 — Raw ECDH outputs.** A P-384 private scalar, wherever one is given as bytes — a test
+vector's `hw_sk`, `hw_esk` and `hw_esk_lz`, the app's ephemeral key — is the **48-byte
+big-endian integer** `crypto/ecdh`'s `NewPrivateKey` takes; §1's little-endian rule is for the
+file's integers, not for curve scalars. P-384 ECDH output is the **48-byte big-endian X
+coordinate** of the shared point, exactly as `crypto/ecdh` returns it: fixed width, leading
+zero bytes kept. A token answer of any other length is refused, never padded and never
+trimmed. X25519 output is likewise the **raw 32-byte u-coordinate**. Nothing is hashed at this
+stage on either curve; `H` feeds the HKDF of §3.1 — alone, or as `H ‖ K_P` when the vault has
+an entangled password — and is never `pre` itself; `H_x` feeds the combine step directly. In the
+vectors `hw_sk` is the token's `SK_hw`, whose public key is the record's `slot_pubkey`, and
+`hw_esk` and `hw_esk_lz` are a wrap's ephemeral keys, whose public keys are `epk`; each public
+key is §1's 97-byte encoding, and `H` is the same whichever side computes it.
 
 **R6 — Argon2id.** Version `0x13`. `m` is in **KiB**. `p` is the **parallelism parameter — the
 number of lanes** the algorithm fills, not a count of OS threads: the output depends on it, so
@@ -289,6 +305,12 @@ no access to the reference generator; it matched the reference on every one of 6
 the X25519 half of R5 exist because that implementer reported having to guess them — correctly,
 as it turned out, but a guess is a guess.
 
+Two choices of the P-384 vectors (§19.1) are the vectors' and not the format's, and are stated
+here so that nobody has to guess them: the leading-zero vector's entangled case
+(`hardware_slot_lz.password_tiny`) uses the tiny case's `K_P` (`password_ascii` at
+`argon2_tiny`), and the record vector (`hardware_record`) is sealed under
+`hardware_slot.no_password.IK`, the `IK` of `hw_esk` with no password.
+
 ### 3.4 Pinned during implementation (2026-09-04)
 
 `internal/format` is the reference for the byte layouts below. Each item is a place where the
@@ -306,8 +328,8 @@ records in §11 — carry a `u32 record_len` and must be consumed exactly; a rec
 over is invalid, not tolerated.
 
 **Every length prefix counts what follows it and never itself.** `record_len` is the length of
-the record body that follows those four bytes: R18's hardware slot record is 338 bytes *on the
-wire*, and the `record_len` it opens with reads 334. The same holds for a `u16` string or `bytes`
+the record body that follows those four bytes: R18's hardware slot record is 402 bytes *on the
+wire*, and the `record_len` it opens with reads 398. The same holds for a `u16` string or `bytes`
 prefix and for the index's `u32`-prefixed `dict` (§11). The lengths in a superblock are not
 prefixes, but they are exact in the same way: `slot_region_len` is the header and the records as
 packed, not the 128 KiB copy that holds them (§5); `registry_len`, `index_len` and `freemap_len`
@@ -323,9 +345,10 @@ per §1. Unknown bits in `flags`, `policy` and `capabilities` are rejected.
 **R17 — Archive superblock, index plaintext and free-space map.** Specified in §11 and §13
 below, which previously said only "mirrors §5".
 
-**R18 — A hardware slot record is 338 bytes** with a 19-byte label, not ~250: the estimate in §4
-forgot the two 32-byte salts. Nothing else changes; three realistic slots still encode to under
-8 KB.
+**R18 — A hardware slot record is 402 bytes** with a 19-byte label: 383 bytes plus the label,
+so 863 at the keystore's 480-byte label bound. (Revision 2's was 338: two 65-byte P-256 points
+where there are now two of 97.) Three realistic slots still encode to under 8 KB: two hardware
+slots and one recovery slot are 4,244 bytes with the 32-byte region header.
 
 **R19 — Bounds.** Every variable-length extent has a ceiling beyond which a superblock is corrupt
 rather than describing something large: `registry_len` ≤ 64 MiB, `index_len` ≤ 1 GiB,
@@ -487,8 +510,8 @@ as written, authenticated by the registry's AEAD under the Metadata key. Rules:
 - An export (§15) carries the registry, hash included; a restore builds a fresh region and
   recomputes it.
 
-The P-256 public keys in a hardware slot are also validated as curve points on read (`DESIGN.md`
-§11 trap 2), so an off-curve `epk` never reaches the token.
+The P-384 public keys in a hardware slot are also validated as curve points on read (R42;
+`DESIGN.md` §11 trap 2), so an off-curve `epk` never reaches the token.
 
 **R26 — STREAM framing is canonical and length-driven.** Chunk *i* of a file's content occupies
 bytes [65552·*i*, 65552·(*i*+1)) of its extent. Every chunk but the last carries exactly 65536
@@ -911,6 +934,21 @@ confirmation names (`APP.md` §2.1). A rotation's own atomicity is §8's and is 
 The word is this rule's own: a retiring commit is a full commit, neither R31's retired copy, a
 superblock copy carried at `seq` − 1 onto the live state, nor a slot whose `slot_state` is 2.
 
+**R42 — The curve follows the slot type** (Revision 3, 2026-12-07, §19). A non-empty slot record
+of `slot_type` 1 carries `curve_id` 3 (NIST P-384), whatever its `key_source`; one of `slot_type`
+2 or 3 carries `curve_id` 2 (X25519). Every other pairing is invalid, and so is every other
+`curve_id`: `1` (NIST P-256, the hardware curve until Revision 3) stays assigned and is refused.
+A reader checks, in this order, before any curve operation: (1) `slot_type` is known and
+`curve_id` is the one it requires; (2) `epk` and `slot_pubkey` are each exactly that curve's
+public-key length, 97 bytes for P-384 and 32 for X25519; (3) for P-384, each of the two is an
+uncompressed point (`0x04`) whose coordinates are both below the field prime and which lies on
+the curve (Go: `ecdh.P384().NewPublicKey`; the point at infinity has no such encoding). Each
+field's length is already bounded by its record's `record_len`, and every `record_len` by the
+128 KiB region, before any byte is allocated for it (§6, R15). A record that fails any of the
+three fails the region (§6), as every invalid record does. Check (3) runs again on `epk`
+immediately before it is sent to a token. A later revision that admits another curve for
+`slot_type` 1 gives it its own `pre` labels (R3); it never shares P-384's.
+
 
 ---
 
@@ -1001,13 +1039,13 @@ case:
 
 | Slot type | Record size | Why |
 | --- | --- | --- |
-| Hardware (PIV) | ~340 bytes | one P-256 `epk`, one `slot_pubkey`, two 32-byte salts, no credential ID |
+| Hardware (PIV) | ~400 bytes | one P-384 `epk`, one `slot_pubkey`, two 32-byte salts, no credential ID |
 | Recovery / standalone password | **~3.3 KB** | hybrid: `ek` 1568 + `ct` 1568, plus the X25519 halves (§3.1) |
 | `prf-derived` *(reserved)* | up to ~1.3 KB | a FIDO credential ID may reach 1023 bytes |
 
 **`slot_count` is capped at 32**, and 32 hybrid slots is ~106 KB, so **128 KiB per copy** covers
-even a pathological configuration with room left. A realistic vault — two hardware keys, one
-password, one recovery — is about 7 KB.
+even a pathological configuration with room left. A realistic vault — two hardware keys and one
+recovery key — is 4,244 bytes (R18).
 
 The cap is a judgement rather than a technical limit: a vault with 32 unlock methods is a
 misconfiguration, and each extra slot adds to the cost of reasoning about the invariant.
@@ -1126,13 +1164,16 @@ beside a password that opens the vault by itself protects nothing, and kept, it 
 next hardware slot from words the user may no longer know. Each is a slot-region change and is
 retired by the commit after it (R41).
 
+A slot record is its fields encoded in the table's order, back to back, with no padding and no
+alignment between them.
+
 | Field | Type | Notes |
 | --- | --- | --- |
 | `record_len` | `u32` | |
 | `slot_state` | `u8` | `0` empty · `1` active · `2` retired |
 | `slot_type` | `u8` | `1` external-ECDH · `2` standalone-password · `3` recovery |
 | `key_source` | `u8` | For type 1: `1` yubikey-piv · `2` prf-derived *(reserved)* · `3` phone-native |
-| `curve_id` | `u8` | `1` P-256 · `2` X25519 |
+| `curve_id` | `u8` | `2` X25519 · `3` P-384 — fixed by `slot_type` (R42). `1` P-256 is retired and refused |
 | `recipient_id` | `u8[16]` | Random, stable for the slot's life; used in HKDF info and AAD |
 | `flags` | `u32` | bit0 *reserved, must be zero* (was `has_entangled_password`, Revision 2) · bit1 `prf_raw_salt_mode` · bit2 `uv_required` · bit3 *reserved, must be zero* (was `rewrap_stale`) |
 | `label` | `string` | Display only — never matched on |
@@ -1143,9 +1184,9 @@ retired by the commit after it (R41).
 | `argon2_m` | `u32` | KiB; standalone password slot only, zero elsewhere (R13, R24) |
 | `argon2_t` | `u32` | |
 | `argon2_p` | `u8` | Part of the algorithm — changing it changes the output |
-| `slot_salt` | `u8[32]` | Seed derivation and domain separation for derived-keypair slots (§3.1) |
+| `slot_salt` | `u8[32]` | Seed derivation and domain separation for derived-keypair slots (§3.1). A hardware slot derives no seed and writes it as 32 zero bytes |
 | `mlkem_ek` | `bytes` (`u16` len) | ML-KEM-1024 encapsulation key, 1568 B. Software slots only; empty for hardware slots |
-| `mlkem_ct` | `bytes` (`u16` len) | ML-KEM ciphertext from the last wrap, 1568 B. Regenerated on every re-wrap alongside `epk` |
+| `mlkem_ct` | `bytes` (`u16` len) | ML-KEM ciphertext from the last wrap, 1568 B. Software slots only; empty for hardware slots. Regenerated on every re-wrap alongside `epk` |
 | `credential_id` | `bytes` (`u16` len) | FIDO credential ID; empty for PIV slots |
 | `wrap_nonce` | `u8[12]` | |
 | `wrapped_vmk` | `u8[56]` | AES-256-GCM over `VMK ‖ u64 vmk_generation`: 40 bytes ciphertext ‖ 16 bytes tag |
@@ -1770,8 +1811,9 @@ Assign once; never reuse a number, never renumber.
 | --- | --- | --- |
 | `alg_id` | 1 | AES-256-GCM |
 | `alg_id` | 2 | ChaCha20-Poly1305 *(reserved — better on ARM)* |
-| `curve_id` | 1 | NIST P-256 |
+| `curve_id` | 1 | NIST P-256 *(retired by Revision 3, §19: refused on read and not written under this revision; the number is never reassigned)* |
 | `curve_id` | 2 | X25519 |
+| `curve_id` | 3 | NIST P-384 |
 | `storage` | 1 | raw · 2 zstd · 3 zstd + trained dictionary |
 | `slot_type` | 1 | external-ECDH · 2 standalone-password · 3 recovery |
 | `key_source` | 1 | yubikey-piv · 2 prf-derived *(reserved)* · 3 phone-native |
@@ -1779,6 +1821,10 @@ Assign once; never reuse a number, never renumber.
 `slot_type = 1` covers all three key sources deliberately: they produce **identical slot records**
 — `{epk, slot_pubkey, wrapped_vmk}` — and share the offline re-provisioning path verbatim. That is
 what makes the backend choice reversible rather than architectural.
+
+Since Revision 3 every `slot_type` 1 record is on P-384, whatever its `key_source`. A phone
+whose secure hardware agrees on P-256 only (`DESIGN.md` §12) would need a revision that admits
+`curve_id` 1 again for `key_source` 3, with labels of its own (R42).
 
 ## 15. Losing the keystore
 
@@ -1850,6 +1896,14 @@ The software slots are hybrid X25519 + ML-KEM-1024 (§3.1) and need no further p
 hardware slot is not, and cannot be in v1**: the PQ operation would have to run on the token, and
 no shipping YubiKey performs ML-KEM. Yubico's next YubiKey does (ML-KEM in PIV, a new secure
 element), but it is a public beta since 2026-11-03, for evaluation and not for production use.
+
+Since Revision 3 (§19) the hardware slot's curve is NIST P-384, the curve CNSA 1.0 names for
+ECDH, which NSA's advisory of December 2026 gives as a possible interim step. Enfold uses the
+curve and does not claim the suite: its HKDF stays SHA-256 (R1). **P-384 is not post-quantum**,
+and everything in this section holds for it exactly as it held for P-256. This document claims
+no figure for what the larger curve adds: what the advance disclosed privately in December 2026
+is, and how it scales with the size of a curve, nobody outside can say. The move rests on the
+guidance, and on its being cheap while nothing is released.
 
 That the constraint is temporary matters, because it argues against contorting the design around
 it. **ML-KEM is asymmetric**, so encapsulation needs only the stored public key — a PQ hardware
@@ -1959,8 +2013,9 @@ partial rotation of §8, the *Diagnosis* of §6.2 (a generation mismatch is tamp
 R7. `K_P` is computed once per unlock and once per change.
 
 New R3 rows: `pre`, hardware entangled — `Enfold/v1/entangle` ‖ vault_id ‖ recipient_id, IKM
-`H ‖ K_P`, salt ∅, out 32; `KWK_secrets` — `Enfold/v1/wrap/secrets` ‖ vault_id, IKM VMK, salt
-∅, out 32; `K_P` has no info string (Argon2id takes none) and its salt rule is in §3.1.
+`H ‖ K_P`, salt ∅, out 32 (this row and its label were retired by Revision 3, §19);
+`KWK_secrets` — `Enfold/v1/wrap/secrets` ‖ vault_id, IKM VMK, salt ∅, out 32; `K_P` has no info
+string (Argon2id takes none) and its salt rule is in §3.1.
 `testdata/kdf-vectors.json` is regenerated and the clean-room check of SCOPE "Before the format
 is frozen" is done again over the new chain.
 
@@ -2031,3 +2086,145 @@ mistyped group; the ID catches the wrong sheet. Nothing new is stored, and nothi
 ruled 2026-10-27) draws each new slot's `recipient_id` again while its first four bytes, the ID,
 are an active slot's or another new slot's, and refuses after sixteen draws, so that no sheet it
 hands over shares an ID with a slot the vault keeps.
+
+## 19. Revision 3 — the hardware slot moves to P-384 (ruled 2026-12-07, amended in place)
+
+No version has shipped and every vault that exists is a test vault, so this revision, like
+Revision 2 (§18), replaced the rules it names instead of adding compatibility to them:
+`format_version` stays `1` and readers accept the revised layout only. The sections it amends
+were rewritten in place — §1, §3.1, §3.2, R3, R5, R15, R18, R25, §4, §6, §14, §16, and a note
+in §18.1 — and R42 is new; this section keeps what changed and why.
+
+**What changed.** A hardware slot's key agreement is ECDH on NIST P-384 (`curve_id` 3): `epk`
+and `slot_pubkey` are 97 bytes each and `H` is 48 (R5). `pre` is derived from `H` by HKDF in
+both cases, under two new labels that name the curve (§3.1, R3); `H` is never `pre` itself.
+`curve_id` 1 and the label `Enfold/v1/entangle` are retired: refused and never written under
+this revision, and never given another meaning. The curve is fixed by the slot type (R42).
+
+**What did not.** The slot record's field order and types, the AAD rule (R14), the `IK` step,
+`wrapped_vmk`, the slot region header, the superblock, the registry, every software slot and
+every archive are byte for byte what they were.
+
+**A Revision 2 file.** No field marks a revision: Revision 3 is a property of hardware records
+alone. A file whose slot region holds a hardware record carries `curve_id` 1 and is refused
+whole, its recovery slot with it (R42, §6); a Revision 2 build refuses a Revision 3 region that
+holds a hardware record the same way (`curve_id` 3 is unknown to it). A file with no hardware
+record is the same bytes under both revisions and opens under either: a vault of a standalone
+password and recovery keys, and every export (§15), which carries the recovery slots alone.
+Nothing converts a hardware record; a new vault is made. An export of a Revision 2 vault does
+restore under Revision 3, with a P-384 key as its first way in, and it brings the VMK and the
+archive keys the Revision 2 file's P-256 slot wrapped: restoring it moves the slot, not what a
+copy of the old file still guards. A restored vault is rotated (§8), and its old copies
+destroyed, if the move is to mean anything; archives made before it keep their keys.
+
+**Why.** §16 and `DECISIONS.md` 2026-12-07, "FORMAT Revision 3". P-384 is the curve CNSA 1.0
+names for ECDH; it is not post-quantum, and this document claims no more for it than §16 says.
+
+**Sizes.** With a label of 0, 19 and 480 bytes (480 is the keystore's own label bound, 120
+characters) a hardware slot record is 383, 402 and 863 bytes on the wire, its `record_len` 379,
+398 and 859, and its AAD (R14: the record minus 4 minus 56, plus 16) 339, 358 and 819; under
+Revision 2 the same records were 319, 338 and 799. The region's cap is unchanged (§4): its
+worst case is still 32 software slots, 123,840 bytes of 131,072; 31 software slots and one
+hardware slot are 120,834, and 32 hardware slots 27,648.
+
+### 19.1 The vectors this revision changed
+
+`testdata/kdf-vectors.json`, written by `tools/kdfvec` with `testdata/kdf-inputs.json` beside it,
+pins this revision's chain as it pinned Revision 2's (§3.3). What follows says how each new
+value is made, from the inputs file and the rules of §3 and §6 alone, and gives the value; the
+JSON is the authority where the two ever differ. A clean-room run (`SCOPE.md`, "Before the
+format is frozen") is given §3, §6 and the inputs file and not this section, so that it
+computes the values instead of reading them; every rule it needs is in those sections.
+
+*Inputs*, each a hex string in the inputs file unless said otherwise, every one of them bytes
+exactly as written (no integer in them is re-ordered): `vault_id` (16 bytes), `recipient_id`
+(16), `vmk` (32), `vmk_generation` (a JSON integer, 7), `wrap_nonce` (12), `wrap_aad` (the old
+vector's placeholder AAD, below), `entangle_salt` (16), the passwords and the two Argon2id
+parameter sets as in Revision 2, and, new or changed in this revision: `hw_sk`, `hw_esk` and
+`hw_esk_lz`, each a 48-byte P-384 scalar, big-endian (R5); `wrap_ik` (32 bytes); and the object
+`hardware_record`, below. `hw_sk` is the token's private key `SK_hw`; its public key is
+`hardware_slot.pk_hw`, the record's `slot_pubkey`. `hw_esk` is the ephemeral private key of a
+wrap; its public key is `hardware_slot.epk`. `hw_esk_lz` is a second ephemeral key, chosen so
+that its `H` begins with a zero byte. Every public key is the 97-byte encoding of §1.
+
+*The chain.* `H` = P-384 ECDH of `hw_sk` with the ephemeral public key, equal to ECDH of the
+ephemeral scalar with `pk_hw`: 48 bytes, leading zeros kept (R5). Without a password, `pre` =
+HKDF(`H`, salt ∅, `info_hw_token`) and `IK` = HKDF(`pre`, salt ∅, `Enfold/v1/IK` ‖ vault_id ‖
+recipient_id), each 32 bytes (R1, R2). With a password, `K_P` is Argon2id over the password at
+the case's parameters with salt `vault_salt'` (§3.1, R4, R6), unchanged by this revision:
+`password_tiny` is `password_ascii` at `argon2_tiny`, `password_nfc` is the NFC form of
+`password_nfd_input` (equal to `password_nfc_input`) at `argon2_tiny`, and `password_anchor` is
+`password_ascii` at `argon2_anchor`. Then `entangle_ikm` = `H ‖ K_P` (80 bytes), `pre` =
+HKDF(`entangle_ikm`, salt ∅, `info_hw_entangle`) and `IK` as above.
+
+| Name | Value |
+| --- | --- |
+| `inputs.hw_sk` (48 B) | `c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0` |
+| `inputs.hw_esk` (48 B) | `d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00` |
+| `inputs.hw_esk_lz` (48 B) | `d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfe00f4` |
+| `info_hw_token` (52 B) | `456e666f6c642f76312f703338342f746f6b656e` ‖ `0102030405060708090a0b0c0d0e0f10` ‖ `1112131415161718191a1b1c1d1e1f20` |
+| `info_hw_entangle` (55 B) | `456e666f6c642f76312f703338342f656e74616e676c65` ‖ the same two IDs |
+| `hardware_slot.pk_hw` (97 B) | `04f2701d2dd41eab23c57634fff69cd95b409d59fc7e6f14c51587154d96c40106caa7438917d8f6851578240b9f1234bbc2514b28b13007b30a71dcfe65a6b85c396d39c552dde6f6c8499175c1d50c0c99f327d6725ebc0f53d2975fa23b92ae` |
+| `hardware_slot.epk` (97 B) | `0412373da4e27ef0c2afdac1155ee7fa5805801d07424eeb4ed9e763b047f1756722afd68b420865c6492877110ab2a557ee01a8988c69871364cf159ba93933ad4943f05e9b8d71b5fa1a88d553ebb1e40ae5770658d678b87fb58b8e56bbc27f` |
+| `hardware_slot.H` (48 B) | `0e4ccecaff81067be8eb2c0c036aeacf22f2434eddde5645313e2a592f9467d860f3055f98d53899ca683f7844c436a9` |
+| `hardware_slot.no_password.pre` | `e339a1de5719f6cd7060ebd57bd1d0a99e0350fd200c1857a75ae5debeec8ea1` |
+| `hardware_slot.no_password.IK` | `7c05e95e5bd973b06c9a45f1397c6c8c818a559121faae5108323a1ac457f101` |
+| `hardware_slot.password_tiny.entangle_ikm` (80 B) | `0e4ccecaff81067be8eb2c0c036aeacf22f2434eddde5645313e2a592f9467d860f3055f98d53899ca683f7844c436a90165190a7dd62a4f763a45d4edf7f55cdb08186a3892cb014f629ef46543fa35` |
+| `hardware_slot.password_tiny.pre` | `5db1dcf19832d9612b563fe22eb531c18444c6cd52737b1f4ea318fcf34c0103` |
+| `hardware_slot.password_tiny.IK` | `6d7b9f6884079239ff1fbf764e0c2728548cfbc7e763061b3b95b9373275281d` |
+| `hardware_slot.password_nfc.entangle_ikm` (80 B) | `0e4ccecaff81067be8eb2c0c036aeacf22f2434eddde5645313e2a592f9467d860f3055f98d53899ca683f7844c436a99f26142d48901d2d88bb97fed61bb0d97e4febeec34c0ce88058e6fc4baf8ece` |
+| `hardware_slot.password_nfc.pre` | `d218c3ed5ee03270a43f1e27a79467decf8ada06329d98846c4458b329e81541` |
+| `hardware_slot.password_nfc.IK` | `debf50ab875634ad544a68f4a8682a23917107a4a6060111df69780af3e8b12a` |
+| `hardware_slot.password_anchor.entangle_ikm` (80 B) | `0e4ccecaff81067be8eb2c0c036aeacf22f2434eddde5645313e2a592f9467d860f3055f98d53899ca683f7844c436a946c78717c9625cb129e74ccea6b6b1477fac89823eeefcf6f90789288e19865e` |
+| `hardware_slot.password_anchor.pre` | `f0109e08e0a4110a808f17112dd7e1db0e94bd9ab7094b93de4c300cb3696be6` |
+| `hardware_slot.password_anchor.IK` | `ef991c07127a69aa58993e264a8e304199b1c17549d72a38a4c3a4d80569bc66` |
+| `hardware_slot_lz.epk` (from `hw_esk_lz`) | `042e52e050639fe5b1a3350a0efd90974b69e6553519547aa7a7e2f3a11107539fdd9b4a977a803f0481fe4f50c023d6c69489a1da4dfd18fa7b129fbeeb06d76a5bef707a8bb830b32ac6e5812c15bb227de15ca608a96a2c55366f6cab3ee179` |
+| `hardware_slot_lz.H` (first byte zero) | `00be53b8672086994f50452e911635c7e3d3030e69959dcac4def25ce4f0c35d414116fe7cdaf2752a5644cc254f6ee2` |
+| `hardware_slot_lz.pre` (no password) | `3e50fa3bc22126bdf91edd93e55082148571d78b429a262c7de731927418ee13` |
+| `hardware_slot_lz.IK` | `e06df82259a49b071bc6803e691fc3b9feaacb87c10c6607e4c6ed168ee6828c` |
+| `hardware_slot_lz.password_tiny.entangle_ikm` (80 B, first byte zero) | `00be53b8672086994f50452e911635c7e3d3030e69959dcac4def25ce4f0c35d414116fe7cdaf2752a5644cc254f6ee20165190a7dd62a4f763a45d4edf7f55cdb08186a3892cb014f629ef46543fa35` |
+| `hardware_slot_lz.password_tiny.pre` | `8ec55beeb0cf12dfd466a24caeeaa882d1d3cac0e94cc5a89e7efe435db708d3` |
+| `hardware_slot_lz.password_tiny.IK` | `6f26870d5eaed987134c62aca437aea2bea60e2dc5e7679abc36478357b5d6cd` |
+
+The `K_P` of each password case is Revision 2's, and `hardware_slot_lz` uses the tiny case's.
+An implementation that strips the leading zero of `hardware_slot_lz.H` gets `pre` =
+`a468b16cffc52fdc312f2de6780c207898abbc47903e0ae649b2732525d7d33e` without a password and, from a
+79-byte IKM, `5e715f18a60e8b0e86437772da1bf747b642a0b2a6535907a26df29a05825376` with the tiny
+password: both wrong (R5).
+
+*The record vector*, `hardware_record`: one complete slot record of §6, encoded field by field
+in §6's order with §1's little-endian integers and R15's prefixes (`u16` before the label, `epk`,
+`slot_pubkey`, `mlkem_ek`, `mlkem_ct` and `credential_id`; `u32 record_len` before the whole).
+Its fields: `slot_state` 1, `slot_type` 1, `key_source` 1, `curve_id` 3, `recipient_id` the
+inputs' `recipient_id`, `flags` 0 (`u32`), `label` "YubiKey 5C — desk" (19 bytes of UTF-8,
+`597562694b657920354320e28094206465736b`), `created_at` 1756000000 (`i64`), `epk` =
+`hardware_slot.epk`, `slot_pubkey` = `hardware_slot.pk_hw`, `salt` 32 zero bytes, `argon2_m`,
+`argon2_t` and `argon2_p` zero (R13), `slot_salt` 32 zero bytes (§6), `mlkem_ek`, `mlkem_ct` and
+`credential_id` empty (a zero `u16` length each), `wrap_nonce` the inputs' `wrap_nonce`. Its AAD
+is R14's: the record from `slot_state` through `wrap_nonce`, then the inputs' `vault_id`. Its
+`wrapped_vmk` is R12's: AES-256-GCM under `hardware_slot.no_password.IK`, nonce `wrap_nonce`,
+plaintext `vmk ‖ u64 vmk_generation` (little-endian), that AAD, the 16-byte tag appended. The
+inputs file carries every field that no other input gives (`slot_state`, `slot_type`,
+`key_source`, `curve_id`, `flags`, the label's UTF-8 as hex, `created_at`); the JSON carries
+the whole record and the whole AAD as hex.
+
+| Name | Value |
+| --- | --- |
+| sizes | record 402 bytes (opens `8e010000` = 398), AAD 358, `wrapped_vmk` 56 |
+| `hardware_record.wrapped_vmk` | `23f75e0c9479ec3a9496e1058410547dddfc28e4702eb1e186d5d370ae0a1a77e034f3403fbf649f303e6d4b814a37357d805dde123c5315` |
+| SHA-256 of `hardware_record.aad` | `5c3d5ef3d2d62ed191424936db14e260879cbc1afe5379fac5aa4f7609d98e75` |
+| SHA-256 of `hardware_record.record` | `15744f8776d1909167eedaebe4476c7b6101bd191b73d2d2271c8ee300930c33` |
+
+The AAD is the only part of a slot's own derivation and wrap that binds the stored `epk`: ECDH
+keeps the X coordinate alone, so the negated point gives the same `H` (R25's hash also covers the
+region's bytes, but only once a slot has opened).
+
+*The old `wrapped_vmk` vector keeps its bytes and leaves the hardware chain.* Until this revision
+it was sealed under the hardware chain's own no-password `IK`. It is now an R12 vector alone:
+AES-256-GCM under the literal key `inputs.wrap_ik` =
+`8d9ddd001ffdc1114ef94cdb63ce24f0d8fcf223668bafd409395366341ba909` (Revision 2's P-256
+no-password `IK`, from now on just a fixed key), nonce `wrap_nonce`, plaintext `vmk ‖ u64
+vmk_generation` (little-endian), AAD `wrap_aad`, so `wrapped_vmk.wrapped_vmk` is still
+`513e6987f346e923fdc4ce3b02e802cddfdb2db76957bd8db6c825f2e860396d3791ab833c2312eba23b0819d1e03a7ecc9f1b62f83a0447`. That the hardware `IK` is the key that seals a slot's
+`wrapped_vmk` is pinned by `hardware_record` instead. `info_entangle` is gone with its label;
+every other entry of the vector file is unchanged.

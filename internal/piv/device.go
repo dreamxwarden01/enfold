@@ -36,7 +36,7 @@ type device interface {
 
 var _ device = (*pivgo.YubiKey)(nil)
 
-// ecdher is what PrivateKey must return for a P-256 slot:
+// ecdher is what PrivateKey must return for a P-384 slot:
 // *pivgo.ECDSAPrivateKey has it, and so does the test fake.
 type ecdher interface {
 	ECDH(peer *ecdh.PublicKey) ([]byte, error)

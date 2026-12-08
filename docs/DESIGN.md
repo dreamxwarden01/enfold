@@ -68,7 +68,7 @@ host disk.
 
 **Known and accepted — a future cryptographically-relevant quantum computer:**
 
-Every slot passes through an elliptic-curve operation (P-256 for hardware slots, X25519 for the
+Every slot passes through an elliptic-curve operation (P-384 for hardware slots, X25519 for the
 recovery slot). Shor's algorithm does not halve that security, it **removes it**: a private key is
 recoverable from the stored public key. The symmetric layer is unaffected in practice — AES-256
 and SHA-256 degrade to ~128-bit effective strength under Grover, which remains out of reach.
@@ -93,7 +93,9 @@ Hybridising is nearly free (`crypto/mlkem` is in the Go standard library) and cl
 
 **The hardware slot cannot be treated the same way**, and that is the accepted limitation: the PQ
 half would have to run on the token, and no shipping YubiKey performs ML-KEM. Because slots are
-OR-semantic, that one slot sets the ceiling for the whole keystore.
+OR-semantic, that one slot sets the ceiling for the whole keystore. Since `FORMAT.md` Revision 3
+(2026-12-07) the hardware slot is on P-384 (§3, *Why P-384*); it is still not post-quantum, and
+everything in this section holds for it as it held for P-256.
 
 This is deliberately *not* worked around. ML-KEM is asymmetric, so a future PQ hardware slot would
 be quantum-resistant **and** keep the offline re-provisioning this design depends on; the
@@ -123,21 +125,21 @@ does nothing for a file uploaded off that volume. `FORMAT.md` §16 has the detai
 ## 3. Key hierarchy
 
 ```
-YubiKey PIV slot 9d -- P-256 private key SK_YK, never leaves hardware
+YubiKey PIV slot 9d or a retired slot (82-95) -- P-384 private key SK_YK, never leaves hardware
    (Key Management)    PIN policy = ONCE, touch policy = ALWAYS
         |
         | ECDH(SK_YK, epk)      epk = per-slot ephemeral public key, stored in the header
         v
-        H  (raw ECDH shared secret, the X coordinate)
+        H  (raw ECDH shared secret, the X coordinate, 48 bytes)
         |
         |  entangled password P (OPTIONAL, one for the vault — Revision 2, FORMAT.md §18.1):
         |  K_P = Argon2id(P, SHA256(entangle_salt || vault_id), m, t, p)
         |        salt and parameters from the slot region header; K_P is also kept
         |        under the VMK, so every hardware slot can be re-wrapped offline
         v
-     pre = HKDF-SHA256(H || K_P, info = "Enfold/v1/entangle" || vault_id || recipient_id)
-        |                                   <-- skipped entirely when no password is set;
-        |                                       pre = H then
+     pre = HKDF-SHA256(H || K_P, info = "Enfold/v1/p384/entangle" || vault_id || recipient_id)
+        |      when no password is set:
+        |      pre = HKDF-SHA256(H, info = "Enfold/v1/p384/token" || vault_id || recipient_id)
         v
      HKDF-SHA256(info = "Enfold/v1/IK" || vault_id || recipient_id)
         |
@@ -193,12 +195,52 @@ guessing cost in advance and hold the answers until the curve breaks. Reasons 1 
 still say why the mixing is done outside Argon2; §4's entropy rules are what the design now
 rests on.
 
-### Why P-256 and not X25519
+### Why P-384
 
-X25519 (YubiKey firmware 5.7+) avoids a class of point-validation footguns and would
-otherwise be the better choice. We use **P-256** anyway, because iOS Secure Enclave stores
-only 256-bit EC keys and performs P-256 ECDH. Choosing X25519 would permanently close the
-door on the phone-as-hardware-key direction (§12). This is a deliberate trade.
+*Revision 3, 2026-12-07 (`FORMAT.md` §19); this replaced "Why P-256 and not X25519".* What
+stood here from 2026-08-30 is kept as history: "X25519 (YubiKey firmware 5.7+) avoids a class
+of point-validation footguns and would otherwise be the better choice. We use **P-256** anyway,
+because iOS Secure Enclave stores only 256-bit EC keys and performs P-256 ECDH. Choosing X25519
+would permanently close the door on the phone-as-hardware-key direction (§12). This is a
+deliberate trade."
+
+**What is public.** On 2026-12-02 three US agencies (the Office of the National Cyber Director,
+NSA and CISA) said that companies had disclosed discoveries which, as they assess them, "do not
+present an immediate and widespread threat"; they named no algorithm, curve, attack, cost or
+date. NSA's advisory PP-26-4956 of December 2026 tells owners to look for "elliptic curves other
+than P-384 or P-521 for ECDH or ECDSA", and says "An interim solution may be to update to use
+CNSA 1.0 algorithms", whose table reads "Use Curve P-384 for all classification levels". The
+wording lists P-256 as not approved in CNSA, which has been true of it since 2016; the advisory
+gives no attack on it, no cost, and no date until which P-384 is acceptable. That P-256 is
+weakened is an inference some cryptographers draw; no source states it, and this
+project's record does not.
+
+**What Enfold does.** The YubiKey slot moves to P-384, the one curve of that wording a YubiKey 5
+does in PIV: Yubico's PIV table lists it for firmware 5.0.x to 5.6.x, 5.7.4 and 5.8.x (the table
+does not enumerate every 5.7 patch), and does not list P-521 at all. X25519 is no way out: it
+needs firmware 5.7 and is among the "elliptic curves other than P-384 or P-521" of the
+advisory's wording. The move is cheap now, because nothing is released and every vault is a
+test vault. The point-validation care the old text named is kept by the format (`FORMAT.md`
+R42: every P-384 point is checked on the curve before any curve operation, and `epk` again
+before it is sent to a token; trap 2).
+
+**What it does not buy.** P-384 is not post-quantum, and the hardware slot stays the vault's
+ceiling (§2, `FORMAT.md` §16). No established scaling of the undisclosed advance from P-256 to
+P-384 exists, and the one estimate found is its author's own speculation; so Enfold claims no
+margin, only that it follows the interim guidance. It uses CNSA 1.0's curve, not its suite:
+HKDF stays SHA-256 (`FORMAT.md` R1), where CNSA 1.0's table names SHA-384. What still matters
+most is the entangled password, on by default since 2026-12-06 (§2), and keeping the vault file
+out of public cloud storage (`FORMAT.md` §16). A post-quantum YubiKey slot waits for hardware:
+Yubico's next YubiKey, with ML-KEM in PIV, is a beta for evaluation, "not production use".
+
+**What it costs: the phone door closes for v1.** The phones' secure hardware agrees on P-256:
+the Secure Enclave's documented key agreement (CryptoKit's `SecureEnclave.P256`) offers no
+P-384, and Android's StrongBox makes P-256 keys only; Android's TEE-backed KeyMint specifies
+P-384 ECDH, but that is the tier below StrongBox (§12). A phone-native slot therefore needs a
+revision that admits `curve_id` 1 for `key_source` 3 again, with `pre` labels of its own
+(`FORMAT.md` R42, §14). The door may reopen another way: the lead verified on 2026-12-06 that
+CryptoKit lists `SecureEnclave.MLKEM768` and `SecureEnclave.MLKEM1024` beside
+`SecureEnclave.P256`, so a later iPhone or Mac slot could be post-quantum instead of P-256.
 
 ## 4. Why an entangled password at all
 
@@ -356,11 +398,11 @@ replacement of the recovery keys, whose new recovery keys cannot be shown again 
 commit, asks once before that commit, listing each new recovery key beside the one it replaces
 (ruled 2026-10-27, `APP.md` §13).
 
-**X25519 here, not P-256.** An X25519 private key is any 32 bytes after clamping, so
-deterministic derivation from a seed is trivial. P-256 requires rejection sampling into
-`[1, n-1]`, which is fiddly and easy to get subtly wrong. The recovery slot never touches
-Secure Enclave, so the constraint that forced P-256 in §3 does not apply here. Slot records
-already carry a `slot_type` and an algorithm ID, so mixing curves across slot types is free.
+**X25519 here, not the hardware slot's curve.** An X25519 private key is any 32 bytes after
+clamping, so deterministic derivation from a seed is trivial. A NIST curve requires rejection
+sampling into `[1, n-1]`, which is fiddly and easy to get subtly wrong. The recovery slot never
+touches Secure Enclave, so what fixes the hardware slot's curve (§3) does not apply here. Slot
+records already carry a `slot_type` and an algorithm ID, so mixing curves across slot types is free.
 
 Result: **every slot type is asymmetric, and VMK rotation never requires any physical
 credential to be present** — nor, since Revision 2, the entangled password: its key is kept
@@ -922,7 +964,8 @@ Correct in this document, and easy to lose during implementation.
     R33). The same shape as trap 18: the irreversible write goes last.
 
 22. **A reused token key must have exactly the policies we would generate: touch *always*, PIN
-    *once* or *always*.** The reject list in `DECISIONS.md` ("RSA, P-384, touch=never") is
+    *once* or *always*.** The reject list ("RSA, P-256, touch=never" since `FORMAT.md` Revision
+    3; `DECISIONS.md` of 2026-09-04 wrote "RSA, P-384, touch=never" while the slot was P-256) is
     illustrative; the rule is the invariant. Touch *cached* releases the key for 15 s after one
     touch — an oracle for anything on the machine during that window; PIN *never* drops the PIN
     factor the hardware slot's derivation is defined after (`FORMAT.md` §3); the Bio *match*
@@ -930,7 +973,9 @@ Correct in this document, and easy to lose during implementation.
     predicate, used at enrollment and asserted again when a `Token` is made, so a slot record
     can never name a key the unlock would then refuse. A key that fails it is left alone and
     ours goes into an empty slot — never over it (found by all three design critics,
-    2026-09-05).
+    2026-09-05). Since `FORMAT.md` Revision 3 a key the token reports as imported is passed over
+    the same way (`piv.KeyInfo.Adoptable`: `Usable` and generated on the token), and a key that
+    passes is looked for in 9d, then 82 to 95, before one is made.
 23. **Status word `6982` is overloaded.** The card answers "security status not satisfied" both
     for a missing touch and for an unsatisfied PIN policy (and, on the management-key path, a
     failed challenge). The package maps it by call site — `ErrManagementKey` inside `Generate`,
@@ -1103,8 +1148,10 @@ Correct in this document, and easy to lose during implementation.
   for a single archive over an end-to-end encrypted channel while the VMK and KWK never leave the
   phone.
   - The Secure Enclave / StrongBox P-256 key is how the **phone unlocks its own keystore**. That
-    is `key_source = phone-native` in `FORMAT.md` §9 — the same external-ECDH slot shape as a
-    YubiKey, which is why no new slot type is needed.
+    is `key_source = phone-native` in `FORMAT.md` §6 and §14 — the same external-ECDH slot shape
+    as a YubiKey, which is why no new slot type is needed; since `FORMAT.md` §19 a phone slot
+    needs a revision that admits P-256 for `key_source` 3 (the phone door is closed for v1, §3
+    *Why P-384*).
   - Prefer **Key Attestation** (Android certificate chain, iOS App Attest) over Play Integrity.
     Attestation proves the property actually wanted — that the key was generated inside
     StrongBox/SE and is non-exportable — and is verifiable client-side. Play Integrity is a
@@ -1121,11 +1168,11 @@ Correct in this document, and easy to lose during implementation.
   - Treat `phone-native` on Android as **unverified until tested on real hardware**. It should not
     be scoped into a release on the assumption that it works.
 - **Passkey-backed slot (`key_source = prf-derived`).** The ID is reserved but nothing is planned.
-  A WebAuthn PRF output can be turned into an asymmetric slot by deriving a P-256 keypair from it
-  and storing the public half — the same trick as the recovery slot. It would fit a future
-  "unlock with Windows Hello" feature. It is **not** the phone-companion design and should not be
-  confused with it. Two findings to carry forward if it is ever picked up: PRF output stability
-  across synced/restored passkeys is an undocumented implementation behaviour rather than a
+  A WebAuthn PRF output can be turned into an asymmetric slot by deriving a keypair on the
+  slot's curve from it and storing the public half — the same trick as the recovery slot. It
+  would fit a future "unlock with Windows Hello" feature. It is **not** the phone-companion
+  design and should not be confused with it. Two findings to carry forward if it is ever picked
+  up: PRF output stability across synced/restored passkeys is an undocumented implementation behaviour rather than a
   guarantee, with observed divergence between Apple devices sharing one iCloud credential; and
   the WebAuthn Level 3 co-editor published a case against using passkeys for data encryption at
   all, on the grounds that delete UIs give no warning that removing a credential destroys
@@ -1197,7 +1244,7 @@ binding in-tree (`v3/internal/webview2`); the probe binary's build info confirms
 | ~~`github.com/awnumar/memguard`~~ | — | not adopted (2026-09-13): the retained secrets live in `internal/secmem`'s own `VirtualLock`ed pages instead; §11 below keeps the reasoning about what an enclave can and cannot hold |
 | `github.com/klauspost/compress` | v1.20.0 | zstd, pure Go. Bumped 2026-09-05: 1.19.2 fixed three dictionary bugs; 1.20.0 differs from it only in regenerated assembly |
 | `golang.org/x/crypto` | v0.56.0 | argon2 (`IDKey` only — see §3; the API was verified against v0.55.0) |
-| `crypto/ecdh` | stdlib | P-256 for YubiKey slots, X25519 for the recovery slot; validates points on `NewPublicKey` (trap #2) |
+| `crypto/ecdh` | stdlib | P-384 for YubiKey slots, X25519 for the recovery slot; validates points on `NewPublicKey` (trap #2) |
 | `crypto/hkdf`, `crypto/aes`, `crypto/cipher` | stdlib | HKDF, AES-256-GCM |
 | `github.com/wailsapp/wails/v3` | v3.0.0-beta.20 (pin) | UI: zero-window tray app, WebView2 window on demand, file drop, tray icon. Pinned beta.16 from 2026-09-04; beta.20 since 2026-09-13, after a worktree probe found nothing this shell binds changed (`DECISIONS.md`) |
 

@@ -9,6 +9,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/x509"
 	"errors"
 	"fmt"
@@ -54,6 +55,15 @@ type fakeDevice struct {
 	// runs it; resetAfterGenerate: the card generated, then the answer was
 	// lost to the reset. resetAfterTouchFail: the reset follows a 6982.
 	resetBeforeGenerate, resetAfterGenerate, resetAfterTouchFail bool
+	// refuseGenerate: the card accepts the management key and answers the
+	// GENERATE itself with this status word (hex), making nothing.
+	refuseGenerate string
+	// madeAs changes the key the card has just made, before anything reads
+	// it: a key that reads back as one the package may not adopt.
+	madeAs func(*fakeSlot)
+	// answer replaces the agreement's result: a token that answers the
+	// wrong number of bytes.
+	answer func(h []byte) []byte
 }
 
 // resetIfDue is what a request meets after the host reset the card, or
@@ -75,7 +85,8 @@ func resetText() error {
 }
 
 type fakeSlot struct {
-	key         *ecdsa.PrivateKey // nil: certificate only
+	key         *ecdsa.PrivateKey // an EC key; nil with other nil: certificate only
+	other       crypto.PublicKey  // the public half of a key that is not EC (RSA)
 	alg         pivgo.Algorithm
 	pinPolicy   pivgo.PINPolicy
 	touchPolicy pivgo.TouchPolicy
@@ -93,12 +104,44 @@ func newFake() *fakeDevice {
 	}
 }
 
+// hasKey: the slot holds a key, of any algorithm.
+func (s *fakeSlot) hasKey() bool { return s != nil && (s.key != nil || s.other != nil) }
+
+func (s *fakeSlot) public() crypto.PublicKey {
+	if s.key != nil {
+		return &s.key.PublicKey
+	}
+	return s.other
+}
+
+// addKey puts a P-384 key generated on the card into slot: the key the
+// package uses (FORMAT Revision 3).
 func (f *fakeDevice) addKey(slot uint32, pp pivgo.PINPolicy, tp pivgo.TouchPolicy) *ecdsa.PrivateKey {
-	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	return f.addKeyOf(slot, pivgo.AlgorithmEC384, pp, tp, pivgo.OriginGenerated)
+}
+
+// addKeyOf puts an EC key of alg (EC256 or EC384) with this origin into
+// slot: Revision 2's P-256 key, or an imported one.
+func (f *fakeDevice) addKeyOf(slot uint32, alg pivgo.Algorithm, pp pivgo.PINPolicy, tp pivgo.TouchPolicy, origin pivgo.Origin) *ecdsa.PrivateKey {
+	curve := elliptic.P384()
+	if alg == pivgo.AlgorithmEC256 {
+		curve = elliptic.P256()
+	}
+	k, err := ecdsa.GenerateKey(curve, rand.Reader)
 	if err != nil {
 		panic(err)
 	}
-	f.slots[slot] = &fakeSlot{key: k, alg: pivgo.AlgorithmEC256, pinPolicy: pp, touchPolicy: tp, origin: pivgo.OriginGenerated}
+	f.slots[slot] = &fakeSlot{key: k, alg: alg, pinPolicy: pp, touchPolicy: tp, origin: origin}
+	return k
+}
+
+// addRSA puts an RSA-2048 key into slot: a key of another program's.
+func (f *fakeDevice) addRSA(slot uint32) *rsa.PrivateKey {
+	k, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		panic(err)
+	}
+	f.slots[slot] = &fakeSlot{other: &k.PublicKey, alg: pivgo.AlgorithmRSA2048, pinPolicy: pivgo.PINPolicyOnce, touchPolicy: pivgo.TouchPolicyAlways, origin: pivgo.OriginGenerated}
 	return k
 }
 
@@ -117,6 +160,11 @@ func notFound(sw string) error {
 
 func status(sw string) error {
 	return fmt.Errorf("command failed: smart card error %s: security status not satisfied", sw)
+}
+
+// refusal is a status word that is not about security, as piv-go prints one.
+func refusal(sw string) error {
+	return fmt.Errorf("command failed: smart card error %s: incorrect parameters in command data field", sw)
 }
 
 func (f *fakeDevice) Version() pivgo.Version { return f.version }
@@ -164,10 +212,10 @@ func (f *fakeDevice) KeyInfo(slot pivgo.Slot) (pivgo.KeyInfo, error) {
 		return pivgo.KeyInfo{}, f.failKeyInfo
 	}
 	s := f.slots[slot.Key]
-	if s == nil || s.key == nil {
+	if !s.hasKey() {
 		return pivgo.KeyInfo{}, notFound("6a88")
 	}
-	return pivgo.KeyInfo{Algorithm: s.alg, PINPolicy: s.pinPolicy, TouchPolicy: s.touchPolicy, Origin: s.origin, PublicKey: &s.key.PublicKey}, nil
+	return pivgo.KeyInfo{Algorithm: s.alg, PINPolicy: s.pinPolicy, TouchPolicy: s.touchPolicy, Origin: s.origin, PublicKey: s.public()}, nil
 }
 
 func (f *fakeDevice) Certificate(slot pivgo.Slot) (*x509.Certificate, error) {
@@ -186,7 +234,7 @@ func (f *fakeDevice) Certificate(slot pivgo.Slot) (*x509.Certificate, error) {
 }
 
 func selfSigned() *x509.Certificate {
-	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	k, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: time.Now(), NotAfter: time.Now().Add(time.Hour)}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &k.PublicKey, k)
 	if err != nil {
@@ -201,7 +249,7 @@ func (f *fakeDevice) Attest(slot pivgo.Slot) (*x509.Certificate, error) {
 	if err := f.resetIfDue(); err != nil {
 		return nil, err
 	}
-	if s := f.slots[slot.Key]; s == nil || s.key == nil {
+	if s := f.slots[slot.Key]; !s.hasKey() {
 		return nil, pivgo.ErrNotFound
 	}
 	return selfSigned(), nil
@@ -231,10 +279,16 @@ func (f *fakeDevice) GenerateKey(key []byte, slot pivgo.Slot, opts pivgo.Key) (c
 	if !bytes.Equal(key, f.mgmtKey) {
 		return nil, fmt.Errorf("authenticating with management key: %w", status("6982"))
 	}
-	if opts.Algorithm != pivgo.AlgorithmEC256 {
+	if opts.Algorithm != pivgo.AlgorithmEC384 {
 		return nil, fmt.Errorf("unsupported algorithm")
 	}
-	k := f.addKey(slot.Key, opts.PINPolicy, opts.TouchPolicy)
+	if f.refuseGenerate != "" {
+		return nil, refusal(f.refuseGenerate)
+	}
+	k := f.addKeyOf(slot.Key, opts.Algorithm, opts.PINPolicy, opts.TouchPolicy, pivgo.OriginGenerated)
+	if f.madeAs != nil {
+		f.madeAs(f.slots[slot.Key])
+	}
 	if f.resetAfterGenerate {
 		f.resetAfterGenerate = false
 		f.reset()
@@ -294,7 +348,11 @@ func (p *fakePriv) ECDH(peer *ecdh.PublicKey) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return priv.ECDH(peer)
+	h, err := priv.ECDH(peer)
+	if err == nil && f.answer != nil {
+		h = f.answer(h)
+	}
+	return h, err
 }
 
 func (f *fakeDevice) Metadata(pin string) (*pivgo.Metadata, error) {

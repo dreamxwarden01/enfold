@@ -265,7 +265,12 @@ func TestTradePasswordForTokenRefuses(t *testing.T) {
 			return u.TradePasswordForToken([16]byte{1}, HardwareSlot{PublicKey: newToken(t).PublicKey()}, ent, false)
 		}},
 		{"not a point", ErrParams, func(t *testing.T, u *Unlocked) error {
-			return u.TradePasswordForToken(passwordRID(t, u), HardwareSlot{PublicKey: bytes.Repeat([]byte{4}, 65)}, ent, false)
+			// P-384's length, uncompressed prefix, off the curve (R42).
+			return u.TradePasswordForToken(passwordRID(t, u), HardwareSlot{PublicKey: bytes.Repeat([]byte{4}, format.P384PubSize)}, ent, false)
+		}},
+		{"a P-256 key", ErrParams, func(t *testing.T, u *Unlocked) error {
+			// Revision 2's curve: a valid P-256 point is no P-384 point.
+			return u.TradePasswordForToken(passwordRID(t, u), HardwareSlot{PublicKey: p256Point(t)}, ent, false)
 		}},
 		{"an empty password", ErrParams, func(t *testing.T, u *Unlocked) error {
 			return u.TradePasswordForToken(passwordRID(t, u), HardwareSlot{PublicKey: newToken(t).PublicKey()}, Entangle{Argon2: fast}, true)

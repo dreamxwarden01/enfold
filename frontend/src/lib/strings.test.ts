@@ -47,7 +47,12 @@ const exceptions: { term: RegExp; line: string; why: string }[] = [
   {
     term: /\bslots?\b/i,
     line: codeCopy[Code.CodeTokenFull],
-    why: "a PIV slot on the YubiKey, the key's own word as Yubico's tools show it, not the vault's",
+    why: "a PIV slot on the YubiKey, named by number as Yubico Authenticator shows it, the way out of a full YubiKey (Amendment A of FORMAT Revision 3), not the vault's",
+  },
+  {
+    term: /\bslots?\b/i,
+    line: codeCopy[Code.CodeTokenFullFixed],
+    why: "a PIV slot on the YubiKey, the key's own word as Yubico's tools show it, on a YubiKey whose firmware cannot free one (Amendment A of FORMAT Revision 3), not the vault's",
   },
   {
     term: /\bslots?\b/i,
@@ -107,7 +112,7 @@ function everyLine(): [string, string][] {
   for (const [name, v] of Object.entries(validate)) lines(`validate.${name}`, v, out);
   for (const code of Object.values(Code)) if (code) out.push([`codeText(${code})`, codeText(code)]);
   for (const reason of [undefined, Code.CodeTamperedHash, Code.CodeTamperedGeneration]) {
-    for (const w of [Code.CodeVaultTampered, Code.CodeVaultStale, Code.CodeTokenReset]) out.push([`warningCopy(${w}, ${reason})`, warningCopy(w, reason)]);
+    for (const w of [Code.CodeVaultTampered, Code.CodeVaultStale, Code.CodeTokenReset, Code.CodeTokenFactoryKey]) out.push([`warningCopy(${w}, ${reason})`, warningCopy(w, reason)]);
   }
   for (const step of Object.values(CeremonyStep)) if (step) out.push([`stepText(${step})`, strings.stepText(step).title + " " + strings.stepText(step).body]);
   return out;
@@ -197,7 +202,10 @@ describe("the lock screen's and the dialogs' words", () => {
     expect(vaultCopy.passwordInfo).toContain("asks for this password after its PIN");
   });
   it("never calls the YubiKey a bare key", () => {
-    const bare = /\b(the|this) key\b/i;
+    // "the key Enfold needs" (token.cannot_make, the owner's ruling 4 of
+    // 2026-12-07, its words) is the key Enfold makes on the YubiKey, named
+    // by whose it is, never the YubiKey: the one phrase let through.
+    const bare = /\b(the|this) key\b(?! Enfold needs\b)/i;
     for (const code of Object.values(Code)) {
       if (code && code.startsWith("token.")) expect(codeText(code), code).not.toMatch(bare);
     }
@@ -914,5 +922,52 @@ describe("the password with every YubiKey, recommended", () => {
     expect(firstMethodCopy.entangleOff.split(/[.?!]\s/).length).toBe(1);
     expect(firstMethodCopy.entangleHint.split(/[.?!]\s/).length).toBe(1);
     expect(vaultCopy.passwordOffRecommended.split(/\s+/).length).toBeLessThanOrEqual(14);
+  });
+});
+
+// FORMAT Revision 3's sentences (the owner's rulings 4 and 5 a of
+// 2026-12-07, their words; Amendment A's two, fitted to the on-screen
+// rules from the lead's proposal; APP.md §3 Keys, §6 The PIN's step).
+describe("FORMAT Revision 3's sentences", () => {
+  const sentencesOf = (t: string) => t.split(/(?<=[.?!])\s+/).filter(Boolean).length;
+  const wordsOf = (t: string) => t.split(/\s+/).filter((w) => /[A-Za-z0-9]/.test(w)).length;
+  it("says the ruled words verbatim", () => {
+    expect(lockCopy.madeKey).toBe("Enfold adds its own key to this YubiKey, and it stays there. Nothing else on it changes.");
+    expect(codeCopy[Code.CodeTokenCannotMake]).toBe("This YubiKey cannot make the key Enfold needs. Use another YubiKey.");
+    expect(warningCopy(Code.CodeTokenFactoryKey)).toBe("This YubiKey still has its factory management key, so anyone who holds this YubiKey can change what it stores. Set your own with Yubico's software.");
+  });
+  it("words a YubiKey with no free slot by its firmware, the way out named and nothing deleted", () => {
+    const full = codeCopy[Code.CodeTokenFull];
+    const fixed = codeCopy[Code.CodeTokenFullFixed];
+    expect(full).toBe("Every slot Enfold can use on this YubiKey is taken, and Enfold overwrites nothing. Use another YubiKey, or free slot 9d or one of 82 to 95 with Yubico Authenticator.");
+    expect(fixed).toBe("Every slot Enfold can use on this YubiKey is taken, and Enfold overwrites nothing. Use another YubiKey.");
+    // From 5.7 the tool and the slots that help are named; before it no
+    // tool can free one, so none is named.
+    expect(full).toMatch(/Yubico Authenticator/);
+    expect(full).toMatch(/\b9d\b.*\b82 to 95\b/);
+    expect(fixed).not.toMatch(/Authenticator|Yubico|9d|82/);
+    // The old sentence is gone.
+    expect(Object.values(codeCopy)).not.toContain("Every slot on the YubiKey is occupied. Nothing is overwritten.");
+  });
+  it("keeps each within a bar's shape: at most 2 sentences and 35 words (rule 2)", () => {
+    const counted: [string, number][] = [
+      [lockCopy.madeKey, 17],
+      [codeCopy[Code.CodeTokenCannotMake], 11],
+      [codeCopy[Code.CodeTokenFull], 30],
+      [codeCopy[Code.CodeTokenFullFixed], 17],
+      [warningCopy(Code.CodeTokenFactoryKey), 25],
+    ];
+    for (const [t, n] of counted) {
+      expect(wordsOf(t), t).toBe(n);
+      expect(sentencesOf(t), t).toBe(2);
+    }
+  });
+  it("offers no deletion, names no curve and says nothing is broken", () => {
+    const all = [lockCopy.madeKey, codeCopy[Code.CodeTokenCannotMake], codeCopy[Code.CodeTokenFull], codeCopy[Code.CodeTokenFullFixed], warningCopy(Code.CodeTokenFactoryKey)];
+    for (const t of all) {
+      expect(t, t).not.toMatch(/\b(delete|deletes|deleted|erase|reset|wipe|remove)\b/i);
+      expect(t, t).not.toMatch(/P-?256|P-?384|curve|ECDH|ECC|elliptic|quantum|broken|weak|insecure|unsafe|too old|firmware/i);
+      expect(t, t).not.toMatch(/\b(can't|won't|don't|doesn't|isn't|it's|you're|we're)\b/i);
+    }
   });
 });

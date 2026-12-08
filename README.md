@@ -60,7 +60,7 @@ keystore                                    archive files (anywhere)
 VMK ── KWK ── archive key ── per-file DEK ── file content
 ```
 
-Unlocking the keystore is backed by a YubiKey (PIV slot 9d, P-256 ECDH), so the key-encryption key
+Unlocking the keystore is backed by a YubiKey (PIV, P-384 ECDH), so the key-encryption key
 never exists on disk. An optional passphrase can be entangled into the derivation, making an
 extracted hardware key insufficient on its own. A slot invariant enforces that **two independent
 ways in always exist** — defined as two slots whose required-secret sets are disjoint, not merely

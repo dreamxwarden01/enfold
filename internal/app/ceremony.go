@@ -82,6 +82,12 @@ type ceremony struct {
 	// creation from the vault kept here, and from the file itself by a
 	// first way in (adoptBackup) and a creation. Guarded by Core.mu.
 	scope madeScope
+	// factoryKey: the key keyToEnroll last returned was made with the
+	// factory management key, so the YubiKey this act enrols, if it ends
+	// well, still has that key; finish then raises token.factory_management_key
+	// (FORMAT Revision 3, the owner's ruling 5 a of 2026-12-07). Guarded by
+	// Core.mu.
+	factoryKey bool
 	// nameAdmits, when set, is the vault's verdict on the YubiKey to enrol
 	// under the name its serial gives it, asked by enrollOnce once the card
 	// is read and before anything is asked of it: set by an act whose
@@ -372,6 +378,17 @@ func (cer *ceremony) finish(e *Error) {
 	if cer.mutation && c.vault.state == StateUnlocked {
 		c.applyOwedLocked()
 	}
+	// The factory-key notice (the owner's ruling 5 a; Q3 step 10): raised
+	// when the act that enrolled such a YubiKey ends well and the vault is
+	// open, the way releaseCard raises token.reset_failed, and dropped by
+	// the next lock (lockLocked). An act cancelled or failed enrolled
+	// nothing, and a lock that landed first already ended what the notice
+	// would stand among, so neither raises it. Decided here, under the hold
+	// that publishes the end.
+	factory := e == nil && cer.factoryKey && c.vault.state == StateUnlocked
+	if factory {
+		c.vault.warnings[CodeTokenFactoryKey] = true
+	}
 	cer.cancel()
 	if e != nil {
 		cer.state.Step, cer.state.Error = StepFailed, e.Code
@@ -385,6 +402,9 @@ func (cer *ceremony) finish(e *Error) {
 	final.Seq = c.bump()
 	c.mu.Unlock()
 	c.emit(EventVaultCeremony, final)
+	if factory {
+		c.emit(EventVaultWarning, Warning{Code: CodeTokenFactoryKey})
+	}
 	c.emitState()
 }
 
@@ -531,12 +551,24 @@ func (cer *ceremony) awayNote(err error) {
 	c.emit(EventVaultCeremony, st)
 }
 
+// cancelWith ends the ceremony for reason (a deadline). The cancel is made
+// under the state mutex, as CancelUnlock and a lock make theirs, so that it
+// lands wholly before or wholly after the GENERATE's commit point
+// (generateIn; the outside audit, 2026-12-07).
 func (cer *ceremony) cancelWith(reason string) {
 	cer.c.mu.Lock()
+	cer.cancelWithLocked(reason)
+	cer.c.mu.Unlock()
+}
+
+// cancelWithLocked is cancelWith for a caller that holds the state mutex
+// and has decided, in that hold, that the ceremony ends (the kept touch's
+// deadline, attempt.cacheDeadline): the decision and the cancel are then
+// one hold, and nothing of the act can pass between them.
+func (cer *ceremony) cancelWithLocked(reason string) {
 	if cer.cancelReason == "" {
 		cer.cancelReason = reason
 	}
-	cer.c.mu.Unlock()
 	cer.cancel()
 }
 
@@ -1113,7 +1145,7 @@ func (cer *ceremony) verifyPIN(card Card) error {
 func describeKeys(keys []KeyInfo) string {
 	var parts []string
 	for _, k := range keys {
-		s := fmt.Sprintf("%02x %s pin=%s touch=%s usable=%v", byte(k.Slot), k.Algorithm, k.PINPolicy, k.TouchPolicy, k.Usable)
+		s := fmt.Sprintf("%02x %s pin=%s touch=%s usable=%v adoptable=%v", byte(k.Slot), k.Algorithm, k.PINPolicy, k.TouchPolicy, k.Usable, k.Adoptable)
 		if !k.Usable {
 			s += " (" + k.WhyNot + ")"
 		}

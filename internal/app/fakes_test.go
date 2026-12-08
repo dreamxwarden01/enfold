@@ -352,11 +352,45 @@ func (f *fakeCards) Open(reader string) (Card, error) {
 }
 
 // fakeCard holds software keys and enforces PIN and touch the way the
-// token does: every operation asks for the PIN, then a touch.
+// token does: every operation asks for the PIN, then a touch. Its keys are
+// P-384, the hardware slot's one curve (FORMAT R42), in 9d and 82 to 95,
+// the slots Enfold uses; a key of another algorithm (foreign) exposes no
+// public key, as the adapter exposes none.
 type fakeCard struct {
-	mu        sync.Mutex
-	keys      map[Slot]*ecdh.PrivateKey
-	usable    map[Slot]bool
+	mu     sync.Mutex
+	keys   map[Slot]*ecdh.PrivateKey
+	usable map[Slot]bool
+	// imported: the card reports the key as imported, not generated on it:
+	// usable when its policies are, never adoptable (FORMAT Revision 3).
+	imported map[Slot]bool
+	// foreign: a key Enfold does not read — a P-256 or an RSA key — by its
+	// algorithm's name; certOnly: a certificate without a key. Both occupy
+	// their slot and expose no public key.
+	foreign  map[Slot]string
+	certOnly map[Slot]bool
+	// fixedFirmware: firmware before 5.7, which cannot delete one key from
+	// a slot (DeletesKeys false; Amendment A of FORMAT Revision 3).
+	fixedFirmware bool
+	// generates counts the GENERATE commands that reached the card,
+	// overwrites the Generate calls that asked for Overwrite (never, from
+	// the app), generatedIn the slots GENERATE reached, in order.
+	generates   int
+	overwrites  int
+	generatedIn []Slot
+	// refuseGenerate: the card refuses GENERATE itself, after the
+	// management key (ErrTokenCannotMake): nothing is made. madeUnusable:
+	// the key made reads back as one Enfold may not use; Generate answers
+	// its info with ErrTokenGeneratedUnusable, the key left in its slot.
+	refuseGenerate bool
+	madeUnusable   bool
+	// pullInGenerate: the next Generate finds the card pulled — after the
+	// key is made (pullAfterMade) or before the command reached it
+	// (pullBeforeMade) — and answers ErrTokenNoCard; once, and the card
+	// stays removed until the test puts it back.
+	pullInGenerate pullMode
+	// badAnswer: the agreement answers ErrTokenBadAnswer, as the adapter
+	// does for a card answer that is not 48 bytes.
+	badAnswer bool
 	pin       string
 	retries   int
 	closed    bool
@@ -366,9 +400,19 @@ type fakeCard struct {
 	overClose int // closes beyond its opens: a card closed twice
 	closeErr  error
 	mgmt      []byte // the PIN-protected management key; nil when none
-	touches   []TouchRequest
-	ops       int
-	removed   bool // pulled: every operation answers ErrTokenNoCard
+	// cardMgmt is the card's management key when it is not the one stored
+	// behind the PIN (a stored copy gone stale) or none is stored: what
+	// Generate then requires. Nil: the stored one, or any key when none.
+	cardMgmt []byte
+	// factoryKey: the card still has its factory management key, so the
+	// try with it (GenerateWithFactoryKey) is accepted; otherwise the card
+	// refuses it, as a card whose key was changed does, and writes nothing.
+	// factoryTries counts the tries.
+	factoryKey   bool
+	factoryTries int
+	touches      []TouchRequest
+	ops          int
+	removed      bool // pulled: every operation answers ErrTokenNoCard
 	// keysErr: Keys answers this while set; onKeys runs after every Keys
 	// that answered, outside the card's lock, so that a test can act at
 	// the exact moment between a read of the keys and what follows it.
@@ -381,6 +425,10 @@ type fakeCard struct {
 	// there, the key made, and locks the vault meanwhile (the switch audit
 	// of 2026-11-07, finding 2).
 	onGenerate func()
+	// onManagementKey runs after ProtectedManagementKey has answered, outside
+	// the card's lock: a test acts in the moment between the management key
+	// and the GENERATE it is for.
+	onManagementKey func()
 
 	verified  bool // PIN-once: a VERIFY stands for this handle, as on the card
 	proofLies bool // the agreement the token computes is not its key's: the proof must refuse it
@@ -404,6 +452,15 @@ type fakeCard struct {
 	// YubiKey's wait for a refused YubiKey to leave does. Set before use.
 	serial uint32
 }
+
+// pullMode is when a Generate finds the card pulled.
+type pullMode int
+
+const (
+	pullNever pullMode = iota
+	pullAfterMade
+	pullBeforeMade
+)
 
 // touchAnswer is how a held touch ends.
 type touchAnswer int
@@ -463,12 +520,24 @@ func (f *fakeCard) setRemoved(gone bool) {
 }
 
 func newFakeCard(pin string) *fakeCard {
-	return &fakeCard{keys: map[Slot]*ecdh.PrivateKey{}, usable: map[Slot]bool{}, pin: pin, retries: 3, touchCh: make(chan touchAnswer, 1)}
+	return &fakeCard{keys: map[Slot]*ecdh.PrivateKey{}, usable: map[Slot]bool{}, imported: map[Slot]bool{}, foreign: map[Slot]string{}, certOnly: map[Slot]bool{}, pin: pin, retries: 3, touchCh: make(chan touchAnswer, 1)}
 }
 
-// addKey puts a fresh P-256 key in slot and returns its public point.
+// fakeSlots are the slots the fake card has, the ones Enfold uses: 9d,
+// then 82 to 95, in the order the real card lists them.
+func fakeSlots() []Slot {
+	out := []Slot{0x9d}
+	for s := Slot(0x82); s <= 0x95; s++ {
+		out = append(out, s)
+	}
+	return out
+}
+
+// addKey puts a fresh P-384 key generated on the card in slot and returns
+// its public point; usable false gives it a policy Enfold refuses (no
+// touch), so it is neither usable nor adoptable.
 func (f *fakeCard) addKey(slot Slot, usable bool) []byte {
-	priv, err := ecdh.P256().GenerateKey(rand.Reader)
+	priv, err := ecdh.P384().GenerateKey(rand.Reader)
 	if err != nil {
 		panic(err)
 	}
@@ -477,6 +546,38 @@ func (f *fakeCard) addKey(slot Slot, usable bool) []byte {
 	f.usable[slot] = usable
 	f.mu.Unlock()
 	return priv.PublicKey().Bytes()
+}
+
+// addImported puts a usable P-384 key in slot that the card reports as
+// imported: usable, never adoptable.
+func (f *fakeCard) addImported(slot Slot) []byte {
+	pub := f.addKey(slot, true)
+	f.mu.Lock()
+	f.imported[slot] = true
+	f.mu.Unlock()
+	return pub
+}
+
+// addForeign puts a key of another algorithm in slot ("P-256", "RSA2048"):
+// it occupies the slot and exposes no public key.
+func (f *fakeCard) addForeign(slot Slot, algorithm string) {
+	f.mu.Lock()
+	f.foreign[slot] = algorithm
+	f.mu.Unlock()
+}
+
+// addCertOnly puts a certificate without a key in slot.
+func (f *fakeCard) addCertOnly(slot Slot) {
+	f.mu.Lock()
+	f.certOnly[slot] = true
+	f.mu.Unlock()
+}
+
+// occupiedLocked: the slot holds a key or a certificate. Caller holds mu.
+func (f *fakeCard) occupiedLocked(slot Slot) bool {
+	_, k := f.keys[slot]
+	_, o := f.foreign[slot]
+	return k || o || f.certOnly[slot]
 }
 
 func (f *fakeCard) Serial() uint32 {
@@ -540,7 +641,14 @@ func (f *fakeCard) ecdhCount() int {
 }
 
 func (f *fakeCard) info(slot Slot) KeyInfo {
-	k := KeyInfo{Slot: slot, PublicKey: f.keys[slot].PublicKey().Bytes(), Usable: f.usable[slot], Algorithm: "P-256", TouchPolicy: "always", PINPolicy: "once"}
+	if alg, ok := f.foreign[slot]; ok {
+		return KeyInfo{Slot: slot, Algorithm: alg, TouchPolicy: "always", PINPolicy: "once", WhyNot: "the key is " + alg + ", not P-384"}
+	}
+	if _, ok := f.keys[slot]; !ok {
+		return KeyInfo{Slot: slot, Certificate: true, Algorithm: "unknown", WhyNot: "the slot holds a certificate without a key"}
+	}
+	k := KeyInfo{Slot: slot, PublicKey: f.keys[slot].PublicKey().Bytes(), Usable: f.usable[slot], Algorithm: "P-384", TouchPolicy: "always", PINPolicy: "once"}
+	k.Adoptable = k.Usable && !f.imported[slot]
 	if !k.Usable {
 		k.WhyNot, k.TouchPolicy = "the key can be used without a touch", "never"
 	}
@@ -571,8 +679,8 @@ func (f *fakeCard) keysLocked() ([]KeyInfo, error) {
 		return nil, f.keysErr
 	}
 	var out []KeyInfo
-	for _, s := range []Slot{0x9d, 0x82, 0x83, 0x84} {
-		if _, ok := f.keys[s]; ok {
+	for _, s := range fakeSlots() {
+		if f.occupiedLocked(s) {
 			out = append(out, f.info(s))
 		}
 	}
@@ -582,7 +690,7 @@ func (f *fakeCard) keysLocked() ([]KeyInfo, error) {
 func (f *fakeCard) Inspect(slot Slot) (KeyInfo, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if _, ok := f.keys[slot]; !ok {
+	if !f.occupiedLocked(slot) {
 		return KeyInfo{}, ErrTokenNoKey
 	}
 	return f.info(slot), nil
@@ -591,15 +699,43 @@ func (f *fakeCard) Inspect(slot Slot) (KeyInfo, error) {
 func (f *fakeCard) FirstEmptySlot() (Slot, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for _, s := range []Slot{0x9d, 0x82, 0x83, 0x84} {
-		if _, ok := f.keys[s]; !ok {
+	if f.removed {
+		return 0, ErrTokenNoCard
+	}
+	for _, s := range fakeSlots() {
+		if !f.occupiedLocked(s) {
 			return s, nil
 		}
 	}
 	return 0, ErrTokenFull
 }
 
+// DeletesKeys is the firmware's answer: 5.7 or later unless fixedFirmware.
+func (f *fakeCard) DeletesKeys() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return !f.fixedFirmware
+}
+
+// generateCount is how many GENERATE commands reached the card.
+func (f *fakeCard) generateCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.generates
+}
+
 func (f *fakeCard) ProtectedManagementKey(pin string) ([]byte, error) {
+	key, err := f.protectedManagementKey(pin)
+	f.mu.Lock()
+	hook := f.onManagementKey
+	f.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	return key, err
+}
+
+func (f *fakeCard) protectedManagementKey(pin string) ([]byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if pin != f.pin {
@@ -618,24 +754,81 @@ func (f *fakeCard) ProtectedManagementKey(pin string) ([]byte, error) {
 
 func (f *fakeCard) Generate(mgmtKey []byte, o GenerateOptions) (KeyInfo, error) {
 	f.mu.Lock()
-	if f.mgmt != nil && string(mgmtKey) != string(f.mgmt) {
+	if o.Overwrite {
+		f.overwrites++
+	}
+	if f.removed {
+		f.mu.Unlock()
+		return KeyInfo{}, ErrTokenNoCard
+	}
+	want := f.mgmt
+	if f.cardMgmt != nil {
+		want = f.cardMgmt
+	}
+	if want != nil && string(mgmtKey) != string(want) {
 		f.mu.Unlock()
 		return KeyInfo{}, ErrTokenManagementKey
 	}
-	if _, ok := f.keys[o.Slot]; ok && !o.Overwrite {
+	if f.occupiedLocked(o.Slot) && !o.Overwrite {
 		k := f.info(o.Slot)
 		f.mu.Unlock()
 		return KeyInfo{}, &TokenOccupiedError{Slot: o.Slot, Key: k}
 	}
-	hook := f.onGenerate
+	pull := f.pullInGenerate
+	f.pullInGenerate = pullNever
+	if pull == pullBeforeMade {
+		f.removed = true
+		f.mu.Unlock()
+		return KeyInfo{}, ErrTokenNoCard
+	}
+	f.generates++
+	f.generatedIn = append(f.generatedIn, o.Slot)
+	if f.refuseGenerate {
+		f.mu.Unlock()
+		return KeyInfo{}, fmt.Errorf("%w: status 6a80", ErrTokenCannotMake)
+	}
+	hook, unusable := f.onGenerate, f.madeUnusable
 	f.mu.Unlock()
-	f.addKey(o.Slot, true)
+	f.addKey(o.Slot, !unusable)
 	if hook != nil {
 		hook()
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if pull == pullAfterMade {
+		f.removed = true
+		return KeyInfo{}, ErrTokenNoCard
+	}
+	if unusable {
+		return f.info(o.Slot), fmt.Errorf("%w: %s", ErrTokenGeneratedUnusable, f.info(o.Slot).WhyNot)
+	}
 	return f.info(o.Slot), nil
+}
+
+// fakeFactoryKey stands for the factory management key in the fake: the
+// adapter alone names the real one (piv.DefaultManagementKey), and a test
+// looks for this value in the log and the events, where it must never be.
+var fakeFactoryKey = mustHex(strings.Repeat("0102030405060708", 3))
+
+// GenerateWithFactoryKey is the try with the factory management key: a
+// card that still has it (factoryKey) is sent the GENERATE as Generate
+// sends it; any other card refuses the key before anything is written.
+func (f *fakeCard) GenerateWithFactoryKey(o GenerateOptions) (KeyInfo, error) {
+	f.mu.Lock()
+	f.factoryTries++
+	refused := !f.factoryKey && !f.removed
+	f.mu.Unlock()
+	if refused {
+		return KeyInfo{}, ErrTokenManagementKey
+	}
+	return f.Generate(fakeFactoryKey, o)
+}
+
+// factoryTryCount is how many times the factory management key was tried.
+func (f *fakeCard) factoryTryCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.factoryTries
 }
 
 func (f *fakeCard) Token(pub []byte, p Prompter) (keystore.Token, error) {
@@ -745,7 +938,7 @@ func (t *fakeToken) ECDH(epk []byte) ([]byte, error) {
 		time.Sleep(300 * time.Millisecond) // the key's own wait, in miniature
 		return nil, ErrTokenTouch
 	}
-	hold := t.card.holdTouch
+	hold, bad := t.card.holdTouch, t.card.badAnswer
 	t.card.ops++
 	t.card.touches = append(t.card.touches, TouchRequest{N: t.n, PINAsked: asked})
 	priv := t.card.keys[t.slot]
@@ -761,7 +954,11 @@ func (t *fakeToken) ECDH(epk []byte) ([]byte, error) {
 			return nil, ErrTokenNoCard
 		}
 	}
-	pub, err := ecdh.P256().NewPublicKey(epk)
+	if bad {
+		// The card's answer was not 48 bytes: the adapter refuses it.
+		return nil, fmt.Errorf("%w: 47 bytes", ErrTokenBadAnswer)
+	}
+	pub, err := ecdh.P384().NewPublicKey(epk)
 	if err != nil {
 		return nil, err
 	}
@@ -795,6 +992,7 @@ type harness struct {
 	// owes and nothing else says.
 	logMu sync.Mutex
 	logs  []string
+	onLog func(string) // atLog
 }
 
 // log is the core's logger: recorded here and passed on to the test's output.
@@ -802,8 +1000,20 @@ func (h *harness) log(format string, args ...any) {
 	line := fmt.Sprintf(format, args...)
 	h.logMu.Lock()
 	h.logs = append(h.logs, line)
+	on := h.onLog
 	h.logMu.Unlock()
+	if on != nil {
+		on(line) // on the core's goroutine, outside every lock of the harness
+	}
 	h.t.Log(line)
+}
+
+// atLog has f called with every line the core says from now on, on the
+// goroutine that says it: a test reads there what stood at that line.
+func (h *harness) atLog(f func(line string)) {
+	h.logMu.Lock()
+	h.onLog = f
+	h.logMu.Unlock()
 }
 
 // logged reports whether the core has said something containing sub.

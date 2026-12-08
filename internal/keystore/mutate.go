@@ -341,7 +341,8 @@ func (u *Unlocked) AddFirstWayIn(spec SlotSpec, e *Entangle) error {
 // header is written and before the password is used.
 //
 // Off (e nil): the header's five fields zeroed, the entangled_key record
-// dropped, every active hardware slot re-wrapped with pre = H; never refused.
+// dropped, every active hardware slot re-wrapped with the token-only pre
+// (HKDF of H alone, Revision 3); never refused.
 //
 // The old password is not asked in either direction and cannot be: nothing in
 // the call takes it. K_P is reached through the VMK this Unlocked already
@@ -805,11 +806,11 @@ func (u *Unlocked) SetEntangledAndRotate(e Entangle) error {
 // Refused before anything is derived: CanTradePassword's reasons in its
 // order (ErrNotFound, ErrNoRecoverySlot, ErrPolicy), ErrNotFound for a
 // passwordRID that is not the active standalone password, ErrParams for a
-// public key that is not a P-256 point, and §6.4 over the final set under the
-// header the commit writes (ErrDuplicate for a token any record of the
-// region already holds, a retired one included), ErrParams for a label the
-// format or the house refuses (CheckLabel) and ErrFull for a region with no
-// room for the record — all before Argon2id runs (admit).
+// public key that is not a P-384 point (R42), and §6.4 over the final set
+// under the header the commit writes (ErrDuplicate for a token any record of
+// the region already holds, a retired one included), ErrParams for a label
+// the format or the house refuses (CheckLabel) and ErrFull for a region with
+// no room for the record — all before Argon2id runs (admit).
 func (u *Unlocked) TradePasswordForToken(passwordRID [16]byte, hs HardwareSlot, e Entangle, rotate bool) error {
 	if err := u.mutable(); err != nil {
 		return err
@@ -828,7 +829,7 @@ func (u *Unlocked) TradePasswordForToken(passwordRID [16]byte, hs HardwareSlot, 
 		return ErrNotFound
 	}
 	slots = append(slots[:idx], slots[idx+1:]...)
-	if _, err := ecdh.P256().NewPublicKey(hs.PublicKey); err != nil {
+	if _, err := ecdh.P384().NewPublicKey(hs.PublicKey); err != nil {
 		return fmt.Errorf("%w: token public key: %v", ErrParams, err)
 	}
 	// §6.4 over the set the commit writes, under the header it writes, then

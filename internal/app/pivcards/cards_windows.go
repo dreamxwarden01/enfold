@@ -63,7 +63,7 @@ func (k *card) Keys() ([]app.KeyInfo, error) {
 
 func info(ki piv.KeyInfo) app.KeyInfo {
 	return app.KeyInfo{
-		Slot: app.Slot(ki.Slot), PublicKey: ki.PublicKey, Usable: ki.Usable(), WhyNot: ki.WhyNotUsable(),
+		Slot: app.Slot(ki.Slot), PublicKey: ki.PublicKey, Usable: ki.Usable(), Adoptable: ki.Adoptable(), WhyNot: ki.WhyNotUsable(),
 		Certificate: ki.Certificate, Algorithm: ki.Algorithm.String(), PINPolicy: ki.PINPolicy.String(), TouchPolicy: ki.TouchPolicy.String(),
 	}
 }
@@ -81,6 +81,11 @@ func (k *card) FirstEmptySlot() (app.Slot, error) {
 	return app.Slot(s), wrap(err)
 }
 
+// DeletesKeys is the firmware's answer, read when the card was opened (no
+// PIN): YubiKey 5.7 or later can delete one key from a slot (Amendment A of
+// FORMAT Revision 3). Nothing here deletes anything.
+func (k *card) DeletesKeys() bool { return k.c.Version().DeletesKeys() }
+
 func (k *card) ProtectedManagementKey(pin string) ([]byte, error) {
 	b, err := k.c.ProtectedManagementKey(pin)
 	return b, wrap(err)
@@ -88,10 +93,25 @@ func (k *card) ProtectedManagementKey(pin string) ([]byte, error) {
 
 func (k *card) Generate(mgmtKey []byte, o app.GenerateOptions) (app.KeyInfo, error) {
 	ki, err := k.c.Generate(mgmtKey, piv.GenerateOptions{Slot: piv.Slot(o.Slot), PINPolicy: piv.PINPolicyOnce, Overwrite: o.Overwrite})
+	if errors.Is(err, piv.ErrGeneratedUnusable) {
+		// The key was made and stays in its slot: its info goes on with the
+		// error, so that the core remembers it (FORMAT Revision 3, Q3 step 6).
+		return info(ki), wrap(err)
+	}
 	if err != nil {
 		return app.KeyInfo{}, wrap(err)
 	}
 	return info(ki), nil
+}
+
+// GenerateWithFactoryKey is Generate with the factory management key, the
+// one place it is named outside internal/piv (FORMAT Revision 3, the owner's
+// ruling 5 a of 2026-12-07). The copy is cleared when the call returns, as
+// the core clears a typed key.
+func (k *card) GenerateWithFactoryKey(o app.GenerateOptions) (app.KeyInfo, error) {
+	key := piv.DefaultManagementKey()
+	defer clear(key)
+	return k.Generate(key, o)
 }
 
 func (k *card) Token(pub []byte, p app.Prompter) (keystore.Token, error) {
@@ -179,6 +199,9 @@ var table = []struct {
 	{piv.ErrNoProtectedKey, app.ErrTokenNoProtectedKey},
 	{piv.ErrManagementKey, app.ErrTokenManagementKey},
 	{piv.ErrCancelled, app.ErrTokenCancelled},
+	{piv.ErrCannotGenerate, app.ErrTokenCannotMake},
+	{piv.ErrGeneratedUnusable, app.ErrTokenGeneratedUnusable},
+	{piv.ErrBadAnswer, app.ErrTokenBadAnswer},
 	{piv.ErrEmpty, app.ErrTokenNoKey},
 	{piv.ErrForbiddenSlot, app.ErrTokenUnsupported},
 	{piv.ErrParams, app.ErrTokenUnsupported},

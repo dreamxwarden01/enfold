@@ -34,12 +34,12 @@ import type { CeremonyState, SlotView, VaultStatus } from "../lib/api";
 import { store } from "../lib/state.svelte";
 import type { FollowUp } from "../lib/rekey";
 import { backupPossible, cautiousLineOf, lastProtector, passwordAlone, primaryOf, questionOf, retireBar } from "../lib/rekey";
-import { addKinds, addOpensOn } from "../lib/lockscreen";
+import { addKinds, addOpensOn, madeKeyShown } from "../lib/lockscreen";
 import { band, keepBand, keepTitle, ways } from "../lib/reveal";
 import { ENTANGLE_DEFAULT, nextLine as firstNext, tickHint } from "../lib/firstwayin";
 import { PASSWORD_RULE } from "../lib/validate";
 import { date, dateTime } from "../lib/format";
-import { ceremonyCopy, commandCopy, dialogCopy, firstMethodCopy, importCopy, lockCopy, revealCopy, switchCopy, technicalCopy, vaultCopy } from "../lib/strings";
+import { ceremonyCopy, codeText, commandCopy, dialogCopy, firstMethodCopy, importCopy, lockCopy, retriesText, revealCopy, stepText, switchCopy, technicalCopy, vaultCopy } from "../lib/strings";
 import SwitchDialog from "./SwitchDialog.svelte";
 import ReplaceDialog from "./ReplaceDialog.svelte";
 import EntangledDialog from "./EntangledDialog.svelte";
@@ -847,6 +847,131 @@ export function surfaces(): Seen[] {
           { role: "button", text: dialogCopy.cancel, wire: [Lk, "cancel={{ label: dialogCopy.cancel"] },
         ],
       }),
+    );
+  }
+
+  // FORMAT Revision 3 (the owner's rulings 4 and 5 a and Amendment A of
+  // 2026-12-07): the PIN's step with and without the made-key line, and
+  // the refusals of a YubiKey with no free slot or that cannot make the
+  // key. Pickers, as lock-recovery: each step is drawn by a held view the
+  // render does not reach. The made-key line is added under the condition
+  // both components draw it by (madeKeyShown), so a branch narrowed or
+  // widened fails plainwords.guards.test.ts.
+  const PIN = (o: Partial<CeremonyState>): CeremonyState => cer({ step: CeremonyStep.StepPIN, promptId: "p1", retries: 3, retriesKnown: true, verified: false, slotLabel: "YubiKey 21043355", ...o });
+
+  // lock-pin: a create's YubiKey asking its PIN on the lock screen. The
+  // PIN is its field group.
+  {
+    const Lk = "Lock";
+    const pin = (state: string, c: CeremonyState, counted = false) => {
+      const lines: Line[] = [{ role: "title", text: lockCopy.pinLead, wire: [Lk, "{pinLeads(c.kind, form.shows) ? lockCopy.pinLead : actLead}"] }];
+      if (madeKeyShown(c, "pin")) lines.push({ role: "note", text: lockCopy.madeKey, wire: [Lk, '<div class="cap">{lockCopy.madeKey}</div>'] });
+      lines.push(
+        { role: "label", text: ceremonyCopy.pin, wire: [Lk, "label={secretLabel}"] },
+        { role: "hint", text: retriesText(c), wire: [Lk, 'hint={form.shows === "pin" ? retriesText(c) : ""}'] },
+        { role: "button", text: lockCopy.continue, wire: [Lk, "button={oneStep || afterTouch ? commandCopy.unlock : lockCopy.continue}"] },
+        { role: "button", text: dialogCopy.cancel, wire: [Lk, "cancel={{ label: dialogCopy.cancel"] },
+      );
+      return seen({ surface: "lock-pin", state, kind: "dialog", counted, groups: 1, lines });
+    };
+    out.push(
+      pin("a create, a key to be made", PIN({ kind: "create", willGenerate: true }), true),
+      pin("a create, a key already on the YubiKey adopted", PIN({ kind: "create" })),
+      pin("a create, the PIN asked again after the key was made", PIN({ kind: "create", pinAsked: true, generated: true })),
+    );
+  }
+
+  // cer-pin: the new YubiKey's PIN in a dialog's panel, the second half of
+  // Add a YubiKey or of Switch to a YubiKey…; the foot's Continue and
+  // Cancel. The PIN is its field group.
+  {
+    const CP = "CeremonyPanel";
+    const pin = (state: string, c: CeremonyState, counted = false) => {
+      const lines: Line[] = [{ role: "title", text: ceremonyCopy.pinNew, wire: [CP, "{second ? ceremonyCopy.pinNew : lockCopy.pinLead}</h3>"] }];
+      if (madeKeyShown(c, "pin")) lines.push({ role: "note", text: lockCopy.madeKey, wire: [CP, '<div class="cap">{lockCopy.madeKey}</div>'] });
+      lines.push(
+        { role: "label", text: ceremonyCopy.pin, wire: [CP, "label={secretLabel}"] },
+        { role: "hint", text: retriesText(c), wire: [CP, 'hint={form.shows === "pin" ? retriesText(c) : ""}'] },
+        { role: "button", text: lockCopy.continue, wire: [CP, '{shown === "confirm" ? primaryOf("replace", true, false, keys) : lockCopy.continue}</button>'] },
+        { role: "button", text: dialogCopy.cancel, wire: [CP, "onclick={() => (over ? onclose() : void Vault.CancelUnlock())}>{dialogCopy.cancel}</button>"] },
+      );
+      return seen({ surface: "cer-pin", state, kind: "dialog", counted, groups: 1, lines });
+    };
+    out.push(
+      pin("Add a YubiKey, a key to be made", PIN({ kind: "enroll", willGenerate: true }), true),
+      pin("Add a YubiKey, a key already on the YubiKey adopted", PIN({ kind: "enroll" })),
+      pin("Add a YubiKey, the PIN asked again after the key was made", PIN({ kind: "enroll", pinAsked: true, generated: true })),
+      pin("Switch to a YubiKey, a key to be made", PIN({ kind: "toToken", willGenerate: true, keepPassword: true })),
+      pin("Switch to a YubiKey, a key already on the YubiKey adopted", PIN({ kind: "toToken", keepPassword: true })),
+    );
+  }
+
+  // cer-refused: the new YubiKey refused in a dialog's panel. In Switch to
+  // a YubiKey… the act stands at the refusal with Use another YubiKey
+  // (lib/lockscreen anotherAsked); in Add a YubiKey it ends there, the
+  // sentence its way out, with Close.
+  {
+    const CP = "CeremonyPanel";
+    const BAR = '<span>{codeText(c.error ?? "")}</span></div>';
+    const refused = (state: string, code: Code, generated: boolean, counted = false) => {
+      const lines: Line[] = [
+        { role: "title", text: switchCopy.refusedLead, wire: [CP, '<div class="lead"><h3 class="t-section">{switchCopy.refusedLead}</h3></div>'] },
+        { role: "bar", text: codeText(code), wire: [CP, `<div class="lead"><h3 class="t-section">{switchCopy.refusedLead}</h3></div>\n            <div class="bar danger"><svg class="i"><use href="#i-error" /></svg>${BAR}`] },
+        { role: "note", text: switchCopy.nothingChanged, wire: [CP, '<p class="t-quiet">{switchCopy.nothingChanged}</p>'] },
+      ];
+      if (generated) lines.push({ role: "note", text: switchCopy.keyLeft, wire: [CP, '{#if c.generated}<p class="t-quiet">{switchCopy.keyLeft}</p>{/if}'] });
+      lines.push(
+        { role: "button", text: switchCopy.another, wire: [CP, "onclick={useAnother} use:takeFocus>{switchCopy.another}</button>"] },
+        { role: "button", text: dialogCopy.cancel, wire: [CP, "onclick={() => (over ? onclose() : void Vault.CancelUnlock())}>{dialogCopy.cancel}</button>"] },
+      );
+      return seen({ surface: "cer-refused", state, kind: "dialog", counted, lines });
+    };
+    const ended = (state: string, code: Code) => {
+      const lead = "{switching && nothingChanged(c) ? switchCopy.failedLead : stepText(c.step).title}</h3></div>";
+      return seen({
+        surface: "cer-refused",
+        state,
+        kind: "dialog",
+        lines: [
+          { role: "title", text: stepText(CeremonyStep.StepFailed).title, wire: [CP, lead] },
+          { role: "bar", text: codeText(code), wire: [CP, `${lead}\n            <div class="bar danger"><svg class="i"><use href="#i-error" /></svg>${BAR}`] },
+          { role: "button", text: dialogCopy.close, wire: [CP, "{dialogCopy.close}</button>"] },
+        ],
+      });
+    };
+    out.push(
+      refused("Switch to a YubiKey, no free slot, firmware 5.7 or later", Code.CodeTokenFull, false, true),
+      refused("Switch to a YubiKey, no free slot, older firmware", Code.CodeTokenFullFixed, false),
+      refused("Switch to a YubiKey, the YubiKey refused to make the key", Code.CodeTokenCannotMake, false),
+      refused("Switch to a YubiKey, the key made reads back unusable", Code.CodeTokenCannotMake, true),
+      ended("Add a YubiKey, no free slot, firmware 5.7 or later", Code.CodeTokenFull),
+      ended("Add a YubiKey, no free slot, older firmware", Code.CodeTokenFullFixed),
+      ended("Add a YubiKey, the YubiKey refused to make the key", Code.CodeTokenCannotMake),
+    );
+  }
+
+  // lock-failed: a create's YubiKey refused on the lock screen: the act
+  // stands at Failed until it is begun again or cancelled.
+  {
+    const Lk = "Lock";
+    const lead = '<div class="lead"><h2 class="t-title">{stepText(c.step).title}</h2></div>';
+    const failed = (state: string, code: Code, counted = false) =>
+      seen({
+        surface: "lock-failed",
+        state,
+        kind: "dialog",
+        counted,
+        lines: [
+          { role: "title", text: stepText(CeremonyStep.StepFailed).title, wire: [Lk, lead] },
+          { role: "bar", text: codeText(code), wire: [Lk, `${lead}\n            <div class="bar danger"><svg class="i"><use href="#i-error" /></svg><span>{codeText(c.error)}</span></div>`] },
+          { role: "button", text: lockCopy.startAgain, wire: [Lk, "{lockCopy.startAgain}</button>"] },
+          { role: "button", text: dialogCopy.cancel, wire: [Lk, "onclick={leaveFailed}>{dialogCopy.cancel}</button>"] },
+        ],
+      });
+    out.push(
+      failed("a create, no free slot, firmware 5.7 or later", Code.CodeTokenFull, true),
+      failed("a create, no free slot, older firmware", Code.CodeTokenFullFixed),
+      failed("a create, the YubiKey refused to make the key", Code.CodeTokenCannotMake),
     );
   }
 

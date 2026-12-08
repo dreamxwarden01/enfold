@@ -54,7 +54,7 @@
   import { ceremonyCopy, codeText, commandCopy, dialogCopy, doneTitleOf, lockCopy, phaseLeadOf, replaceCopy, retriesText, stepText, switchCopy, technicalCopy } from "../lib/strings";
   import { motion, delay, FAST, GAP } from "../lib/motion";
   import { NO_TRACK, key as formKey, track } from "../lib/pinform";
-  import { NO_HALVES, anotherAsked, blockedMeansOf, choosesVaultPassword, dialogFoot, dialogViewOf, dialogWay, discs, endsWithMore, green, halvesAfter, insertLed, keptAfterCancel, lastTry, mergesPassword, nothingChanged, offersRecoverySwitch, pinLeads, provesFirst, recoverySwitchAt, retriesTone, twoHalves, typedProofLeads } from "../lib/lockscreen";
+  import { NO_HALVES, anotherAsked, blockedMeansOf, choosesVaultPassword, dialogFoot, dialogViewOf, dialogWay, discs, endsWithMore, green, halvesAfter, insertLed, keptAfterCancel, lastTry, madeKeyShown, mergesPassword, nothingChanged, offersRecoverySwitch, pinLeads, provesFirst, recoverySwitchAt, retriesTone, twoHalves, typedProofLeads } from "../lib/lockscreen";
   import { afterRecoveryProof, backupBar, failedNotes, pairRows, primaryOf, recoveryNoteOf, replaceBackupItems, retireBar, swapWordsOf } from "../lib/rekey";
   import { HeldView } from "../lib/stage.svelte";
   import { DIALOG_HOST } from "../lib/dialogs";
@@ -168,6 +168,8 @@
   const secretNote = $derived(
     form.shows === "pin" || !c.choose ? "" : switching || choosesVaultPassword(c.kind) ? ceremonyCopy.chooseVaultPasswordNote : ceremonyCopy.chooseMethodPasswordNote,
   );
+  // The made-key line under the PIN's lead (lib/lockscreen madeKeyShown).
+  const madeKey = $derived(madeKeyShown(c, form.shows));
   const secretError = $derived(form.shows === "pin" ? (form.pinError ? ceremonyCopy.wrongPin : "") : form.passwordError ? ceremonyCopy.wrongPassword : "");
 
   // The secret view is keyed on what its form shows, not on the step —
@@ -478,7 +480,13 @@
           {#if pinLeads(c.kind, form.shows)}
             <!-- In an enrolment's second half the lead names the new
                  YubiKey, its chip the new one's label (ruled 2026-11-06). -->
-            <div class="lead"><h3 class="t-section">{second ? ceremonyCopy.pinNew : lockCopy.pinLead}</h3></div>
+            <!-- While Enfold is about to make its own key on this YubiKey,
+                 one line under the lead says the key stays there (the
+                 owner's ruling 4 of 2026-12-07, FORMAT Revision 3: a dated
+                 exception to 2026-10-17's PIN step, which had no line of
+                 its own; lib/lockscreen madeKeyShown). Never for a key
+                 Enfold adopts, nor for a PIN asked after the key exists. -->
+            <div class="lead"><h3 class="t-section">{second ? ceremonyCopy.pinNew : lockCopy.pinLead}</h3>{#if madeKey}<div class="cap">{lockCopy.madeKey}</div>{/if}</div>
           {:else if typedProofLeads({ way, shows: form.shows, choose: c.choose, second })}
             <!-- A typed proof heads as the YubiKey's wait does: what to type,
                  and why (APP.md §13, ruled 2026-10-17); the switch's says

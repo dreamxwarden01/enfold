@@ -1,8 +1,11 @@
 // Rule 2 of the plain-words ruling (2026-11-29), never hidden: a
 // consequence that costs access, weakens the vault, cannot be undone or
 // leaves a copy that still opens stands open every time, in every state.
-// judge.md's check, all 111 rows, and the 2 the unticked password added
-// (ruled 2026-12-06), as data: each phrase must stand in an
+// judge.md's check, all 111 rows, the 2 the unticked password added
+// (ruled 2026-12-06) and the 14 of FORMAT Revision 3 (ruled 2026-12-07:
+// the key Enfold makes stays on the YubiKey; a YubiKey with no free slot
+// is told the way out and that nothing is overwritten; a made key that
+// cannot be used still takes a slot), as data: each phrase must stand in an
 // open string of its surface in its state, outside every InfoTip, every
 // title attribute and every Why? (plainwords.kit.ts says what open is).
 //
@@ -15,7 +18,7 @@
 // words, or the wire is gone from the markup left open. Proved by hand on
 // five rows of five surfaces (the build's notes, three-build.txt).
 import { describe, expect, it } from "vitest";
-import { openSource, surfaces } from "./plainwords.kit";
+import { openOf, openSource, surfaces } from "./plainwords.kit";
 import type { Seen } from "./plainwords.kit";
 
 // judge.md, "Never hidden", "The check": surface, state, phrase.
@@ -135,6 +138,39 @@ const ROWS: [string, string, string][] = [
   ["cer-done-remove", "1 recovery key left (any of the above)", "was not saved"],
   ["cer-done-remove", "After 'I still have it'", "was not saved"],
   ["cer-done-retire", "after a removal answered 'Lost', the password on, a backup asked for", "waits too"],
+  // FORMAT Revision 3 (the owner's ruling 4 of 2026-12-07): a key Enfold is
+  // about to make stays on the YubiKey for good, said under the PIN's lead
+  // wherever that PIN is asked.
+  ["lock-pin", "a create, a key to be made", "and it stays there"],
+  ["cer-pin", "Add a YubiKey, a key to be made", "and it stays there"],
+  ["cer-pin", "Switch to a YubiKey, a key to be made", "and it stays there"],
+  // Amendment A (2026-12-07): a YubiKey with no free slot says that Enfold
+  // overwrites nothing and the way out its firmware allows, in each of its
+  // places.
+  ["cer-refused", "Switch to a YubiKey, no free slot, firmware 5.7 or later", "Enfold overwrites nothing"],
+  ["cer-refused", "Switch to a YubiKey, no free slot, firmware 5.7 or later", "free slot 9d or one of 82 to 95 with Yubico Authenticator"],
+  ["cer-refused", "Switch to a YubiKey, no free slot, older firmware", "Enfold overwrites nothing"],
+  ["cer-refused", "Switch to a YubiKey, no free slot, older firmware", "Use another YubiKey."],
+  ["cer-refused", "Add a YubiKey, no free slot, firmware 5.7 or later", "Enfold overwrites nothing"],
+  ["cer-refused", "Add a YubiKey, no free slot, firmware 5.7 or later", "free slot 9d or one of 82 to 95 with Yubico Authenticator"],
+  ["cer-refused", "Add a YubiKey, no free slot, older firmware", "Enfold overwrites nothing"],
+  ["lock-failed", "a create, no free slot, firmware 5.7 or later", "Enfold overwrites nothing"],
+  ["lock-failed", "a create, no free slot, firmware 5.7 or later", "free slot 9d or one of 82 to 95 with Yubico Authenticator"],
+  ["lock-failed", "a create, no free slot, older firmware", "Enfold overwrites nothing"],
+  // A made key that reads back unusable stays on the YubiKey, in a slot.
+  ["cer-refused", "Switch to a YubiKey, the key made reads back unusable", "takes one of the YubiKey's slots"],
+];
+
+// FORMAT Revision 3 (ruling 4): the made-key line is said only while a key
+// is about to be made. A key already on the YubiKey that Enfold adopts,
+// and a PIN asked after the key exists, carry no such line: a line that
+// stands where nothing is made would teach the user to read past it.
+const ABSENT: [string, string, string][] = [
+  ["lock-pin", "a create, a key already on the YubiKey adopted", "and it stays there"],
+  ["lock-pin", "a create, the PIN asked again after the key was made", "and it stays there"],
+  ["cer-pin", "Add a YubiKey, a key already on the YubiKey adopted", "and it stays there"],
+  ["cer-pin", "Add a YubiKey, the PIN asked again after the key was made", "and it stays there"],
+  ["cer-pin", "Switch to a YubiKey, a key already on the YubiKey adopted", "and it stays there"],
 ];
 
 const norm = (s: string) => s.replace(/\s+/g, " ").replace(/[’]/g, "'").trim();
@@ -155,9 +191,9 @@ function where(s: Seen, phrase: string): { via: "mounted" } | { via: "picker"; w
   return line?.wire ? { via: "picker", wire: line.wire } : undefined;
 }
 
-describe("never hidden: judge.md's 111 rows and the 2 since, each open in its surface and state", () => {
-  it("holds all 113 rows: judge.md's 111 and the 2 of the unticked password (ruled 2026-12-06)", () => {
-    expect(ROWS).toHaveLength(113);
+describe("never hidden: judge.md's 111 rows and the 16 since, each open in its surface and state", () => {
+  it("holds all 127 rows: judge.md's 111, the 2 of the unticked password (ruled 2026-12-06) and the 14 of FORMAT Revision 3 (ruled 2026-12-07)", () => {
+    expect(ROWS).toHaveLength(127);
   });
 
   for (const [surface, state, phrase] of ROWS) {
@@ -174,6 +210,16 @@ describe("never hidden: judge.md's 111 rows and the 2 since, each open in its su
       // Never only behind an 'i', a title or Why?.
       const behind = [...s.tips.map((t) => t.text), ...s.greyed, ...s.whys].some((t) => norm(t).includes(norm(phrase)));
       if (behind) expect(w).toBeDefined();
+    });
+  }
+});
+
+describe("the made-key line stands only where a key is about to be made (FORMAT Revision 3, ruling 4)", () => {
+  for (const [surface, state, phrase] of ABSENT) {
+    it(`${surface} / ${state}: no "${phrase}"`, () => {
+      const s = stateOf(surface, state);
+      expect(where(s, phrase), `${phrase} stands on ${surface} in "${state}"`).toBeUndefined();
+      expect(norm(openOf(s))).not.toContain(norm(phrase));
     });
   }
 });

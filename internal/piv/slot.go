@@ -200,29 +200,54 @@ type KeyInfo struct {
 	PINPolicy   PINPolicy
 	TouchPolicy TouchPolicy
 	Origin      Origin
-	// PublicKey is the 65-byte uncompressed X9.62 point of a P-256 key —
-	// what a keystore slot record stores as slot_pubkey — and nil for every
-	// other algorithm.
+	// PublicKey is the 97-byte uncompressed X9.62 point of a P-384 key —
+	// what a keystore slot record stores as slot_pubkey (FORMAT R42) — and
+	// nil for every other algorithm: a P-256 key, like an RSA key, is never
+	// exposed, so it can never match a slot record.
 	PublicKey []byte
+	// PublicKeySHA256 is the SHA-256 of the key's SubjectPublicKeyInfo
+	// (DER, x509.MarshalPKIXPublicKey), for a key of any algorithm whose
+	// public half the token reports; nil for an empty or certificate-only
+	// slot. Display only: it lets tools/pivtool show that a key it does not
+	// use (the owner's P-256 key in 9d) stayed the same. Usable, Adoptable,
+	// Find and Token never read it, and the app's adapter never copies it.
+	PublicKeySHA256 []byte
 	// Certificate: a certificate object is stored in the slot. This package
 	// never needs one; it tells the user whether other software (Windows'
 	// smart-card stack, for one) can see the key.
 	Certificate bool
 
 	ecdsaPub *ecdsa.PublicKey // the parsed, on-curve-checked key, for the token
+	// spki is the DER the digest is taken over, kept so that Generate's
+	// reset branch can tell the key it made from the one that was there,
+	// whatever their algorithm.
+	spki []byte
 }
 
-// Usable reports whether the keystore may enroll this key, and Token
-// succeeds for exactly the keys Usable reports: P-256 with a reportable
-// public key, touch policy always, PIN policy once or always. Anything
-// else — Cached touch, no PIN, fingerprint policies, other algorithms — is
-// refused for reuse the same way it is never generated, and enrollment
-// falls through to generating in an empty slot (DECISIONS.md 2026-09-04:
-// never overwrite an occupied slot).
+// publicKeySize is a usable key's public half: an uncompressed P-384 point,
+// 0x04 ‖ X ‖ Y with X and Y 48 bytes each (FORMAT §1, R42).
+const publicKeySize = 97
+
+// Usable reports whether the keystore may use this key, and Token succeeds
+// for exactly the keys Usable reports: P-384 with a reportable public key,
+// touch policy always, PIN policy once or always. Anything else — Cached
+// touch, no PIN, fingerprint policies, other algorithms, P-256 among them
+// since FORMAT Revision 3 — is refused the same way it is never generated
+// (DECISIONS.md 2026-09-04: never overwrite an occupied slot).
 func (k KeyInfo) Usable() bool {
-	return k.Algorithm == AlgorithmP256 && len(k.PublicKey) == 65 && k.ecdsaPub != nil &&
+	return k.Algorithm == AlgorithmP384 && len(k.PublicKey) == publicKeySize && k.ecdsaPub != nil &&
 		k.TouchPolicy == TouchPolicyAlways &&
 		(k.PINPolicy == PINPolicyOnce || k.PINPolicy == PINPolicyAlways)
+}
+
+// Adoptable reports whether a new enrolment may take this key instead of
+// making one (ruled 2026-12-07, ruling 3 (a)): Usable, and generated on the
+// token by the token's own report. An imported key is never adopted,
+// however well its policies are set: somebody else may know it. The report
+// is the token's, good against a key planted on a genuine YubiKey and not
+// against a counterfeit one. Generate asks it of the key it made.
+func (k KeyInfo) Adoptable() bool {
+	return k.Usable() && k.Origin == OriginGenerated
 }
 
 // WhyNotUsable explains a false Usable, for the user.
@@ -232,9 +257,9 @@ func (k KeyInfo) WhyNotUsable() string {
 		return ""
 	case k.Algorithm == AlgorithmUnknown && k.Certificate:
 		return "the slot holds a certificate without a key"
-	case k.Algorithm != AlgorithmP256:
-		return "the key is " + k.Algorithm.String() + ", not P-256"
-	case len(k.PublicKey) != 65 || k.ecdsaPub == nil:
+	case k.Algorithm != AlgorithmP384:
+		return "the key is " + k.Algorithm.String() + ", not P-384"
+	case len(k.PublicKey) != publicKeySize || k.ecdsaPub == nil:
 		return "the token does not report the key's public key"
 	case k.TouchPolicy == TouchPolicyCached:
 		return "the key releases itself for 15 seconds after one touch (touch policy cached)"

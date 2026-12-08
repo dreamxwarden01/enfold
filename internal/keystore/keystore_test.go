@@ -19,17 +19,22 @@ import (
 // keystore, not the KDF.
 var fast = kdf.Argon2Params{MemKiB: 64, Time: 1, Threads: 1}
 
-// softToken is a P-256 key in software standing in for a YubiKey. calls
-// counts the ceremonies: an unlock touches the token exactly once, and a
-// refusal decided before the loop touches it not at all.
+// softToken is a P-384 key in software standing in for a YubiKey (FORMAT
+// Revision 3). calls counts the ceremonies: an unlock touches the token
+// exactly once, and a refusal decided before the loop touches it not at all.
+// answer, when set, replaces the agreement's 48 bytes with what a broken
+// token would return; last is the slice handed back, so a test sees whether
+// the keystore zeroed it.
 type softToken struct {
-	key   *ecdh.PrivateKey
-	calls int
+	key    *ecdh.PrivateKey
+	calls  int
+	answer func(h []byte) []byte
+	last   []byte
 }
 
 func newToken(t testing.TB) *softToken {
 	t.Helper()
-	key, err := ecdh.P256().GenerateKey(rand.Reader)
+	key, err := ecdh.P384().GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,11 +45,19 @@ func (s *softToken) PublicKey() []byte { return s.key.PublicKey().Bytes() }
 
 func (s *softToken) ECDH(epk []byte) ([]byte, error) {
 	s.calls++
-	pub, err := ecdh.P256().NewPublicKey(epk)
+	pub, err := ecdh.P384().NewPublicKey(epk)
 	if err != nil {
 		return nil, err
 	}
-	return s.key.ECDH(pub)
+	h, err := s.key.ECDH(pub)
+	if err != nil {
+		return nil, err
+	}
+	if s.answer != nil {
+		h = s.answer(h)
+	}
+	s.last = h
+	return h, nil
 }
 
 func mustCreate(t testing.TB, path string, slots ...SlotSpec) *Unlocked {

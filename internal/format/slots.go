@@ -9,16 +9,16 @@ import (
 // SlotRecord is one slot-region record (docs/FORMAT.md §6). Field names follow
 // the specification; the two public keys mean different things per slot type:
 //
-//	SlotExternalECDH        EPK = per-slot ephemeral P-256 key, SlotPubkey = the token's key
+//	SlotExternalECDH        EPK = per-slot ephemeral P-384 key, SlotPubkey = the token's key
 //	SlotStandalonePassword  EPK = E (X25519), SlotPubkey = pk_x; MLKEM fields present
 //	SlotRecovery            same shape as the password slot
 //
 // credential_id is on the wire (u16 length, always 0) but not in the struct:
 // no v1 slot type carries one, and a non-empty value is rejected on read.
 //
-// slot_salt of a hardware slot is deliberately unconstrained: §6 gives it a
-// job for derived-keypair slots only and states no rule for the others, so
-// this package invents none.
+// slot_salt of a hardware slot is not checked on read: §6 gives it a job for
+// derived-keypair slots only and says a hardware slot writes it as 32 zero
+// bytes; the AAD covers it (R14), and this package refuses no other value.
 //
 // Decoding is canonical: every byte of a valid record is represented, so
 // re-encoding a decoded record reproduces the bytes read. AAD relies on that.
@@ -44,10 +44,24 @@ type SlotRecord struct {
 	WrappedVMK  [WrappedVMKSize]byte
 }
 
+// curveFor is R42: the one curve a non-empty record of slot type t carries,
+// whatever its key_source. false for a slot type this reader does not know.
+func curveFor(t SlotType) (CurveID, bool) {
+	switch t {
+	case SlotExternalECDH:
+		return CurveP384, true
+	case SlotStandalonePassword, SlotRecovery:
+		return CurveX25519, true
+	}
+	return 0, false
+}
+
+// pubkeySizeFor is the length of epk and slot_pubkey on a curve this revision
+// admits (§1, R42). CurveP256 is not among them: it is retired (§19).
 func pubkeySizeFor(c CurveID) (int, bool) {
 	switch c {
-	case CurveP256:
-		return P256PubSize, true
+	case CurveP384:
+		return P384PubSize, true
 	case CurveX25519:
 		return X25519PubSize, true
 	}
@@ -61,10 +75,20 @@ var (
 	zero56 [WrappedVMKSize]byte
 )
 
-// Validate checks the record against the rules of §6, §14 and R21. An empty
-// slot (State == SlotEmpty) must be entirely zero apart from its state: it is a
-// placeholder, and a placeholder carrying unknown values would be exactly the
-// silent skip §1 forbids.
+// Validate checks the record against the rules of §6, §14, R21 and R42. An
+// empty slot (State == SlotEmpty) must be entirely zero apart from its state:
+// it is a placeholder, and a placeholder carrying unknown values would be
+// exactly the silent skip §1 forbids.
+//
+// R42 fixes the order of the curve checks, and all three run before any curve
+// operation: (1) slot_type is known and curve_id is the one it requires;
+// (2) epk and slot_pubkey are each exactly that curve's public-key length;
+// (3) on P-384, each is an uncompressed point with both coordinates below the
+// field prime, on the curve. A hostile record therefore never reaches
+// crypto/ecdh with a curve the slot type does not admit or a length it does
+// not expect. The byte fields were copied by the decoder before this runs,
+// each bounded by record_len and the 128 KiB region (§6, R15), which is all
+// R42 promises about allocation.
 func (s *SlotRecord) Validate() error {
 	switch s.State {
 	case SlotEmpty:
@@ -88,21 +112,31 @@ func (s *SlotRecord) Validate() error {
 	if s.KeySource == KeySourcePRFDerived {
 		return invalidf("key_source prf-derived is reserved")
 	}
-	pubSize, ok := pubkeySizeFor(s.Curve)
+	// R42 (1): the curve follows the slot type. curve_id 1 (P-256, retired by
+	// Revision 3) and every unassigned value fail here, on every slot type.
+	curve, ok := curveFor(s.Type)
 	if !ok {
-		return invalidf("curve_id %d unknown", s.Curve)
+		return invalidf("slot_type %d unknown", s.Type)
 	}
+	if s.Curve != curve {
+		return invalidf("slot_type %d carries curve_id %d, want %d (R42)", s.Type, s.Curve, curve)
+	}
+	// R42 (2): both public keys are exactly the curve's length.
+	pubSize, _ := pubkeySizeFor(curve)
 	if len(s.EPK) != pubSize || len(s.SlotPubkey) != pubSize {
 		return invalidf("public key lengths %d/%d do not match curve %d (want %d)", len(s.EPK), len(s.SlotPubkey), s.Curve, pubSize)
 	}
-	if s.Curve == CurveP256 {
-		// On-curve check (DESIGN.md §11 trap 2): crypto/ecdh rejects the point at
-		// infinity and off-curve encodings, so a hostile epk never reaches the token.
-		if _, err := ecdh.P256().NewPublicKey(s.EPK); err != nil {
-			return invalidf("epk is not a valid P-256 point: %v", err)
+	if curve == CurveP384 {
+		// R42 (3), the on-curve check (DESIGN.md §11 trap 2): crypto/ecdh
+		// refuses a point that is not 0x04-prefixed, a coordinate at or above
+		// the field prime and a point off the curve, and the point at infinity
+		// has no 97-byte encoding, so a hostile epk never reaches the token.
+		// epk first, then slot_pubkey.
+		if _, err := ecdh.P384().NewPublicKey(s.EPK); err != nil {
+			return invalidf("epk is not a valid P-384 point: %v", err)
 		}
-		if _, err := ecdh.P256().NewPublicKey(s.SlotPubkey); err != nil {
-			return invalidf("slot_pubkey is not a valid P-256 point: %v", err)
+		if _, err := ecdh.P384().NewPublicKey(s.SlotPubkey); err != nil {
+			return invalidf("slot_pubkey is not a valid P-384 point: %v", err)
 		}
 	}
 	argonNeeded := false
@@ -129,9 +163,6 @@ func (s *SlotRecord) Validate() error {
 		if s.KeySource != 0 {
 			return invalidf("software slot carries key_source %d", s.KeySource)
 		}
-		if s.Curve != CurveX25519 {
-			return invalidf("software slot must use X25519, got curve %d", s.Curve)
-		}
 		if len(s.MLKEMEK) != MLKEMEKSize || len(s.MLKEMCT) != MLKEMCTSize {
 			return invalidf("software slot ML-KEM lengths %d/%d, want %d/%d", len(s.MLKEMEK), len(s.MLKEMCT), MLKEMEKSize, MLKEMCTSize)
 		}
@@ -144,6 +175,7 @@ func (s *SlotRecord) Validate() error {
 		}
 		argonNeeded = s.Type == SlotStandalonePassword
 	default:
+		// Unreachable: curveFor refused every other slot_type above.
 		return invalidf("slot_type %d unknown", s.Type)
 	}
 	if argonNeeded {

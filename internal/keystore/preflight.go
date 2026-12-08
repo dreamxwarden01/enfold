@@ -46,18 +46,20 @@ func labelOf(spec SlotSpec) string {
 	return ""
 }
 
-// standInPoint is a valid P-256 point (the curve's generator), the public
-// key of a hardware stand-in before the YubiKey has given its own. It is
-// never written, and it is a size, never an identity: a file may hold a
-// record of this very key, so a stand-in carrying it takes no part in the
-// duplicate rule (checkSet; the switch audit of 2026-11-07, second pass,
-// finding 3).
+// standInPoint is a valid P-384 point (the curve's base point, 97 bytes:
+// 0x04 ‖ X ‖ Y, each coordinate 48 bytes), the public key of a hardware
+// stand-in before the YubiKey has given its own, so that the stand-in's
+// record has the size a real one has (R18, R42). It is never written, and it
+// is a size, never an identity: a file may hold a record of this very key,
+// so a stand-in carrying it takes no part in the duplicate rule (checkSet;
+// the switch audit of 2026-11-07, second pass, finding 3).
 var standInPoint = func() []byte {
-	p := elliptic.P256().Params()
-	b := make([]byte, format.P256PubSize)
+	p := elliptic.P384().Params()
+	const coord = (format.P384PubSize - 1) / 2
+	b := make([]byte, format.P384PubSize)
 	b[0] = 4
-	p.Gx.FillBytes(b[1:33])
-	p.Gy.FillBytes(b[33:])
+	p.Gx.FillBytes(b[1 : 1+coord])
+	p.Gy.FillBytes(b[1+coord:])
 	return b
 }()
 
@@ -75,7 +77,7 @@ func standIn(spec SlotSpec) (format.SlotRecord, error) {
 		if pub == nil {
 			pub = standInPoint
 		}
-		s.Type, s.Curve, s.Label, s.KeySource = format.SlotExternalECDH, format.CurveP256, sp.Label, sp.Source
+		s.Type, s.Curve, s.Label, s.KeySource = format.SlotExternalECDH, format.CurveP384, sp.Label, sp.Source
 		if s.KeySource == 0 {
 			s.KeySource = format.KeySourceYubiKeyPIV
 		}

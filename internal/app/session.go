@@ -62,12 +62,17 @@ type vaultState struct {
 	// Unlocked only.
 	ks   *keystore.Keystore
 	sess *keystore.Session
-	// made are the public keys Enfold generated on a YubiKey in this unlock
-	// and has not enrolled, by the card's serial: an act begun again, or the
-	// same YubiKey coming back to the same act, reuses one the card still
-	// holds rather than spend another of its slots on a second key (APP.md
-	// §3 and §13, ruled 2026-11-07). A key leaves it once a commit enrols it
-	// (forgetEnrolled). Public keys only. madeScope is the vault and epoch
+	// made is the slot this unlock wrote a key to on a YubiKey and has not
+	// enrolled, by the card's serial: an act begun again, or the same
+	// YubiKey coming back to the same act, reads that slot again rather
+	// than spend another of its slots on a second key (APP.md §3 and §13,
+	// ruled 2026-11-07). Since FORMAT Revision 3 (2026-12-07) it is kept by
+	// serial and slot and written before GENERATE is sent, so that a key
+	// that reads back unusable, or a YubiKey pulled during GENERATE, is
+	// found again (madeKey in keys.go); the public half joins it once
+	// known. A key leaves it once a commit enrols it (forgetEnrolled), and
+	// an answer that proves nothing was written drops it. Slot numbers and
+	// public keys only. madeScope is the vault and epoch
 	// it belongs to; madeEpoch moves, and made is dropped, at every lock,
 	// at Broken and at every open of another vault (a Busy open between two
 	// of the same vault is none), so that a generation that returns after
@@ -76,7 +81,7 @@ type vaultState struct {
 	// finding 2, and its second pass, findings 1 and 4).
 	// Unlike the fields around it, it is used while Locked or with no vault
 	// too: a first way in records here, under its own scope.
-	made      map[uint32][][]byte
+	made      map[uint32]madeKey
 	madeScope madeScope
 	madeEpoch uint64
 	// tampered is why the vault is frozen and tamperedReason which check
@@ -864,6 +869,13 @@ func (c *Core) brokenLocked(err error) {
 	// pass, finding 1).
 	v.made = nil
 	v.madeEpoch++
+	// The factory-key notice stands until the end of the unlock it was
+	// raised in (the owner's ruling 5 a of 2026-12-07), and Broken is such
+	// an end: Reopen leads to Locked without a lock, so a notice kept here
+	// would stand on the lock screen and among the next unlock's notices,
+	// of a YubiKey that unlock did not enrol (the token-app review of
+	// 2026-12-07, F1). Its caller sends the state.
+	delete(v.warnings, CodeTokenFactoryKey)
 	v.state = StateBroken
 	c.bump()
 }
@@ -974,8 +986,10 @@ func (c *Core) lockLocked(reason LockReason) func() {
 	// every state, like the recovery key a reveal holds (APP.md §13).
 	c.vault.incoming = nil
 	// The keys generated and not enrolled belong to the unlock that made
-	// them (made); the epoch moves, so that a generation still finishing on
-	// a card records nothing once it returns (rememberMadeLocked).
+	// them (made); the epoch moves, and the cancel above is made in this same
+	// hold, so that a generation not yet past its commit point sends nothing
+	// (rememberMadeLocked) and one still finishing on a card records nothing
+	// once it returns (notePublicLocked; the outside audit, 2026-12-07).
 	c.vault.made = nil
 	c.vault.madeEpoch++
 	// A failed reset is said once, by its toast; the status carries it only
@@ -984,6 +998,11 @@ func (c *Core) lockLocked(reason LockReason) func() {
 	// cancel causes comes after, and is said on this lock screen.
 	_, resetWarned := v.warnings[CodeTokenReset]
 	delete(v.warnings, CodeTokenReset)
+	// The factory-key notice stands among the open vault's notices until
+	// the lock (the owner's ruling 5 a of 2026-12-07): the next unlock
+	// says nothing of a YubiKey it did not enrol.
+	_, factoryWarned := v.warnings[CodeTokenFactoryKey]
+	delete(v.warnings, CodeTokenFactoryKey)
 	// A recovery key held for a reveal (APP.md §3 Keys) is dropped in every
 	// state: nothing decrypted outlives a trigger.
 	preview := c.preview
@@ -992,7 +1011,7 @@ func (c *Core) lockLocked(reason LockReason) func() {
 			if preview != nil {
 				preview.dropAllSecrets()
 			}
-			if resetWarned {
+			if resetWarned || factoryWarned {
 				c.emitState()
 			}
 		}

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/sha256"
 	"crypto/x509"
 	"errors"
 	"fmt"
@@ -30,6 +31,15 @@ func (v Version) String() string { return fmt.Sprintf("%d.%d.%d", v.Major, v.Min
 func (v Version) atLeast(major, minor int) bool {
 	return v.Major > major || (v.Major == major && v.Minor >= minor)
 }
+
+// DeletesKeys reports whether the firmware can delete one key from a PIV
+// slot: 5.7 and later, by Yubico's PIV extensions page ("Only available in
+// YubiKey 5.7"). Older firmware can only overwrite a key or reset the whole
+// PIV application. This package never deletes or overwrites a key; the app
+// reads this only to word the refusal for a YubiKey with no empty slot, so
+// that it names Yubico Authenticator as the way to free one where that
+// works (ruled 2026-12-07, Amendment A).
+func (v Version) DeletesKeys() bool { return v.atLeast(5, 7) }
 
 // PINStatus is the card's answer to an empty VERIFY, which consumes no
 // retry and needs no touch.
@@ -520,8 +530,20 @@ func (c *Card) inspect(slot Slot) (KeyInfo, error) {
 		info.PINPolicy = pinPolicies[ki.PINPolicy]
 		info.TouchPolicy = touchPolicies[ki.TouchPolicy]
 		info.Origin = origins[ki.Origin]
-		if pub, ok := ki.PublicKey.(*ecdsa.PublicKey); ok && info.Algorithm == AlgorithmP256 && pub.Curve == elliptic.P256() {
-			if ecdhPub, err := pub.ECDH(); err == nil {
+		// The display-only digest, for a key of any algorithm whose public
+		// half the token reports (KeyInfo.PublicKeySHA256).
+		if ki.PublicKey != nil {
+			if der, err := x509.MarshalPKIXPublicKey(ki.PublicKey); err == nil {
+				sum := sha256.Sum256(der)
+				info.PublicKeySHA256, info.spki = sum[:], der
+			}
+		}
+		// The public key itself for a P-384 key alone (FORMAT R42): pub.ECDH
+		// checks the point on the curve, and the encoding is the 97 bytes a
+		// slot record stores. Every other algorithm, P-256 included, exposes
+		// none, so nothing of it reaches the keystore.
+		if pub, ok := ki.PublicKey.(*ecdsa.PublicKey); ok && info.Algorithm == AlgorithmP384 && pub.Curve == elliptic.P384() {
+			if ecdhPub, err := pub.ECDH(); err == nil && len(ecdhPub.Bytes()) == publicKeySize {
 				info.PublicKey = ecdhPub.Bytes()
 				info.ecdsaPub = pub
 			}
@@ -594,7 +616,7 @@ func (c *Card) Find(pub []byte) (KeyInfo, error) {
 }
 
 func (c *Card) find(pub []byte) (KeyInfo, error) {
-	if len(pub) != 65 {
+	if len(pub) != publicKeySize {
 		return KeyInfo{}, fmt.Errorf("%w: public key of %d bytes", ErrParams, len(pub))
 	}
 	keys, err := c.keys()
@@ -696,17 +718,26 @@ type GenerateOptions struct {
 	// PINPolicy: once (the zero value) or always. Never and the fingerprint
 	// policies are refused, as Usable would refuse the result.
 	PINPolicy PINPolicy
-	// Overwrite is required when Slot is occupied. The UI makes that an
-	// explicit, second-confirmed action naming the slot and what it holds.
+	// Overwrite is required when Slot is occupied. The app never sets it:
+	// Enfold never deletes or overwrites a key (Amendment A, ruled
+	// 2026-12-07), and tools/pivtool refuses an occupied slot itself.
 	Overwrite bool
 }
 
-// Generate makes a P-256 key with touch policy always. Never overwrites
-// without Overwrite (*OccupiedError says what is there). ErrManagementKey
-// when the key is refused — the key's algorithm is read from the token
-// (3DES 24 bytes, AES 16/24/32), and a wrong length is refused before any
-// APDU; ErrNoCard or ErrBusy when the card goes away during the
-// management-key handshake. mgmtKey is the caller's to zero.
+// Generate makes a P-384 key with touch policy always (FORMAT Revision 3).
+// Never overwrites without Overwrite (*OccupiedError says what is there),
+// and the app never sets it. ErrManagementKey when the key is refused — the
+// key's algorithm is read from the token (3DES 24 bytes, AES 16/24/32), and
+// a wrong length is refused before any APDU; ErrNoCard or ErrBusy when the
+// card goes away during the management-key handshake; ErrCannotGenerate
+// when the card refuses the GENERATE itself with a status word that is not
+// a security status. In each of those nothing was made. A transport error
+// can also come from the GENERATE itself, after which a key may exist: a
+// caller keeps what it knows of the slot and reads it again. The key it made
+// must read back Adoptable: when it does not, Generate returns the key's
+// KeyInfo WITH ErrGeneratedUnusable, since the key exists. A GENERATE is
+// never sent over a key this call made, across a reset included. mgmtKey is
+// the caller's to zero.
 func (c *Card) Generate(mgmtKey []byte, o GenerateOptions) (KeyInfo, error) {
 	ps, err := o.Slot.pivSlot()
 	if err != nil {
@@ -744,7 +775,7 @@ func (c *Card) Generate(mgmtKey []byte, o GenerateOptions) (KeyInfo, error) {
 	}
 	c.markDirty(dirtyMgmt)
 	generate := func() error {
-		_, err := c.dev.GenerateKey(mgmtKey, ps, pivgo.Key{Algorithm: pivgo.AlgorithmEC256, PINPolicy: pivPP, TouchPolicy: pivgo.TouchPolicyAlways})
+		_, err := c.dev.GenerateKey(mgmtKey, ps, pivgo.Key{Algorithm: pivgo.AlgorithmEC384, PINPolicy: pivPP, TouchPolicy: pivgo.TouchPolicyAlways})
 		if err == nil {
 			return nil
 		}
@@ -761,6 +792,14 @@ func (c *Card) Generate(mgmtKey []byte, o GenerateOptions) (KeyInfo, error) {
 		if strings.Contains(err.Error(), "authenticating with management key") {
 			return fmt.Errorf("%w: %v", ErrManagementKey, err)
 		}
+		// The management key was accepted and the card answered GENERATE
+		// with a status word: one that is not about security is the card
+		// refusing this key (FORMAT Revision 3, ruled 2026-12-07). A security
+		// status, or an answer with no status word (a response piv-go could
+		// not decode, after which a key may exist), stays as it is.
+		if sw, ok := statusWord(err); ok && !securityStatus(sw) {
+			return fmt.Errorf("%w: %v", ErrCannotGenerate, err)
+		}
 		return m
 	}
 	if err := generate(); err != nil {
@@ -768,20 +807,32 @@ func (c *Card) Generate(mgmtKey []byte, o GenerateOptions) (KeyInfo, error) {
 			return KeyInfo{}, err
 		}
 		// Reset under the generate: reconnect, and take the key if the
-		// card did generate it before the reset, else generate again.
+		// card did generate it before the reset, else generate again —
+		// only into a slot that holds no key of this call's making.
 		if rerr := c.reconnectLocked(); rerr != nil {
 			return KeyInfo{}, rerr
 		}
-		// The slot's key is this call's own only when it is not the one
-		// that was there: with Overwrite that one reads as usable too, and
-		// a GENERATE the reset swallowed left it in place.
 		info, ierr := c.inspect(o.Slot)
 		switch {
-		case ierr == nil && info.Usable() && !bytes.Equal(info.PublicKey, existing.PublicKey):
-			return info, nil
 		case ierr != nil && isTransport(ierr):
 			return KeyInfo{}, ierr // the card went again: not a reason to generate twice
+		case ierr == nil && madeHere(info, existing):
+			// The card made the key before the reset. It is this call's,
+			// adoptable or not, and a second GENERATE would replace a key
+			// the card already made (ruled 2026-12-07).
+			return readBack(info)
+		case ierr != nil && !errors.Is(ierr, ErrEmpty):
+			return KeyInfo{}, ierr // the slot cannot be read: no second GENERATE into it blind
+		case ierr == nil && !o.Overwrite:
+			// The slot was empty when this call checked it and now holds
+			// what this call did not make (a certificate alone, stored by
+			// another program while the connection was down): occupied, as
+			// before any GENERATE. The refusal is decided again after the
+			// reset (the token-app review of 2026-12-07, F2).
+			return KeyInfo{}, &OccupiedError{Key: info}
 		}
+		// Empty, or, under Overwrite, still the key that was there: the
+		// GENERATE the reset swallowed never ran.
 		if err := generate(); err != nil {
 			return KeyInfo{}, err
 		}
@@ -790,10 +841,43 @@ func (c *Card) Generate(mgmtKey []byte, o GenerateOptions) (KeyInfo, error) {
 	if err != nil {
 		return KeyInfo{}, err
 	}
-	if !info.Usable() {
-		return info, fmt.Errorf("%w: the generated key reads back as unusable: %s", ErrUnsupported, info.WhyNotUsable())
+	return readBack(info)
+}
+
+// readBack is Generate's verdict on the key it made: the key's KeyInfo, with
+// ErrGeneratedUnusable when the key is not one the package may adopt.
+func readBack(info KeyInfo) (KeyInfo, error) {
+	if !info.Adoptable() {
+		why := info.WhyNotUsable()
+		if why == "" {
+			why = "the token reports the key as " + info.Origin.String() + ", not generated"
+		}
+		return info, fmt.Errorf("%w: %s", ErrGeneratedUnusable, why)
 	}
 	return info, nil
+}
+
+// madeHere reports whether the slot, read after a reset under GENERATE,
+// holds a key that was not there before the call: any key when the slot was
+// empty, and under Overwrite a key whose SubjectPublicKeyInfo differs from
+// the one that was there. A key whose public half cannot be compared counts
+// as made, so that doubt never leads to a second GENERATE over it.
+func madeHere(info, before KeyInfo) bool {
+	if info.Algorithm == AlgorithmUnknown {
+		return false // no key: a certificate alone, as before
+	}
+	if before.Algorithm == AlgorithmUnknown {
+		return true
+	}
+	return info.spki == nil || before.spki == nil || !bytes.Equal(info.spki, before.spki)
+}
+
+// securityStatus reports whether a status word is the card's word for an
+// unsatisfied condition of security — 6982 security status not satisfied,
+// 6983 authentication method blocked, 63xx a verification failed — rather
+// than for the command itself.
+func securityStatus(sw uint16) bool {
+	return sw == 0x6982 || sw == 0x6983 || sw&0xff00 == 0x6300
 }
 
 // Attestation is a verified statement, signed through Yubico's roots, that
@@ -911,7 +995,7 @@ var sentinels = []error{
 	ErrNoService, ErrNoReader, ErrNoCard, ErrCardReset, ErrBusy, ErrInUse, ErrNoPIVApplet, ErrUnsupported, ErrClosed,
 	ErrForbiddenSlot, ErrEmpty, ErrOccupied, ErrFull, ErrNoKey, ErrNotUsable, ErrNoProtectedKey,
 	ErrManagementKey, ErrPINBlocked, ErrPINRequired, ErrTouch, ErrCancelled, ErrTooManyOperations,
-	ErrAttestation, ErrResetFailed, ErrParams,
+	ErrAttestation, ErrResetFailed, ErrParams, ErrCannotGenerate, ErrGeneratedUnusable, ErrBadAnswer,
 }
 
 // pcscTexts are piv-go's messages for the return codes that matter

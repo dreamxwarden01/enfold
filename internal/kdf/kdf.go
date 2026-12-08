@@ -26,6 +26,11 @@ const (
 	// key — and every secrets record (§7.6, R22), whose plaintext is padded
 	// to 32 where the secret is shorter.
 	KeyWrapSize = KeySize + TagSize
+	// HardwareHSize is H, the hardware slot's raw ECDH output: the 48-byte
+	// big-endian X coordinate of a P-384 shared point, fixed width, leading
+	// zero bytes kept (R5, FORMAT Revision 3). It is not KeySize: H always
+	// goes through the HKDF of §3.1 and is never pre itself.
+	HardwareHSize = 48
 )
 
 // Salt is a slot record's `salt` field: the input to salt' for Argon2id in the
@@ -49,9 +54,16 @@ type EntangleSalt [EntangleSaltSize]byte
 
 // Info-string prefixes (R3). ASCII, no terminator; the identities that follow
 // are appended raw (R2).
+//
+// "Enfold/v1/entangle" was Revision 2's label for the P-256 hardware slot's
+// entangled pre. FORMAT Revision 3 retired it with curve_id 1 (R3, §19): it is
+// never used again, for anything, and no constant here names it, so that no
+// new code can reach for it. The two hardware labels below name their curve,
+// and a later curve for slot_type 1 gets labels of its own (R42).
 const (
 	InfoIK           = "Enfold/v1/IK"
-	InfoEntangle     = "Enfold/v1/entangle"
+	InfoHWToken      = "Enfold/v1/p384/token"
+	InfoHWEntangle   = "Enfold/v1/p384/entangle"
 	InfoRecoveryX    = "Enfold/v1/recovery/x25519"
 	InfoRecoveryK    = "Enfold/v1/recovery/mlkem"
 	InfoRecoveryPre  = "Enfold/v1/recovery/combine"

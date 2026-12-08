@@ -105,11 +105,26 @@ const (
 	CodePasswordDeadline Code = "token.password_deadline"
 	CodeTokenTooMany     Code = "token.too_many_operations"
 	CodeTokenReset       Code = "token.reset_failed"
-	CodeTokenOccupied    Code = "token.slot_occupied"
-	CodeTokenFull        Code = "token.no_empty_slot"
-	CodeTokenNoMgmtKey   Code = "token.no_protected_management_key"
-	CodeTokenMgmtKey     Code = "token.management_key"
-	CodeTokenTwoKeys     Code = "token.two_keys"
+	// CodeTokenFactoryKey is a status warning, never an error: the YubiKey
+	// an act just enrolled accepted the factory management key, so anyone
+	// who holds it can change what it stores. Raised when that act ends
+	// well, it stands among the vault's notices until the lock (FORMAT
+	// Revision 3, the owner's ruling 5 a of 2026-12-07; APP.md §2.2).
+	CodeTokenFactoryKey Code = "token.factory_management_key"
+	CodeTokenOccupied   Code = "token.slot_occupied"
+	CodeTokenFull       Code = "token.no_empty_slot"
+	// CodeTokenFullFixed is token.no_empty_slot on a YubiKey whose firmware
+	// (before 5.7) cannot delete one key from a slot, so its words name no
+	// tool to free one (Amendment A of FORMAT Revision 3, ruled 2026-12-07).
+	// It behaves as token.no_empty_slot does: nothing asked, nothing written.
+	CodeTokenFullFixed Code = "token.no_empty_slot_fixed"
+	// CodeTokenCannotMake: the YubiKey refused to make the key Enfold needs,
+	// or the key it made reads back as one Enfold may not use (FORMAT
+	// Revision 3, the owner's ruling 4 of 2026-12-07).
+	CodeTokenCannotMake Code = "token.cannot_make"
+	CodeTokenNoMgmtKey  Code = "token.no_protected_management_key"
+	CodeTokenMgmtKey    Code = "token.management_key"
+	CodeTokenTwoKeys    Code = "token.two_keys"
 
 	// Archives.
 	CodeArchiveNotOpen Code = "archive.not_open"
@@ -372,6 +387,12 @@ var classifyTable = []struct {
 	{ErrTokenNoProtectedKey, CodeTokenNoMgmtKey},
 	{ErrTokenManagementKey, CodeTokenMgmtKey},
 	{ErrTokenCancelled, CodeCancelled},
+	{ErrTokenCannotMake, CodeTokenCannotMake},
+	{ErrTokenGeneratedUnusable, CodeTokenCannotMake},
+	// An answer that is not 48 bytes did not open the vault, as a wrong
+	// answer does not (keystore.ErrAuth); it is never "firmware too old"
+	// (FORMAT Revision 3). The proof words it as token.proof (proveKey).
+	{ErrTokenBadAnswer, CodeAuth},
 
 	// Operations. The reclaim's wrap stands before the archive's sentinels
 	// it carries inside: the outcome is the run's, the cause is the log's.

@@ -6,9 +6,13 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/dreamxwarden01/enfold/internal/format"
 )
 
 // The vector file is the contract: every intermediate value produced by
@@ -76,6 +80,8 @@ type vectorsJSON struct {
 		ArchiveKey   string    `json:"archive_key"`
 		HwSK         string    `json:"hw_sk"`
 		HwESK        string    `json:"hw_esk"`
+		HwESKLZ      string    `json:"hw_esk_lz"`
+		WrapIK       string    `json:"wrap_ik"`
 		EphX         string    `json:"hybrid_eph_x25519_sk"`
 		WrapNonce    string    `json:"wrap_nonce"`
 		WrapAAD      string    `json:"wrap_aad"`
@@ -83,9 +89,21 @@ type vectorsJSON struct {
 		NFD          string    `json:"password_nfd_input"`
 		Anchor       argonJSON `json:"argon2_anchor"`
 		Tiny         argonJSON `json:"argon2_tiny"`
+		// The record vector's own fields (FORMAT §19.1): the ones no other
+		// input gives.
+		Record struct {
+			SlotState uint8  `json:"slot_state"`
+			SlotType  uint8  `json:"slot_type"`
+			KeySource uint8  `json:"key_source"`
+			CurveID   uint8  `json:"curve_id"`
+			Flags     uint32 `json:"flags"`
+			Label     string `json:"label"`
+			CreatedAt int64  `json:"created_at"`
+		} `json:"hardware_record"`
 	} `json:"inputs"`
 	InfoIK         string `json:"info_IK"`
-	InfoEntangle   string `json:"info_entangle"`
+	InfoHWToken    string `json:"info_hw_token"`
+	InfoHWEntangle string `json:"info_hw_entangle"`
 	SaltPrime      string `json:"salt_prime"`
 	VaultSaltPrime string `json:"vault_salt_prime"`
 	Hardware       struct {
@@ -124,6 +142,28 @@ type vectorsJSON struct {
 			IK          string    `json:"IK"`
 		} `json:"password_anchor"`
 	} `json:"hardware_slot"`
+	// The same token and an ephemeral key whose H begins with a zero byte
+	// (R5): a reader that strips it fails both chains.
+	HardwareLZ struct {
+		EPK  string `json:"epk"`
+		H    string `json:"H"`
+		Pre  string `json:"pre"`
+		IK   string `json:"IK"`
+		Tiny struct {
+			EntangleIKM string `json:"entangle_ikm"`
+			Pre         string `json:"pre"`
+			IK          string `json:"IK"`
+		} `json:"password_tiny"`
+	} `json:"hardware_slot_lz"`
+	// One complete hardware slot record (§6), its AAD (R14) and its
+	// wrapped_vmk under the no-password IK (R12).
+	HardwareRecord struct {
+		IK         string `json:"IK"`
+		Plaintext  string `json:"plaintext"`
+		AAD        string `json:"aad"`
+		WrappedVMK string `json:"wrapped_vmk"`
+		Record     string `json:"record"`
+	} `json:"hardware_record"`
 	Recovery hybridJSON `json:"recovery_slot"`
 	Password hybridJSON `json:"password_slot"`
 	VMKKeys  struct {
@@ -233,22 +273,31 @@ func TestVectors(t *testing.T) {
 	entangleSalt := EntangleSalt(id16(t, v.Inputs.EntangleSalt))
 
 	expect(t, "info_IK", Info(InfoIK, vault, recip), v.InfoIK)
-	expect(t, "info_entangle", Info(InfoEntangle, vault, recip), v.InfoEntangle)
+	expect(t, "info_hw_token", Info(InfoHWToken, vault, recip), v.InfoHWToken)
+	expect(t, "info_hw_entangle", Info(InfoHWEntangle, vault, recip), v.InfoHWEntangle)
+	if len(Info(InfoHWToken, vault, recip)) != 52 || len(Info(InfoHWEntangle, vault, recip)) != 55 {
+		t.Error("the hardware infos are not 52 and 55 bytes (FORMAT §3.1)")
+	}
 	sp := SaltPrime(argonSalt, vault, recip)
 	expect(t, "salt_prime", sp[:], v.SaltPrime)
 	vsp := VaultSaltPrime(entangleSalt, vault)
 	expect(t, "vault_salt_prime", vsp[:], v.VaultSaltPrime)
 
-	// ---- hardware slot ----
-	p256 := ecdh.P256()
-	skHW, err := p256.NewPrivateKey(mustHex(t, v.Inputs.HwSK))
-	if err != nil {
-		t.Fatal(err)
+	// ---- hardware slot: P-384 since Revision 3 ----
+	p384 := ecdh.P384()
+	scalar := func(name, s string) *ecdh.PrivateKey {
+		t.Helper()
+		b := mustHex(t, s)
+		if len(b) != 48 {
+			t.Fatalf("%s is %d bytes, want a 48-byte P-384 scalar (R5)", name, len(b))
+		}
+		k, err := p384.NewPrivateKey(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return k
 	}
-	esk, err := p256.NewPrivateKey(mustHex(t, v.Inputs.HwESK))
-	if err != nil {
-		t.Fatal(err)
-	}
+	skHW, esk := scalar("hw_sk", v.Inputs.HwSK), scalar("hw_esk", v.Inputs.HwESK)
 	expect(t, "pk_hw", skHW.PublicKey().Bytes(), v.Hardware.PkHW)
 	expect(t, "epk", esk.PublicKey().Bytes(), v.Hardware.EPK)
 	h, err := skHW.ECDH(esk.PublicKey()) // what the token computes (R5)
@@ -256,24 +305,40 @@ func TestVectors(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect(t, "H", h, v.Hardware.H)
+	if len(h) != HardwareHSize {
+		t.Fatalf("H is %d bytes, want %d", len(h), HardwareHSize)
+	}
 
-	pre, err := HardwarePreToken(h)
+	pre, err := HardwarePreToken(h, vault, recip)
 	if err != nil {
 		t.Fatal(err)
 	}
 	expect(t, "no_password.pre", pre[:], v.Hardware.NoPassword.Pre)
-	expect(t, "no_password.IK", DeriveIK(pre, vault, recip), v.Hardware.NoPassword.IK)
+	noPasswordIK := DeriveIK(pre, vault, recip)
+	expect(t, "no_password.IK", noPasswordIK, v.Hardware.NoPassword.IK)
 
 	// entangled: K_P from the password and the vault's salt alone, then the
-	// token afterwards through the HKDF (§3.1).
-	entangled := func(name string, password []byte, a argonJSON, kpHex, ikmHex, preHex, ikHex string) [KeySize]byte {
+	// token afterwards through the HKDF (§3.1). With deriveKP false the case's
+	// K_P is taken from the file and only the chain after it is checked: that
+	// is the 512 MiB anchor in -short mode, whose H ‖ K_P, pre and IK still
+	// cost nothing.
+	entangled := func(name string, password []byte, a argonJSON, deriveKP bool, kpHex, ikmHex, preHex, ikHex string) [KeySize]byte {
 		t.Helper()
-		kp, err := EntangledKey(password, entangleSalt, vault, a.params())
-		if err != nil {
-			t.Fatal(err)
+		kp := key32(t, kpHex)
+		if deriveKP {
+			derived, err := EntangledKey(password, entangleSalt, vault, a.params())
+			if err != nil {
+				t.Fatal(err)
+			}
+			expect(t, name+".K_P", derived[:], kpHex)
+			kp = derived
 		}
-		expect(t, name+".K_P", kp[:], kpHex)
-		expect(t, name+".entangle_ikm", append(append([]byte{}, h...), kp[:]...), ikmHex)
+		ikm := entangleIKM(h, kp)
+		if len(ikm) != 80 {
+			t.Fatalf("%s: entangle IKM is %d bytes, want 80", name, len(ikm))
+		}
+		expect(t, name+".entangle_ikm", ikm, ikmHex)
+		expect(t, name+".entangle_ikm (by hand)", append(append([]byte{}, h...), kp[:]...), ikmHex)
 		p, err := HardwarePreEntangled(h, kp, vault, recip)
 		if err != nil {
 			t.Fatal(err)
@@ -288,7 +353,7 @@ func TestVectors(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect(t, "password_tiny.password_utf8", pw, v.Hardware.Tiny.PasswordUTF8)
-	tinyKP := entangled("password_tiny", pw, v.Hardware.Tiny.Argon2,
+	tinyKP := entangled("password_tiny", pw, v.Hardware.Tiny.Argon2, true,
 		v.Hardware.Tiny.KP, v.Hardware.Tiny.EntangleIKM, v.Hardware.Tiny.Pre, v.Hardware.Tiny.IK)
 
 	expect(t, "password_nfc.nfd_input_utf8", []byte(v.Inputs.NFD), v.Hardware.NFC.NFDInputUTF8)
@@ -305,7 +370,7 @@ func TestVectors(t *testing.T) {
 		t.Fatalf("NFD and NFC inputs normalise differently: %x vs %x", nfd, nfc)
 	}
 	expect(t, "password_nfc.normalised", nfd, v.Hardware.NFC.Normalised)
-	entangled("password_nfc", nfd, v.Hardware.NFC.Argon2,
+	entangled("password_nfc", nfd, v.Hardware.NFC.Argon2, true,
 		v.Hardware.NFC.KP, v.Hardware.NFC.EntangleIKM, v.Hardware.NFC.Pre, v.Hardware.NFC.IK)
 
 	anchorPW, err := NormalizePassword(v.Hardware.Anchor.Password)
@@ -313,10 +378,48 @@ func TestVectors(t *testing.T) {
 		t.Fatal(err)
 	}
 	if testing.Short() {
-		t.Log("skipping the 512 MiB Argon2id anchor in -short mode")
-	} else {
-		entangled("password_anchor", anchorPW, v.Hardware.Anchor.Argon2,
-			v.Hardware.Anchor.KP, v.Hardware.Anchor.EntangleIKM, v.Hardware.Anchor.Pre, v.Hardware.Anchor.IK)
+		t.Log("skipping the 512 MiB Argon2id of the anchor's K_P in -short mode; its chain from the file's K_P is checked")
+	}
+	entangled("password_anchor", anchorPW, v.Hardware.Anchor.Argon2, !testing.Short(),
+		v.Hardware.Anchor.KP, v.Hardware.Anchor.EntangleIKM, v.Hardware.Anchor.Pre, v.Hardware.Anchor.IK)
+
+	// ---- the leading-zero case (R5) ----
+	// The same token and an ephemeral key whose H begins with a zero byte. H is
+	// 48 bytes with that zero kept; the stripped 47 bytes are refused, never
+	// padded back. Without a password and with the tiny one, so that a stripped
+	// zero shows in both chains (47 bytes against 48, 79 against 80).
+	eskLZ := scalar("hw_esk_lz", v.Inputs.HwESKLZ)
+	expect(t, "hardware_slot_lz.epk", eskLZ.PublicKey().Bytes(), v.HardwareLZ.EPK)
+	hLZ, err := skHW.ECDH(eskLZ.PublicKey())
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, "hardware_slot_lz.H", hLZ, v.HardwareLZ.H)
+	if len(hLZ) != HardwareHSize || hLZ[0] != 0 {
+		t.Fatalf("hardware_slot_lz.H is %d bytes beginning 0x%02x, want 48 beginning 0x00", len(hLZ), hLZ[0])
+	}
+	if hostLZ, err := eskLZ.ECDH(skHW.PublicKey()); err != nil || !bytes.Equal(hostLZ, hLZ) {
+		t.Fatalf("hardware_slot_lz: the host's H differs from the token's: %v", err)
+	}
+	preLZ, err := HardwarePreToken(hLZ, vault, recip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, "hardware_slot_lz.pre", preLZ[:], v.HardwareLZ.Pre)
+	expect(t, "hardware_slot_lz.IK", DeriveIK(preLZ, vault, recip), v.HardwareLZ.IK)
+	ikmLZ := entangleIKM(hLZ, tinyKP)
+	expect(t, "hardware_slot_lz.password_tiny.entangle_ikm", ikmLZ, v.HardwareLZ.Tiny.EntangleIKM)
+	preLZTiny, err := HardwarePreEntangled(hLZ, tinyKP, vault, recip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, "hardware_slot_lz.password_tiny.pre", preLZTiny[:], v.HardwareLZ.Tiny.Pre)
+	expect(t, "hardware_slot_lz.password_tiny.IK", DeriveIK(preLZTiny, vault, recip), v.HardwareLZ.Tiny.IK)
+	if _, err := HardwarePreToken(hLZ[1:], vault, recip); !errors.Is(err, ErrKeySize) {
+		t.Errorf("a stripped 47-byte H was accepted without a password: %v", err)
+	}
+	if _, err := HardwarePreEntangled(hLZ[1:], tinyKP, vault, recip); !errors.Is(err, ErrKeySize) {
+		t.Errorf("a stripped 47-byte H was accepted with a password: %v", err)
 	}
 
 	// ---- hybrid slots ----
@@ -448,10 +551,15 @@ func TestVectors(t *testing.T) {
 	}
 
 	// ---- wrapped_vmk (R12) ----
+	// Since Revision 3 an AES-256-GCM vector only, under the literal key
+	// inputs.wrap_ik (Revision 2's P-256 no-password IK, now just a fixed key):
+	// its bytes did not move. That the hardware IK seals a slot's wrapped_vmk
+	// is pinned by hardware_record below.
 	nonce := nonce12(t, v.WrappedVMK.Nonce)
 	expect(t, "wrapped_vmk.nonce", nonce[:], v.Inputs.WrapNonce)
 	ik := mustHex(t, v.WrappedVMK.IK)
-	expect(t, "wrapped_vmk.IK", ik, v.Hardware.NoPassword.IK)
+	expect(t, "wrapped_vmk.IK", ik, v.Inputs.WrapIK)
+	expect(t, "wrapped_vmk.IK (the literal)", ik, "8d9ddd001ffdc1114ef94cdb63ce24f0d8fcf223668bafd409395366341ba909")
 	aad := mustHex(t, v.WrappedVMK.AAD)
 	expect(t, "wrapped_vmk.aad", aad, v.Inputs.WrapAAD)
 	pt := make([]byte, KeySize+8)
@@ -467,6 +575,61 @@ func TestVectors(t *testing.T) {
 	if err != nil || got != vmk || gen != v.Inputs.VMKGen {
 		t.Fatalf("unwrap: %v, generation %d", err, gen)
 	}
+
+	// ---- hardware_record (§6, R12, R14, R42) ----
+	// tools/kdfvec encodes this record with its own few lines; here it is
+	// rebuilt through format.SlotRecord (Encode, AAD) and WrapVMKWithNonce,
+	// with the key derived through this package from H. Two implementations
+	// inside the repository, which is the vector's point: the AAD is what binds
+	// the stored epk, since ECDH keeps the X coordinate alone.
+	in := v.Inputs.Record
+	rec := format.SlotRecord{
+		State: format.SlotState(in.SlotState), Type: format.SlotType(in.SlotType),
+		KeySource: format.KeySource(in.KeySource), Curve: format.CurveID(in.CurveID),
+		RecipientID: recip, Flags: in.Flags, Label: string(mustHex(t, in.Label)), CreatedAt: in.CreatedAt,
+		EPK: esk.PublicKey().Bytes(), SlotPubkey: skHW.PublicKey().Bytes(), WrapNonce: nonce,
+	}
+	if rec.State != format.SlotActive || rec.Type != format.SlotExternalECDH || rec.Curve != format.CurveP384 || len(rec.Label) != 19 {
+		t.Fatalf("hardware_record inputs: %+v", in)
+	}
+	recAAD, err := rec.AAD(vault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, "hardware_record.aad", recAAD, v.HardwareRecord.AAD)
+	recIK := DeriveIK(pre, vault, recip) // pre is HardwarePreToken of hardware_slot.H
+	expect(t, "hardware_record.IK", recIK, v.HardwareRecord.IK)
+	expect(t, "hardware_record.IK (the no-password IK)", recIK, v.Hardware.NoPassword.IK)
+	expect(t, "hardware_record.plaintext", pt, v.HardwareRecord.Plaintext)
+	recWrapped, err := WrapVMKWithNonce(recIK, vmk, v.Inputs.VMKGen, nonce, recAAD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, "hardware_record.wrapped_vmk", recWrapped[:], v.HardwareRecord.WrappedVMK)
+	rec.WrappedVMK = recWrapped
+	recBytes, err := rec.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, "hardware_record.record", recBytes, v.HardwareRecord.Record)
+	if len(recBytes) != 402 || binary.LittleEndian.Uint32(recBytes) != 398 || len(recAAD) != 358 {
+		t.Errorf("hardware_record: record %d bytes opening %d, AAD %d; want 402, 398, 358 (R18, R14)",
+			len(recBytes), binary.LittleEndian.Uint32(recBytes), len(recAAD))
+	}
+	back, err := format.DecodeSlotRecord(mustHex(t, v.HardwareRecord.Record))
+	if err != nil {
+		t.Fatalf("hardware_record does not decode: %v", err)
+	}
+	if !reflect.DeepEqual(*back, rec) {
+		t.Fatalf("hardware_record decode round trip:\n got  %+v\n want %+v", *back, rec)
+	}
+	backAAD, err := back.AAD(vault)
+	if err != nil || !bytes.Equal(backAAD, recAAD) {
+		t.Fatalf("hardware_record: the decoded record's AAD differs: %v", err)
+	}
+	if gotVMK, gotGen, err := UnwrapVMK(recIK, back.WrappedVMK, back.WrapNonce, backAAD); err != nil || gotVMK != vmk || gotGen != v.Inputs.VMKGen {
+		t.Fatalf("hardware_record: unwrap %v, generation %d", err, gotGen)
+	}
 }
 
 // TestVectorsHybridUnchanged pins the half of the vector file that Revision 2
@@ -477,6 +640,12 @@ func TestVectors(t *testing.T) {
 // hybrid value below would have moved. It is the cheapest proof that the
 // revision reached only the hardware chain — and no second implementer is
 // needed for this half.
+//
+// Revision 3 (FORMAT §19) moved the hardware slot to P-384, so the five
+// hardware_slot entries this list held (pk_hw, epk, H, no_password.pre and
+// no_password.IK) left it, and nothing else did: every other value here,
+// wrapped_vmk's two included, is still the pre-Revision 2 hex, which proves
+// that Revision 3 also reached the hardware chain alone.
 func TestVectorsHybridUnchanged(t *testing.T) {
 	raw, err := os.ReadFile(vectorsPath)
 	if err != nil {
@@ -515,11 +684,6 @@ func TestVectorsHybridUnchanged(t *testing.T) {
 var preRevision2 = []struct{ path, want string }{
 	{"info_IK", "456e666f6c642f76312f494b0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"},
 	{"salt_prime", "5808e844f616b9b780caa1bab3e757be07c66d127fdf4b5575b44fd36b6df239"},
-	{"hardware_slot.pk_hw", "0490e95e05cad3b7881e3b37a6badbc743b9d2ace993cecb9b64c2417b9730d6236b39cb9ddb5a533ce8d16dee321899b301ce28623a9e39b7f0e1831cfa3f9add"},
-	{"hardware_slot.epk", "043c06b1c7fc699ccd77641f46f0c0492cfd76bf784e4ed1968f13ae1d646568cbae90b48f7cf4acfde4fc09b124c424aeba66f604aef18c7201be06272b905899"},
-	{"hardware_slot.H", "c265f76862fda723ce727f6fa1fecc4e660b9249ad3928add4c39880dc4705e7"},
-	{"hardware_slot.no_password.pre", "c265f76862fda723ce727f6fa1fecc4e660b9249ad3928add4c39880dc4705e7"},
-	{"hardware_slot.no_password.IK", "8d9ddd001ffdc1114ef94cdb63ce24f0d8fcf223668bafd409395366341ba909"},
 	{"recovery_slot.E", "489cebba7a166c619835fe12eedc581dbfc1b36de10c830e4f0bc1c48734864b"},
 	{"recovery_slot.H_x", "ad128b0629a2a57848d11874f03dc5ffd62ec349c12c227486f66a3a47a0b563"},
 	{"recovery_slot.IK", "fee30e8208de997244d520473db9154d234f7fba4876b31dbadcf9e673594119"},

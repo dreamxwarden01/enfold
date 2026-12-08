@@ -1,61 +1,80 @@
 {
-  "_spec": "docs/FORMAT.md §3 and §3.1, rules R1–R13 in §3.3 (R7 retired in Revision 2), the secrets records of §7.6 with R22's AAD",
+  "_spec": "docs/FORMAT.md §3 and §3.1, rules R1–R13 in §3.3 (R7 retired in Revision 2), the slot record of §6 with R14's AAD and R42 (Revision 3: the hardware slot on P-384), the secrets records of §7.6 with R22's AAD",
   "archive_keys": {
     "index_key": "bc8dc9a3ccd9cca8f39d48a042dd0cdc0c75571ff25b604dbc01406bda0379e2",
     "wrap_key": "3e3fb814d552f26e1b368dd4c7b300f5343f0dfde74782473f34b9cbda6472a4"
   },
+  "hardware_record": {
+    "IK": "7c05e95e5bd973b06c9a45f1397c6c8c818a559121faae5108323a1ac457f101",
+    "aad": "010101031112131415161718191a1b1c1d1e1f20000000001300597562694b657920354320e28094206465736b006faa680000000061000412373da4e27ef0c2afdac1155ee7fa5805801d07424eeb4ed9e763b047f1756722afd68b420865c6492877110ab2a557ee01a8988c69871364cf159ba93933ad4943f05e9b8d71b5fa1a88d553ebb1e40ae5770658d678b87fb58b8e56bbc27f610004f2701d2dd41eab23c57634fff69cd95b409d59fc7e6f14c51587154d96c40106caa7438917d8f6851578240b9f1234bbc2514b28b13007b30a71dcfe65a6b85c396d39c552dde6f6c8499175c1d50c0c99f327d6725ebc0f53d2975fa23b92ae00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000b1b2b3b4b5b6b7b8b9babbbc0102030405060708090a0b0c0d0e0f10",
+    "plaintext": "6162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f800700000000000000",
+    "record": "8e010000010101031112131415161718191a1b1c1d1e1f20000000001300597562694b657920354320e28094206465736b006faa680000000061000412373da4e27ef0c2afdac1155ee7fa5805801d07424eeb4ed9e763b047f1756722afd68b420865c6492877110ab2a557ee01a8988c69871364cf159ba93933ad4943f05e9b8d71b5fa1a88d553ebb1e40ae5770658d678b87fb58b8e56bbc27f610004f2701d2dd41eab23c57634fff69cd95b409d59fc7e6f14c51587154d96c40106caa7438917d8f6851578240b9f1234bbc2514b28b13007b30a71dcfe65a6b85c396d39c552dde6f6c8499175c1d50c0c99f327d6725ebc0f53d2975fa23b92ae00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000b1b2b3b4b5b6b7b8b9babbbc23f75e0c9479ec3a9496e1058410547dddfc28e4702eb1e186d5d370ae0a1a77e034f3403fbf649f303e6d4b814a37357d805dde123c5315",
+    "wrapped_vmk": "23f75e0c9479ec3a9496e1058410547dddfc28e4702eb1e186d5d370ae0a1a77e034f3403fbf649f303e6d4b814a37357d805dde123c5315"
+  },
   "hardware_slot": {
-    "H": "c265f76862fda723ce727f6fa1fecc4e660b9249ad3928add4c39880dc4705e7",
-    "epk": "043c06b1c7fc699ccd77641f46f0c0492cfd76bf784e4ed1968f13ae1d646568cbae90b48f7cf4acfde4fc09b124c424aeba66f604aef18c7201be06272b905899",
+    "H": "0e4ccecaff81067be8eb2c0c036aeacf22f2434eddde5645313e2a592f9467d860f3055f98d53899ca683f7844c436a9",
+    "epk": "0412373da4e27ef0c2afdac1155ee7fa5805801d07424eeb4ed9e763b047f1756722afd68b420865c6492877110ab2a557ee01a8988c69871364cf159ba93933ad4943f05e9b8d71b5fa1a88d553ebb1e40ae5770658d678b87fb58b8e56bbc27f",
     "no_password": {
-      "IK": "8d9ddd001ffdc1114ef94cdb63ce24f0d8fcf223668bafd409395366341ba909",
-      "pre": "c265f76862fda723ce727f6fa1fecc4e660b9249ad3928add4c39880dc4705e7"
+      "IK": "7c05e95e5bd973b06c9a45f1397c6c8c818a559121faae5108323a1ac457f101",
+      "pre": "e339a1de5719f6cd7060ebd57bd1d0a99e0350fd200c1857a75ae5debeec8ea1"
     },
     "password_anchor": {
-      "IK": "ddabac7a81fec79990e650af1db4732973477d5d0154a231c6f5099e5aaf2992",
+      "IK": "ef991c07127a69aa58993e264a8e304199b1c17549d72a38a4c3a4d80569bc66",
       "K_P": "46c78717c9625cb129e74ccea6b6b1477fac89823eeefcf6f90789288e19865e",
       "argon2": {
         "m_kib": 524288,
         "t": 2,
         "p": 4
       },
-      "entangle_ikm": "c265f76862fda723ce727f6fa1fecc4e660b9249ad3928add4c39880dc4705e746c78717c9625cb129e74ccea6b6b1477fac89823eeefcf6f90789288e19865e",
+      "entangle_ikm": "0e4ccecaff81067be8eb2c0c036aeacf22f2434eddde5645313e2a592f9467d860f3055f98d53899ca683f7844c436a946c78717c9625cb129e74ccea6b6b1477fac89823eeefcf6f90789288e19865e",
       "password": "correct horse battery staple",
-      "pre": "b598db56431da3d7151ce3a1a17caf51bd477a4549597c83cab64712acaa72d9"
+      "pre": "f0109e08e0a4110a808f17112dd7e1db0e94bd9ab7094b93de4c300cb3696be6"
     },
     "password_nfc": {
-      "IK": "a16f6d431f571e565df19ce717448ecc15d5e93846722f1381572cb246446c56",
+      "IK": "debf50ab875634ad544a68f4a8682a23917107a4a6060111df69780af3e8b12a",
       "K_P": "9f26142d48901d2d88bb97fed61bb0d97e4febeec34c0ce88058e6fc4baf8ece",
       "argon2": {
         "m_kib": 8192,
         "t": 1,
         "p": 4
       },
-      "entangle_ikm": "c265f76862fda723ce727f6fa1fecc4e660b9249ad3928add4c39880dc4705e79f26142d48901d2d88bb97fed61bb0d97e4febeec34c0ce88058e6fc4baf8ece",
+      "entangle_ikm": "0e4ccecaff81067be8eb2c0c036aeacf22f2434eddde5645313e2a592f9467d860f3055f98d53899ca683f7844c436a99f26142d48901d2d88bb97fed61bb0d97e4febeec34c0ce88058e6fc4baf8ece",
       "password_nfc_input_utf8": "636166c3a9206175206c616974",
       "password_nfd_input_utf8": "63616665cc81206175206c616974",
       "password_normalised": "636166c3a9206175206c616974",
-      "pre": "aa661e7d5ba9ab9f5af3fbaf6e88f1564408ebfaa66f0adaa8c29ebc4d5ca950"
+      "pre": "d218c3ed5ee03270a43f1e27a79467decf8ada06329d98846c4458b329e81541"
     },
     "password_tiny": {
-      "IK": "ae544a8fc1f1792db2963715c0daf704113ae18f10f53aa56922915e322ba594",
+      "IK": "6d7b9f6884079239ff1fbf764e0c2728548cfbc7e763061b3b95b9373275281d",
       "K_P": "0165190a7dd62a4f763a45d4edf7f55cdb08186a3892cb014f629ef46543fa35",
       "argon2": {
         "m_kib": 8192,
         "t": 1,
         "p": 4
       },
-      "entangle_ikm": "c265f76862fda723ce727f6fa1fecc4e660b9249ad3928add4c39880dc4705e70165190a7dd62a4f763a45d4edf7f55cdb08186a3892cb014f629ef46543fa35",
+      "entangle_ikm": "0e4ccecaff81067be8eb2c0c036aeacf22f2434eddde5645313e2a592f9467d860f3055f98d53899ca683f7844c436a90165190a7dd62a4f763a45d4edf7f55cdb08186a3892cb014f629ef46543fa35",
       "password": "correct horse battery staple",
       "password_utf8": "636f727265637420686f727365206261747465727920737461706c65",
-      "pre": "e871fc5f87405f7749948862017d4172cef85b8fb73657407d2f1a5ef9c5d674"
+      "pre": "5db1dcf19832d9612b563fe22eb531c18444c6cd52737b1f4ea318fcf34c0103"
     },
-    "pk_hw": "0490e95e05cad3b7881e3b37a6badbc743b9d2ace993cecb9b64c2417b9730d6236b39cb9ddb5a533ce8d16dee321899b301ce28623a9e39b7f0e1831cfa3f9add"
+    "pk_hw": "04f2701d2dd41eab23c57634fff69cd95b409d59fc7e6f14c51587154d96c40106caa7438917d8f6851578240b9f1234bbc2514b28b13007b30a71dcfe65a6b85c396d39c552dde6f6c8499175c1d50c0c99f327d6725ebc0f53d2975fa23b92ae"
+  },
+  "hardware_slot_lz": {
+    "H": "00be53b8672086994f50452e911635c7e3d3030e69959dcac4def25ce4f0c35d414116fe7cdaf2752a5644cc254f6ee2",
+    "IK": "e06df82259a49b071bc6803e691fc3b9feaacb87c10c6607e4c6ed168ee6828c",
+    "epk": "042e52e050639fe5b1a3350a0efd90974b69e6553519547aa7a7e2f3a11107539fdd9b4a977a803f0481fe4f50c023d6c69489a1da4dfd18fa7b129fbeeb06d76a5bef707a8bb830b32ac6e5812c15bb227de15ca608a96a2c55366f6cab3ee179",
+    "password_tiny": {
+      "IK": "6f26870d5eaed987134c62aca437aea2bea60e2dc5e7679abc36478357b5d6cd",
+      "entangle_ikm": "00be53b8672086994f50452e911635c7e3d3030e69959dcac4def25ce4f0c35d414116fe7cdaf2752a5644cc254f6ee20165190a7dd62a4f763a45d4edf7f55cdb08186a3892cb014f629ef46543fa35",
+      "pre": "8ec55beeb0cf12dfd466a24caeeaa882d1d3cac0e94cc5a89e7efe435db708d3"
+    },
+    "pre": "3e50fa3bc22126bdf91edd93e55082148571d78b429a262c7de731927418ee13"
   },
   "info_IK": "456e666f6c642f76312f494b0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
-  "info_entangle": "456e666f6c642f76312f656e74616e676c650102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+  "info_hw_entangle": "456e666f6c642f76312f703338342f656e74616e676c650102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+  "info_hw_token": "456e666f6c642f76312f703338342f746f6b656e0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
   "inputs": {
-    "_note": "Inputs only. Implement docs/FORMAT.md §3 (including §3.1's K_P) + §3.3 and the secrets section of §7.6, and emit the same keys as kdf-vectors.json. argon2_salt is the standalone password slot's alone (R13); entangle_salt is the vault's, the salt of K_P. The three secrets records are: kind 1 keyed by recipient_id over recovery_R padded to 32; kind 2 over K_P at argon2_tiny with an all-zero id; kind 3 over vmk with vmk_generation little-endian in bytes 0-7 of its id. All three are sealed under KWK_secrets, each with its own nonce (secret_nonce_escrow, secret_nonce_entangled, secret_nonce_history).",
+    "_note": "Inputs only. Implement docs/FORMAT.md §3 (including §3.1's K_P) + §3.3, the slot record of §6 with R14's AAD and R42, and the secrets section of §7.6, and emit the same keys as kdf-vectors.json. argon2_salt is the standalone password slot's alone (R13); entangle_salt is the vault's, the salt of K_P. The hardware slot is P-384 (Revision 3): hw_sk is the token's 48-byte scalar, hw_esk and hw_esk_lz two ephemeral scalars (hw_esk_lz gives an H that begins with a zero byte), all big-endian (R5). Its password cases: password_tiny is password_ascii at argon2_tiny, password_nfc the NFC form of password_nfd_input at argon2_tiny, password_anchor password_ascii at argon2_anchor; hardware_slot_lz uses hw_esk_lz and the tiny case's K_P. hardware_record holds the record vector's own fields; its recipient_id, wrap_nonce, vmk and vmk_generation are the ones above, its epk and slot_pubkey the public keys of hw_esk and hw_sk, and it is sealed under the hardware slot's no-password IK. wrap_ik is the literal key of the wrapped_vmk vector, over wrap_aad. The three secrets records are: kind 1 keyed by recipient_id over recovery_R padded to 32; kind 2 over K_P at argon2_tiny with an all-zero id; kind 3 over vmk with vmk_generation little-endian in bytes 0-7 of its id. All three are sealed under KWK_secrets, each with its own nonce (secret_nonce_escrow, secret_nonce_entangled, secret_nonce_history).",
     "archive_id": "8182838485868788898a8b8c8d8e8f90",
     "archive_key": "9192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0",
     "argon2_anchor": {
@@ -70,8 +89,18 @@
       "p": 4
     },
     "entangle_salt": "7172737475767778797a7b7c7d7e7f80",
-    "hw_esk": "d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0",
-    "hw_sk": "c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0",
+    "hardware_record": {
+      "created_at": 1756000000,
+      "curve_id": 3,
+      "flags": 0,
+      "key_source": 1,
+      "label": "597562694b657920354320e28094206465736b",
+      "slot_state": 1,
+      "slot_type": 1
+    },
+    "hw_esk": "d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00",
+    "hw_esk_lz": "d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfe00f4",
+    "hw_sk": "c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0",
     "hybrid_eph_x25519_sk": "e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00",
     "password_ascii": "correct horse battery staple",
     "password_mlkem_ct": "71701ef005f4aa5dba4ff8332ed65719fff7f6fb0e8c47b7a58ef5d127f424c8b7ac8d3e926706636cc466e57d49520d431f961677e099b9ccfab70db868cc597fcddc7ffa26ad32f0edf7af75253b971010f7a0d030fd5741107c1e02eafe65df6c4ce61b31cda1c8d30d8a0b8b8b75a71aeb4b46c7df039f60751ee50ae1c7b5a39193eddd1b62d1395c6acb7eee33f078c19405c2baccc905152bc609968a32f89f6a41c0705755bf2d6ba1cc874d4547705b06a894c2571cb4f03dededffcfff58f3590a1d7d8337e75ad9c80ad7d656369bf405274d540b96d8cec9cab697dc885c3729aad0d650ef4951c1514d6acb1c742f0e68845318d9f01728c4fb407012610077b68e56e14e2c1e3ddd21521cc846b571da8fbe36e167c117d90511d5f3ce4f03214188f44829ebe7d9bf5ba86b8ed54b6c55ff529b38bdef8ba32d59b03d5185c3bfc70e3a74240a6202442ad7e49f5abc3cf36c23b5050a70865c4f366dd4faa6e2c3f60f975799f4b9c2826b5a200e72724364bf7025e934edfaa6d73589c19a4fc156467ffe5768f1f5e2b8ccaae350dae20084fc4e1cbc698cdf5edce08cfb3a60c74fd5a7e284ab73f47db12325096855fdd5d582baee32e4382e2ea856d0cd1e7868159febe6ca28c7806624f0e150fb3b9241bf737ff9ab77d211785a0422156d80433f23a0047f78069cbdf0dfc026ef76859ac5ed3ddc1b75c73d21134cd0bd28192ff57290cb5d98faa2607b07852b95870787b58bca400f7600455a5b2c2c2d2f2dd54f39ff4e2c94139240ad8f1d6d5abd1920bdab491dde48ff9dbcd1a291029ce4c77d146013cf258a834a3d69d940c671cecbdd824e4cf4a79b10814eb10ce2af48939674fa9c96fff6414a5ca5b02e5c09c7d70995d88e7554feeae5ed6acb70bcb2a343f5187fab2191f4054359b0eb1ad7988c5a8666f2880f4a6fe600d1afb0261cf4f2a563fea414286b821add65c45a3e647e4b6d4c71d5c460eef534a4c444e67f5d0a746b2960a701029dddd49f2a747d0d8270e7edeebdba01f65ae8b24e34302c7c4698953d93f822f0fc74128270b6a5a2e88b181848e1f2d3de9242126a1d5f50ecf56cc3578a4775c024d5a8bd848e8e19045f2a9bf16264bcb23d913fc27774ea065a3451ca9c7ab26ece1c5ed93f8aecc0d21a8f3dde0bf629fcf4cb26ff749dcb71b9f9e6f988a450c48f32be6f7764a8be7c982c10aced616eed9803c25aa92feb064f1542b6b4dde98cde0cf356229a6f4b8fed2785dcde45d7fbb6eb618aea56d67ae94d3a6c32f7df912b3afb614619b16feb2943202ab2db627175b91bc440c7f3a71f6ab8d68e3a1a126af38cdc91679ccb3ac973b35a89d9779532628f48939ab6c79148646375bcbedee350c44d8ab6cefb95f25d328cbc4f12aeaa02e4822a39a8846870a64e7a7e1c8a13272b78f329f511bc3aa4e6bb5a6d6cef7f1bdbe7c01b7a0a15a3363ff362b29fa013108a83c5d849079bdd2a9d6cbda019883b3e6e3984cbbddd7b5a9b9ba18aeb0efc9c43eede69c85e6a501363148140e5500aadb1e6b7f3f0333e9b600b7d895a11fb091f4f2be05a75781311d1de4493729f001a6bbd190e0bc2904222a32e363db9c71f290e72e42765182af73800ad0fb44b03e7c89115240965dd08a534ba72a0a8e5df704132ce8da0905fe22b2d35ace6e277f473ac09e21d60feacaf3ec41183a1a644855c2b8ce9fc451873ca1c2dba9dee8b478984d42b630bc080f2b788ee93c7781ee485e79557e9ffbb1af51bd592b1b5f4f109ac7940b055394994c62e7563e9b8f87fe79e4033c0eaae0c66da3dad0e1eb0fe74db9b7988f684f45b46118c3a74b82ca54f7bf0d919978ab15cad8851304ff6efe3f52f1246c7c3adb6e6792ed8d1c78d670804f0b6c01815e10159d93cce63da9a96ebc2b4ec16939f99b73250377bf5247b362c3f99dfca88eed5ec854538afdb859354165f9f30c878b42613ab6a24971accec57d13983c8d69401ea396d387c78bfed4a1b5cadb7f8db5b071c6838fdd7c0fe886836f149e0c2b706293aa124782352ec38a7a4431d351b8715c2ba633d511293bf9ac405daf8896ac8958a507d61c43a54e6bff4ea6fe18bea972794a0fd3b22e96368e71343ce8f3f5e3689e0e82eef3ea5ceded19abb15ffb98c7ff9bf8efaa13f5d93d68752d88456",
@@ -89,6 +118,7 @@
     "vmk": "6162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f80",
     "vmk_generation": 7,
     "wrap_aad": "456e666f6c64206b64662d766563746f72733a20706c616365686f6c646572204141442c206e6f742061207265616c20736c6f74207265636f7264",
+    "wrap_ik": "8d9ddd001ffdc1114ef94cdb63ce24f0d8fcf223668bafd409395366341ba909",
     "wrap_nonce": "b1b2b3b4b5b6b7b8b9babbbc"
   },
   "password_slot": {

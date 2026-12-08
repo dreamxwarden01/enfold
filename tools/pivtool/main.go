@@ -11,13 +11,22 @@
 //	pivtool readers
 //	pivtool info     [-reader NAME]
 //	pivtool generate [-reader NAME] [-slot 9d] [-pin-policy once|always]
-//	pivtool selftest [-reader NAME] [-slot 9d] [-slow SECONDS] [-default-pin]
+//	pivtool selftest [-reader NAME] [-slot 9d] [-rounds N] [-slow SECONDS] [-default-pin]
 //	pivtool resetcheck [-reader NAME]
 //	pivtool idle [-seconds N] [-keepalive S] [-verify] [-verify-after] [-default-pin]
 //	pivtool busy [-rounds N] [-verify]
 //	pivtool touchabort [-mode cancel|reset|close] [-after N] [-default-pin]
 //	pivtool hold [-touch] [-seconds N] [-release reset|handle|twostep|leave|none] [-default-pin]
 //	pivtool probe [-share shared|exclusive|direct] [-spin MS]
+//
+// Every key is P-384 (FORMAT Revision 3): generate makes one, and the tests
+// that agree with a key need one. info prints, for every slot that holds a
+// key of any algorithm, the SHA-256 of its SubjectPublicKeyInfo, so that a
+// key this program does not use (a P-256 key in 9d) can be shown unchanged
+// before and after. selftest runs -rounds agreements (2 by default, at most
+// 7) and then one forced round whose shared X coordinate begins with a zero
+// byte, all on one Token, whose limit is 8 operations; it prints the
+// minimum agreement time, and generates nothing.
 //
 // -default-pin answers a test key's factory PIN (and management key) without
 // asking; it is for a key the user has handed over as a test key, never for
@@ -80,7 +89,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: pivtool readers | info [-reader NAME] | generate [-reader NAME] [-slot 9d] [-pin-policy once|always] | selftest [-reader NAME] [-slot 9d] | resetcheck [-reader NAME] | idle [-seconds N] [-keepalive S] [-verify] [-default-pin] | busy [-rounds N] | touchabort [-mode cancel|reset|close] [-after N] [-default-pin] | hold [-touch] [-seconds N] [-release reset|handle|twostep|leave|none] [-default-pin] | probe [-share shared|exclusive|direct] [-spin MS]")
+	fmt.Fprintln(os.Stderr, "usage: pivtool readers | info [-reader NAME] | generate [-reader NAME] [-slot 9d] [-pin-policy once|always] | selftest [-reader NAME] [-slot 9d] [-rounds N (1-7)] | resetcheck [-reader NAME] | idle [-seconds N] [-keepalive S] [-verify] [-default-pin] | busy [-rounds N] | touchabort [-mode cancel|reset|close] [-after N] [-default-pin] | hold [-touch] [-seconds N] [-release reset|handle|twostep|leave|none] [-default-pin] | probe [-share shared|exclusive|direct] [-spin MS]")
 	os.Exit(2)
 }
 
@@ -160,14 +169,20 @@ func printPINState(c *piv.Card) (piv.PINStatus, error) {
 	return st, nil
 }
 
+// printKey prints what a slot holds. sha256 is the digest of the key's
+// SubjectPublicKeyInfo, printed for a key of any algorithm: it is how a key
+// this program never uses is shown to be the same before and after.
 func printKey(k piv.KeyInfo) {
 	usable := "usable"
-	if !k.Usable() {
+	switch {
+	case !k.Usable():
 		usable = "not usable: " + k.WhyNotUsable()
+	case k.Adoptable():
+		usable = "usable, adoptable"
 	}
 	pub := ""
-	if k.PublicKey != nil {
-		pub = " pub=" + hex.EncodeToString(k.PublicKey[:9]) + "…"
+	if k.PublicKeySHA256 != nil {
+		pub = " sha256=" + hex.EncodeToString(k.PublicKeySHA256)
 	}
 	fmt.Printf("  slot %s: %s pin=%s touch=%s origin=%s cert=%v%s — %s\n", k.Slot, k.Algorithm, k.PINPolicy, k.TouchPolicy, k.Origin, k.Certificate, pub, usable)
 }
@@ -194,7 +209,7 @@ func cmdInfo(args []string) error {
 	}
 	for _, k := range keys {
 		printKey(k)
-		if k.Algorithm == piv.AlgorithmP256 {
+		if k.Algorithm == piv.AlgorithmP384 {
 			a, err := c.Attest(k.Slot)
 			if err != nil {
 				fmt.Printf("    attestation: %v\n", err)
@@ -312,7 +327,7 @@ func cmdGenerate(args []string) error {
 			return err
 		}
 	}
-	fmt.Printf("will generate a P-256 key in slot %s with PIN policy %s and touch policy always\n", slot, pp)
+	fmt.Printf("will generate a P-384 key in slot %s with PIN policy %s and touch policy always\n", slot, pp)
 	var mk []byte
 	if *defaults {
 		mk = piv.DefaultManagementKey() // a test key with factory secrets, by the caller's word
@@ -377,10 +392,15 @@ func cmdSelftest(args []string) error {
 	fs := flag.NewFlagSet("selftest", flag.ExitOnError)
 	reader := fs.String("reader", "", "reader name (default: the only one)")
 	slotArg := fs.String("slot", "9d", "slot in hex")
-	rounds := fs.Int("rounds", 2, "ECDH rounds")
+	rounds := fs.Int("rounds", 2, "ECDH rounds before the forced one, 1 to 7")
 	slow := fs.Int("slow", 0, "answer the PIN only after this many seconds (a slow user)")
 	defaultPIN := fs.Bool("default-pin", false, "answer the factory PIN 123456 without asking (a test key only)")
 	fs.Parse(args)
+	// One Token does piv.MaxOperations agreements; the forced round is the
+	// last of them, so at most MaxOperations-1 come before it.
+	if *rounds < 1 || *rounds > piv.MaxOperations-1 {
+		return fmt.Errorf("-rounds must be 1 to %d: one Token does %d agreements and the forced round is the last", piv.MaxOperations-1, piv.MaxOperations)
+	}
 	slot, err := parseSlot(*slotArg)
 	if err != nil {
 		return err
@@ -395,16 +415,41 @@ func cmdSelftest(args []string) error {
 		return err
 	}
 	printKey(info)
+	if !info.Usable() {
+		return fmt.Errorf("slot %s: %s", slot, info.WhyNotUsable())
+	}
 	tok, err := c.Token(info.PublicKey, terminalPrompter{slow: time.Duration(*slow) * time.Second, defaultPIN: *defaultPIN})
 	if err != nil {
 		return err
 	}
-	tokenPub, err := ecdh.P256().NewPublicKey(info.PublicKey)
+	tokenPub, err := ecdh.P384().NewPublicKey(info.PublicKey)
 	if err != nil {
 		return err
 	}
+	var fastest time.Duration
+	// round runs one agreement with eph and compares it with the software
+	// answer want, which it zeroes.
+	round := func(name string, eph *ecdh.PrivateKey, want []byte) error {
+		defer kdf.Zero(want)
+		t0 := time.Now()
+		got, err := tok.ECDH(eph.PublicKey().Bytes())
+		dt := time.Since(t0).Round(time.Millisecond)
+		if err != nil {
+			return fmt.Errorf("%s after %v: %w", name, dt, err)
+		}
+		defer kdf.Zero(got)
+		if fastest == 0 || dt < fastest {
+			fastest = dt
+		}
+		ok := len(got) == 48 && bytes.Equal(got, want)
+		fmt.Printf("%s: token ECDH in %v (PIN/touch included), %d bytes; matches software: %v\n", name, dt, len(got), ok)
+		if !ok {
+			return errors.New("token and software ECDH disagree")
+		}
+		return nil
+	}
 	for i := 1; i <= *rounds; i++ {
-		eph, err := ecdh.P256().GenerateKey(rand.Reader)
+		eph, err := ecdh.P384().GenerateKey(rand.Reader)
 		if err != nil {
 			return err
 		}
@@ -412,20 +457,37 @@ func cmdSelftest(args []string) error {
 		if err != nil {
 			return err
 		}
-		t0 := time.Now()
-		got, err := tok.ECDH(eph.PublicKey().Bytes())
-		dt := time.Since(t0).Round(time.Millisecond)
-		if err != nil {
-			return fmt.Errorf("round %d after %v: %w", i, dt, err)
-		}
-		ok := bytes.Equal(got, want)
-		kdf.Zero(got)
-		kdf.Zero(want)
-		fmt.Printf("round %d: token ECDH in %v (PIN/touch included); matches software: %v\n", i, dt, ok)
-		if !ok {
-			return errors.New("token and software ECDH disagree")
+		if err := round(fmt.Sprintf("round %d", i), eph, want); err != nil {
+			return err
 		}
 	}
+	// The forced round (FORMAT R5): ephemeral keys are drawn until the
+	// shared X coordinate begins with 0x00, about one draw in 256, so that
+	// the token is seen to answer all 48 bytes with the leading zero kept.
+	const maxDraws = 1 << 16
+	for draw := 1; ; draw++ {
+		if draw > maxDraws {
+			return fmt.Errorf("no shared X coordinate with a leading zero in %d draws", maxDraws)
+		}
+		eph, err := ecdh.P384().GenerateKey(rand.Reader)
+		if err != nil {
+			return err
+		}
+		want, err := eph.ECDH(tokenPub)
+		if err != nil {
+			return err
+		}
+		if want[0] != 0 {
+			kdf.Zero(want)
+			continue
+		}
+		fmt.Printf("forced round: a shared X coordinate beginning with 00 after %d draws\n", draw)
+		if err := round("forced round", eph, want); err != nil {
+			return err
+		}
+		break
+	}
+	fmt.Printf("minimum agreement time over %d rounds: %v (PIN/touch included, an upper bound)\n", *rounds+1, fastest)
 	st, err := c.PINState()
 	if err != nil {
 		return err
@@ -664,7 +726,7 @@ func cmdTouchAbort(args []string) error {
 		closeCard(c)
 		return err
 	}
-	eph, err := ecdh.P256().GenerateKey(rand.Reader)
+	eph, err := ecdh.P384().GenerateKey(rand.Reader)
 	if err != nil {
 		closeCard(c)
 		return err
@@ -763,7 +825,7 @@ func cmdHold(args []string) error {
 			closeCard(c)
 			return err
 		}
-		eph, err := ecdh.P256().GenerateKey(rand.Reader)
+		eph, err := ecdh.P384().GenerateKey(rand.Reader)
 		if err != nil {
 			closeCard(c)
 			return err

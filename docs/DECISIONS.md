@@ -7121,3 +7121,126 @@ untouched, so no outside audit ran.
   page asks the owner five rulings. Nothing of it is built, and nothing will be before they are
   made. What it recommends, in one line: every YubiKey slot a P-384 key made on the card, P-256
   removed rather than kept beside it, the owner's own key in 9d never touched.
+
+## 2026-12-07 — FORMAT Revision 3: the YubiKey slot moves to P-384
+
+The owner, on the statements of 2 December (the entry before this one): the move of the hardware
+slot to P-384 "can be done now — study the design first"; a post-quantum hardware slot "has to
+wait for hardware". A read-only study ran on 2026-12-06 — the facts checked at their sources, two
+maps of every place that knew the curve, three designs written apart (one curve; two curves and
+a move; the least change, which also argued against doing it), a critic, a judge, two verifiers —
+and put five questions. The owner, 2026-12-07: "do it by the combination you named".
+
+- **What is public, and what this is not.** NSA's advisory PP-26-4956 asks for an inventory of
+  "elliptic curves other than P-384 or P-521 for ECDH or ECDSA" among what CNSA does not
+  approve, and names CNSA 1.0, whose ECDH curve is P-384, as a possible interim step. No source
+  says P-256 was attacked, none gives a cost, and none says how long P-384 is good for. Enfold
+  moves because P-384 is the one such curve a YubiKey does in PIV (the 5 series, in 9d and
+  the spare slots) and because the move is cheap before any release. P-384 is not
+  post-quantum; no figure for its margin is claimed anywhere; Enfold takes the curve and not the
+  suite (HKDF stays SHA-256). The password with every YubiKey, on by default since the entry
+  before this one, and keeping the vault file out of public cloud storage still matter most.
+- **Ruling 1: one curve.** P-256 leaves the hardware slot; nothing reads or writes it; there is
+  no second curve to carry and no act that moves a vault from one to the other. `curve_id` 3,
+  97-byte public halves, a 48-byte `H`; the curve follows the slot type (the new R42), checked
+  before any length or point, which also closes an old leniency: a hardware record on X25519
+  used to pass. `H` always goes through HKDF now, under two new labels that name the curve,
+  `Enfold/v1/p384/token` and `Enfold/v1/p384/entangle`; `Enfold/v1/entangle` and `curve_id` 1
+  are retired and never given another meaning. A record with a 19-byte label is 402 bytes.
+- **This reopens 2026-08-30 (the curve).** P-256 was chosen so that a phone's secure hardware
+  could one day hold a slot. That door closes for v1: the Secure Enclave's key agreement and
+  StrongBox are P-256 only. It may not need reopening as it was: Apple's CryptoKit now lists
+  `SecureEnclave.MLKEM768` and `MLKEM1024` beside `P256`, so a later iPhone or Mac slot could
+  be post-quantum outright (checked 2026-12-06); StrongBox still makes P-256 keys alone.
+- **What the study had wrong, and the code decided.** It said a Revision 2 vault is refused
+  whole, its recovery key with it. That is true of a vault FILE that holds a P-256 record, and
+  only of that. A file with no hardware record is the same bytes under both revisions: a vault
+  of a password and recovery keys, and every exported backup, which carries the recovery slots
+  alone. So a backup of an old vault still restores with its recovery key and gets a P-384 key
+  as its first way in. That moves the slot and nothing else: the restored vault has the key
+  the old file's P-256 slot wrapped, so it is re-keyed, and the old copies destroyed, if the
+  move is to mean anything. The owner's own vault is a test vault and is made anew.
+- **Ruling 3: which key on a YubiKey Enfold uses.** One it can adopt — generated on the
+  YubiKey, P-384, touch always, PIN once or always — the first such in 9d, then 82 to 95,
+  before it makes one. This reopens 2026-09-04 ("reuse across keystores is the design", then
+  of a usable key in 9d alone): reuse widens to the spare slots, where a YubiKey whose 9d is
+  taken now gets its key, and narrows to keys the YubiKey says it generated, since an imported
+  key may be one somebody else holds. 2026-09-04's list of what is refused read "RSA, P-384";
+  it reads "RSA, P-256" now. 2026-09-05's `Usable` was P-256.
+- **Ruling 2, and one unlock never makes two keys.** Where no key can be adopted Enfold makes
+  its own in the first empty slot — 9d, else the lowest spare — and never in an occupied one:
+  no path sets `Overwrite` (2026-09-04 planned a second-confirmed overwrite in the UI; it was
+  never built and now never will be). The slot is remembered, by serial and slot, BEFORE the
+  GENERATE is sent and until the lock, so a YubiKey pulled mid-way, or a made key that reads
+  back unusable, is met again at that slot and no second key is made. The owner's main YubiKey
+  holds the owner's own P-256 key in 9d, which nothing uses or touches; it is not enrolled
+  until a pass on the test YubiKey has rehearsed that shape.
+- **Ruling 5: the factory management key.** A YubiKey that stores no PIN-protected management
+  key was asked for a key in hex that its owner never set. Now the factory key is tried first, by
+  the GENERATE itself (a refused key writes nothing, and the management key has no retry
+  limit), then the user is asked. This is 2026-09-04's "if the default works, warn", built at
+  last: a notice among the vault's own, "This YubiKey still has its factory management key, so
+  anyone who holds this YubiKey can change what it stores. Set your own with Yubico's
+  software." 2026-09-05's "`pivtool` never tries the factory key" stands: only the app does.
+  Departing from the study, the notice is raised only when the act ends well with the vault
+  open — a failed act enrolled nothing, and a failed creation has no vault to show it in — is
+  dropped at the lock and at Broken, and is not raised for a key adopted after a lock.
+- **Ruling 4, and a full YubiKey.** Two sentences are new on the PIN's step and at a refusal:
+  "Enfold adds its own key to this YubiKey, and it stays there. Nothing else on it changes."
+  under the PIN lead while a key will be made (a dated exception to 2026-10-17's "the PIN step
+  has no line": what cannot be undone stands open), and "This YubiKey cannot make the key
+  Enfold needs. Use another YubiKey." The owner then asked what a YubiKey with every slot
+  taken is told, and whether Enfold should offer to delete a key "with a strong warning, or
+  not at all"; and ruled: "when it is full, only tell the user and suggest Yubico
+  Authenticator; no option to delete." Enfold cannot know what a key in a slot guards — the
+  spare slots exist to hold old decryption keys — so no warning could say which is safe. The
+  sentence names the slots, since freeing 9a, 9c or 9e helps nothing: "Every slot Enfold can
+  use on this YubiKey is taken, and Enfold overwrites nothing. Use another YubiKey, or free
+  slot 9d or one of 82 to 95 with Yubico Authenticator." Below firmware 5.7 a single key
+  cannot be deleted by any tool, so there the sentence ends at "Use another YubiKey." (the
+  lead's detail). "The YubiKey keeps a key Enfold made" is drawn in the switch alone; elsewhere
+  the line on the PIN step is what told the user.
+- **How it was checked.** Six build steps, text first; two security reviews by the stronger
+  model, one of the derivation, the format and the keystore, one of the token, the ceremony
+  and the secrets; a third reviewer who broke 23 rules by hand, one at a time, to see a test
+  fail. They found: Broken kept the factory notice, which then met the next unlock whatever
+  YubiKey that used; after a reset, a GENERATE could go into a slot that another program had
+  meanwhile given a certificate; and writing the memory after the GENERATE instead of before
+  it failed no test. All three fixed, each with the test that now fails without the fix. The
+  outside audit found nothing new in the change at any severity, and one older gap that the
+  change made matter, since making a key is now the common road: a GENERATE could still be
+  sent after the user's Cancel, or after a lock, that landed while the management key was
+  being fetched. It is closed at one commit point: the hold of the session's mutex that
+  writes the memory of the slot now refuses on the act's own cancellation as well as on a
+  lock, and everything that ends an act — Cancel, a deadline, every lock, the shutdown,
+  Broken — ends it under that mutex, so each lands wholly before the point (nothing is sent,
+  nothing remembered) or wholly after it. What is left is by design: between that hold's
+  release and the card command no lock is held, since holding one would make a lock wait
+  for a card; an end decided there counts as one that came during the GENERATE — the key may
+  exist, a lock forgets it, and a later unlock adopts it. The outside audit's second pass
+  judged that boundary sound and named one more end of the same kind, older still: the
+  kept touch's five-minute deadline decided under the mutex that the act ends and cancelled
+  it in a second hold, so an act could pass the commit point between the two. The cancel now
+  sits in the hold that decides, with a test that fails on the old order. The same pass zeroes
+  the typed management key's buffers on every return, and forgets a remembered slot that
+  turns out to hold a certificate and no key, where the page used to say a key was made.
+- **The vectors.** `tools/kdfvec` pins the new chain, the leading-zero `H` and a whole slot
+  record with its AAD and wrapped key; the generator was run in full, the 512 MiB case
+  computed, and gave the committed files byte for byte. A clean-room run — an implementer
+  given §1, §2, §3 and §6 and the inputs file, and no code — reproduced 31 of 31 values, and
+  had to guess in six places, each now a sentence of the text (the curve's citation; fields in
+  the table's order with no padding; a hardware slot's `slot_salt` and `mlkem_ct`; that a
+  string's length counts bytes; which `K_P` and which `IK` the two new vectors take).
+- **What no pass has proved.** No YubiKey was opened by any step of this: every statement
+  about a card rests on Yubico's pages and on fakes. The owner's pass on the test YubiKey
+  comes next and its result is appended here: that a P-384 key is made where it should be and
+  nothing else on the card changes (`pivtool info` prints a digest of every slot's key, before
+  and after); that the agreement answers 48 bytes when `H` begins with a zero; the timings;
+  whether PIN-once holds from the management key through the GENERATE to the proof; how
+  Yubico Authenticator shows a key in a spare slot, which the full-YubiKey sentence leans on.
+  Fakes alone cover a wrong management key, a YubiKey that refuses P-384, a made key that reads
+  back unusable and a YubiKey pulled during GENERATE.
+- **Left.** A PIN longer than 8 bytes still ends at "firmware is too old" (the PIN's field
+  sets no limit, and the adapter maps the refusal to the wrong sentence): its own small change.
+  The factory notice arrives as a red bar, as every warning of its tier does, and then stands
+  amber: for the owner's eye. The vault-selection races wait as they did.

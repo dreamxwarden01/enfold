@@ -52,22 +52,24 @@ type Token struct {
 	n    int
 }
 
-// PublicKey is a copy of the 65-byte uncompressed point.
+// PublicKey is a copy of the 97-byte uncompressed P-384 point.
 func (t *Token) PublicKey() []byte { return bytes.Clone(t.info.PublicKey) }
 
 // Info describes the key.
 func (t *Token) Info() KeyInfo { return t.info }
 
-// ECDH returns the 32-byte X coordinate of the shared point with epk, an
-// uncompressed P-256 point, which is validated here again before it
-// reaches the token (DESIGN.md §11 trap 2). The ceremony: the card is
-// asked whether it is verified; the PIN is prompted for — with the
-// operation lock released, so that the caller can keep the exclusive
-// connection alive meanwhile (a probe every few seconds; DESIGN.md §11
-// trap 25) — and verified by this package when the key's policy needs it:
-// always, or once and not verified by this Card (a verified state this
-// Card did not create — a reset that did not take, another program's
-// VERIFY — is not trusted), with no second attempt inside. A VERIFY the
+// ECDH returns the 48-byte X coordinate of the shared point with epk, an
+// uncompressed P-384 point (97 bytes), which is validated here again before
+// it reaches the token (DESIGN.md §11 trap 2, FORMAT R42). An answer of any
+// other length is ErrBadAnswer, zeroed, never padded or trimmed (R5).
+// The ceremony: the card is asked whether it is verified; the PIN is
+// prompted for — with the operation lock released, so that the caller can
+// keep the exclusive connection alive meanwhile (a probe every few seconds;
+// DESIGN.md §11 trap 25) — and verified by this package when the key's
+// policy needs it: always, or once and not verified by this Card (a
+// verified state this Card did not create — a reset that did not take,
+// another program's VERIFY — is not trusted), with no second attempt
+// inside. A VERIFY the
 // caller already sent through Card.VerifyPIN spends itself here instead,
 // so the ceremony that asked the PIN first (APP.md §2.2) reaches the
 // touch with no prompt at all; the prompt is then only the fallback for a
@@ -79,9 +81,9 @@ func (t *Token) Info() KeyInfo { return t.info }
 //
 // Errors: *PINError (wrong PIN, retries left), ErrPINBlocked, ErrCancelled,
 // ErrTouch, ErrPINRequired, ErrNoCard, ErrClosed, ErrInUse,
-// ErrTooManyOperations, ErrParams.
+// ErrTooManyOperations, ErrParams, ErrBadAnswer.
 func (t *Token) ECDH(epk []byte) ([]byte, error) {
-	peer, err := ecdh.P256().NewPublicKey(epk)
+	peer, err := ecdh.P384().NewPublicKey(epk)
 	if err != nil {
 		return nil, fmt.Errorf("%w: epk: %v", ErrParams, err)
 	}
@@ -211,9 +213,9 @@ func (t *Token) ecdhOnce(peer *ecdh.PublicKey, pin *string) ([]byte, error) {
 		}
 		return nil, mapErr(err)
 	}
-	if len(h) != 32 {
+	if len(h) != kdf.HardwareHSize {
 		kdf.Zero(h)
-		return nil, fmt.Errorf("%w: shared secret of %d bytes", ErrUnsupported, len(h))
+		return nil, fmt.Errorf("%w: %d bytes", ErrBadAnswer, len(h))
 	}
 	return h, nil
 }

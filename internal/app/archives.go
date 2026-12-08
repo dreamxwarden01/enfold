@@ -652,6 +652,11 @@ type seams struct {
 	created    func()
 	failAt     func(point string) error
 	planning   func()
+	// committing runs in generateIn with the management key in hand, just
+	// before the GENERATE's commit point and outside the state mutex, so a
+	// test can cancel or lock in that interval (the outside audit of
+	// 2026-12-07).
+	committing func()
 }
 
 // fail is failAt's answer for point, nil when no test set the seam.

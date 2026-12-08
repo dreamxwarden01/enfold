@@ -11,7 +11,10 @@ import type { Seen } from "./plainwords.kit";
 
 const all = surfaces();
 
-// The 20 surfaces judge.md rewrote, by its keys.
+// The 20 surfaces judge.md rewrote, by its keys, and the 4 of FORMAT
+// Revision 3 (ruled 2026-12-07): the PIN's step on the lock screen and in a
+// dialog, with and without the made-key line, and a YubiKey refused for no
+// free slot or a key it cannot make, in a dialog and on the lock screen.
 const KEYS = [
   "switch",
   "replace-keys",
@@ -33,6 +36,10 @@ const KEYS = [
   "cer-done-remove",
   "cer-done-switch",
   "cer-done-replace",
+  "lock-pin",
+  "cer-pin",
+  "cer-refused",
+  "lock-failed",
 ];
 
 const name = (s: Seen) => `${s.surface} / ${s.state}`;
@@ -46,7 +53,7 @@ function budget(s: Seen): number {
   return (s.questions === 0 ? 60 : 100 + 30 * (s.questions - 1)) + 30 * s.groups;
 }
 
-describe("the 20 surfaces, each in its counted state", () => {
+describe("the 24 surfaces, each in its counted state", () => {
   it("builds every surface, the state judge.md counts among its states", () => {
     expect([...new Set(all.map((s) => s.surface))].sort()).toEqual([...KEYS].sort());
     for (const k of KEYS) expect(all.filter((s) => s.surface === k && s.counted), k).toHaveLength(k === "vault-titles" ? 0 : 1);

@@ -134,10 +134,17 @@ func FuzzDecodeSlotRegion(f *testing.F) {
 		}
 		f.Add(b)
 	}
-	// entangle 1, entangle 0, and a bare 32-byte header — the floor.
+	// entangle 1, entangle 0, and a bare 32-byte header — the floor. The
+	// hardware slots are P-384 since Revision 3 (R42).
 	add(&SlotRegion{Header: entangledHeader(), Slots: []SlotRecord{hardwareSlot(), softwareSlot(SlotRecovery)}})
 	add(&SlotRegion{Slots: []SlotRecord{{State: SlotEmpty}, hardwareSlot()}})
 	add(&SlotRegion{})
+	// A Revision 2 region — one curve_id 1 record with its 65-byte P-256
+	// points — which this revision refuses whole (§19): the fuzzer starts from
+	// the old shape as well as the new.
+	rev2 := revision2Record()
+	old := append(binary.LittleEndian.AppendUint32(nil, 1), make([]byte, MinSlotRegionLen-4)...)
+	f.Add(append(old, rev2...))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		d, err := DecodeSlotRegion(data)
 		if err != nil {
@@ -162,6 +169,7 @@ func FuzzDecodeSlotRecord(f *testing.F) {
 		b, _ := s.Encode()
 		f.Add(b)
 	}
+	f.Add(revision2Record()) // curve_id 1, refused since Revision 3 (R42)
 	f.Fuzz(func(t *testing.T, data []byte) {
 		d, err := DecodeSlotRecord(data)
 		if err != nil {

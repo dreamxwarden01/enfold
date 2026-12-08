@@ -6,7 +6,7 @@ import { samePath } from "./paths";
 import { firstRunCard, retiredAt } from "./firstrun";
 import type { VaultStatus } from "./api";
 import { VaultState } from "./api";
-import { FOUND_HOLD, NOT_PASSED, NO_HALVES, NO_PHASE, PAST, addKindFor, addOpensOn, anotherAsked, keptAfterCancel, twoHalves, blockedMeansOf, addKinds, choosesVaultPassword, enrolledAlready, mergesPassword, recoverySwitchAt, dialogFoot, derivingOf, dialogViewOf, dialogWay, discs, endsWithMore, explicitMethod, finishGreyed, halvesAfter, failedShown, green, holdBefore, insertLed, lastTry, lineKind, markAfter, nothingChanged, offersRecoverySwitch, openLineAfter, padlockOpen, passedAfter, phaseAfter, phaseOf, pinLeads, provesFirst, retriesTone, shownAfter, typedProofLeads, viewOf, wayOf } from "./lockscreen";
+import { FOUND_HOLD, NOT_PASSED, NO_HALVES, NO_PHASE, PAST, addKindFor, addOpensOn, anotherAsked, keptAfterCancel, twoHalves, blockedMeansOf, addKinds, choosesVaultPassword, enrolledAlready, mergesPassword, recoverySwitchAt, dialogFoot, derivingOf, dialogViewOf, dialogWay, discs, endsWithMore, explicitMethod, finishGreyed, halvesAfter, failedShown, green, holdBefore, insertLed, lastTry, lineKind, markAfter, nothingChanged, offersRecoverySwitch, openLineAfter, padlockOpen, madeKeyShown, passedAfter, phaseAfter, phaseOf, pinLeads, provesFirst, retriesTone, shownAfter, typedProofLeads, viewOf, wayOf } from "./lockscreen";
 import { ceremonyCopy, codeText } from "./strings";
 import { NO_TRACK, track } from "./pinform";
 import type { Tracked } from "./pinform";
@@ -924,6 +924,32 @@ describe("pinLeads", () => {
   });
 });
 
+// The made-key line under the PIN's lead (FORMAT Revision 3, the owner's
+// ruling 4 of 2026-12-07; APP.md §6, The PIN's step): only while the core
+// is about to make a key on the YubiKey being read.
+describe("madeKeyShown", () => {
+  it("stands under the PIN's lead of every act that may make a key, while a key will be made", () => {
+    for (const kind of ["create", "setup", "import", "enroll", "toToken"]) {
+      expect(madeKeyShown({ kind, willGenerate: true }, "pin"), kind).toBe(true);
+      expect(madeKeyShown({ kind, willGenerate: true }, "both"), kind).toBe(true);
+    }
+  });
+  it("is absent when a key already on the YubiKey is adopted, and when the PIN is asked after the key exists", () => {
+    // Adopted: the core never sets willGenerate. After Generate: it clears it.
+    for (const kind of ["create", "enroll", "toToken"]) {
+      expect(madeKeyShown({ kind }, "pin"), kind).toBe(false);
+      expect(madeKeyShown({ kind, willGenerate: false }, "pin"), kind).toBe(false);
+    }
+  });
+  it("is never drawn where the PIN's lead is not: an unlock, a step that asks no PIN, no ceremony", () => {
+    expect(madeKeyShown({ kind: "unlock", willGenerate: true }, "pin")).toBe(false);
+    expect(madeKeyShown({ kind: "enroll", willGenerate: true }, "password")).toBe(false);
+    expect(madeKeyShown({ kind: "enroll", willGenerate: true }, "none")).toBe(false);
+    expect(madeKeyShown(null, "pin")).toBe(false);
+    expect(madeKeyShown(undefined, "pin")).toBe(false);
+  });
+});
+
 describe("openLineAfter", () => {
   // Folds the views of one sequence, from the rest view, into the line's
   // state after each.
@@ -1192,9 +1218,13 @@ describe("Switch to a YubiKey… in the dialog's panel", () => {
   });
   it("asks for another YubiKey at a refusal another could pass, and only there", () => {
     expect(anotherAsked(sw(CeremonyStep.StepBlocked, { promptId: "a1", error: "token.pin_blocked" as never }))).toBe(true);
-    for (const code of ["token.no_empty_slot", "token.not_usable", "token.proof"]) {
+    // Both no-free-slot codes (Amendment A of FORMAT Revision 3) and a
+    // YubiKey that cannot make the key (ruling 4), as keys.go anotherHelps.
+    for (const code of ["token.no_empty_slot", "token.no_empty_slot_fixed", "token.not_usable", "token.proof", "token.cannot_make"]) {
       expect(anotherAsked(sw(CeremonyStep.StepFailed, { promptId: "a1", error: code as never })), code).toBe(true);
     }
+    // The occupied slot found after all is no refusal another passes.
+    expect(anotherAsked(sw(CeremonyStep.StepFailed, { promptId: "a1", error: "token.slot_occupied" as never }))).toBe(false);
     // A final Failed that still names the PIN's prompt is an end.
     expect(anotherAsked(sw(CeremonyStep.StepFailed, { promptId: "pin-1", error: "ceremony.cancelled" as never }))).toBe(false);
     expect(anotherAsked(sw(CeremonyStep.StepFailed, { promptId: "", error: "token.proof" as never }))).toBe(false);

@@ -11,6 +11,14 @@
 // it produces are recorded there as inputs; everyone decapsulates the same ct.
 //
 // Run from the repository root:  go run ./tools/kdfvec
+//
+// The anchor vector runs Argon2id at 512 MiB. With -anchor-kp-from FILE the generator takes the
+// anchor's K_P from the hardware_slot.password_anchor of an earlier vector file instead of
+// computing it, after checking that the file's password, parameters and vault_salt' are the
+// ones this generator uses, and says so on stderr; nothing else changes. It exists so that a
+// run under a small memory limit can regenerate the file (ruled 2026-12-07, Revision 3); the
+// committed file is checked by a run without the flag, whose output must be byte for byte the
+// same.
 package main
 
 import (
@@ -24,6 +32,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
 	"strconv"
@@ -65,10 +74,21 @@ var (
 	secretNonceEntangled = seq(0xF1, 12)
 	secretNonceHistory   = seq(0x51, 12)
 
-	// P-256 scalars for the hardware slot. Any 32-byte value in [1, n-1] is valid; these are
-	// far below n.
-	skHW = seq(0xC1, 32)
-	esk  = seq(0xD1, 32)
+	// P-384 scalars for the hardware slot (FORMAT Revision 3), 48-byte big-endian integers as
+	// crypto/ecdh's NewPrivateKey takes them (R5). Any value in [1, n-1] is valid; both are
+	// below n, whose first byte is 0xff. esk's last byte wraps to 0x00 in the pattern.
+	skHW = seq(0xC1, 48)
+	esk  = seq(0xD1, 48)
+
+	// wrapIK is the literal key of the wrapped_vmk vector: Revision 2's P-256 no-password IK,
+	// kept as a fixed key so that the vector's bytes do not move (Revision 3). From now on it
+	// is an R12 (AES-256-GCM) vector only; hardware_record pins the hardware IK's own wrap.
+	wrapIK = must(hex.DecodeString("8d9ddd001ffdc1114ef94cdb63ce24f0d8fcf223668bafd409395366341ba909"))
+
+	// The record vector's own fields (§6), the ones no other input gives. The label is the
+	// one format's tests use: 19 bytes of UTF-8, with a three-byte em dash.
+	recordLabel     = "YubiKey 5C — desk"
+	recordCreatedAt = int64(1756000000)
 
 	// X25519 ephemeral scalar used when wrapping the recovery and password slots.
 	ephX = seq(0xE1, 32)
@@ -215,7 +235,89 @@ type H map[string]any
 
 func hx(b []byte) string { return hex.EncodeToString(b) }
 
+// anchorKPFrom reads the anchor's K_P from an earlier vector file (-anchor-kp-from). It refuses
+// a file whose anchor was made from another password, other parameters or another
+// vault_salt', since that K_P would not be the one this generator would compute.
+func anchorKPFrom(path string, vsp []byte) []byte {
+	raw := must(os.ReadFile(path))
+	var doc struct {
+		VaultSaltPrime string `json:"vault_salt_prime"`
+		Hardware       struct {
+			Anchor struct {
+				Password string      `json:"password"`
+				Argon2   argonParams `json:"argon2"`
+				KP       string      `json:"K_P"`
+			} `json:"password_anchor"`
+		} `json:"hardware_slot"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		panic(err)
+	}
+	a := doc.Hardware.Anchor
+	if a.Password != passwordASCII || a.Argon2 != argonAnchor || doc.VaultSaltPrime != hx(vsp) {
+		panic("-anchor-kp-from: the file's anchor was not made from this generator's password, parameters and vault_salt'")
+	}
+	kp := must(hex.DecodeString(a.KP))
+	if len(kp) != 32 {
+		panic("-anchor-kp-from: the file's anchor K_P is not 32 bytes")
+	}
+	fmt.Fprintf(os.Stderr, "kdfvec: WARNING: the anchor's K_P (Argon2id at %d KiB) was NOT computed; it was read from %s.\n"+
+		"kdfvec: WARNING: run once without -anchor-kp-from before committing, and require the same bytes.\n", argonAnchor.MemKiB, path)
+	return kp
+}
+
+// slotRecord encodes one slot record of FORMAT §6 with this file's own few lines, not with
+// internal/format: §1's little-endian integers, R15's u16 prefixes before the label, epk,
+// slot_pubkey, mlkem_ek, mlkem_ct and credential_id, and the u32 record_len before the whole.
+// The fields are a hardware slot's (R13: salt, the Argon2 fields and slot_salt are zero; no
+// ML-KEM material; no credential ID). It returns the record and its AAD (R14: the record from
+// slot_state through wrap_nonce, then vault_id) for a wrapped_vmk computed by the caller.
+func slotRecord(epk, slotPubkey []byte, wrapped func(aad []byte) []byte) (record, aad []byte) {
+	u16 := func(n int) []byte { return binary.LittleEndian.AppendUint16(nil, uint16(n)) }
+	body := cat(
+		[]byte{1, 1, 1, 3}, // slot_state active, slot_type external ECDH, key_source YubiKey PIV, curve_id P-384 (R42)
+		recipientID,
+		binary.LittleEndian.AppendUint32(nil, 0), // flags
+		u16(len(recordLabel)), []byte(recordLabel),
+		binary.LittleEndian.AppendUint64(nil, uint64(recordCreatedAt)),
+		u16(len(epk)), epk,
+		u16(len(slotPubkey)), slotPubkey,
+		make([]byte, 32),       // salt
+		make([]byte, 4+4+1),    // argon2_m, argon2_t, argon2_p
+		make([]byte, 32),       // slot_salt
+		u16(0), u16(0), u16(0), // mlkem_ek, mlkem_ct, credential_id: empty
+		wrapNonce,
+	)
+	aad = cat(body, vaultID)
+	w := wrapped(aad)
+	if len(w) != 56 {
+		panic("wrapped_vmk must be 56 bytes")
+	}
+	body = cat(body, w)
+	record = cat(binary.LittleEndian.AppendUint32(nil, uint32(len(body))), body)
+	return record, aad
+}
+
+// sealVMK is R12: AES-256-GCM over vmk ‖ u64 vmk_generation (little-endian), opened again.
+func sealVMK(key, aad []byte) (pt, wrapped []byte) {
+	pt = make([]byte, 40)
+	copy(pt, vmk)
+	binary.LittleEndian.PutUint64(pt[32:], vmkGeneration)
+	gcm := must(cipher.NewGCM(must(aes.NewCipher(key))))
+	wrapped = gcm.Seal(nil, wrapNonce, pt, aad)
+	if len(wrapped) != 56 {
+		panic("wrapped_vmk must be 56 bytes")
+	}
+	if !bytes.Equal(must(gcm.Open(nil, wrapNonce, wrapped, aad)), pt) {
+		panic("unwrap failed")
+	}
+	return pt, wrapped
+}
+
 func main() {
+	anchorFrom := flag.String("anchor-kp-from", "", "take the anchor's K_P from this vector file instead of running Argon2id at 512 MiB")
+	flag.Parse()
+
 	inputs := H{}
 	vec := H{}
 
@@ -240,46 +342,80 @@ func main() {
 
 	infoIK := infoSlot("Enfold/v1/IK")
 	vec["info_IK"] = hx(infoIK)
-	infoEntangle := infoSlot("Enfold/v1/entangle") // 18 + 16 + 16 = 50 bytes (R2, R3)
-	vec["info_entangle"] = hx(infoEntangle)
+	// Revision 3's two hardware labels; "Enfold/v1/entangle" is retired and appears nowhere.
+	infoHWToken := infoSlot("Enfold/v1/p384/token") // 20 + 16 + 16 = 52 bytes (R2, R3)
+	vec["info_hw_token"] = hx(infoHWToken)
+	infoHWEntangle := infoSlot("Enfold/v1/p384/entangle") // 23 + 16 + 16 = 55 bytes
+	vec["info_hw_entangle"] = hx(infoHWEntangle)
 	sp := saltPrime()
 	vec["salt_prime"] = hx(sp)
 	vsp := vaultSaltPrime()
 	vec["vault_salt_prime"] = hx(vsp)
 
-	// ---- hardware slot ------------------------------------------------------------------
-	p256 := ecdh.P256()
-	skHWKey := must(p256.NewPrivateKey(skHW))
-	eskKey := must(p256.NewPrivateKey(esk))
+	// ---- hardware slot (P-384, FORMAT Revision 3) -----------------------------------------
+	p384 := ecdh.P384()
+	skHWKey := must(p384.NewPrivateKey(skHW))
+	eskKey := must(p384.NewPrivateKey(esk))
 	inputs["hw_sk"] = hx(skHW)
 	inputs["hw_esk"] = hx(esk)
 
+	// H as the token computes it and as the host would: 48 bytes, the X coordinate (R5).
+	agree := func(e *ecdh.PrivateKey) []byte {
+		fromToken := must(skHWKey.ECDH(e.PublicKey()))
+		fromHost := must(e.ECDH(skHWKey.PublicKey()))
+		if !bytes.Equal(fromToken, fromHost) || len(fromToken) != 48 {
+			panic("ECDH asymmetry or an H that is not 48 bytes")
+		}
+		return fromToken
+	}
+
+	// hw_esk_lz: hw_esk with its last two bytes replaced by the first big-endian counter whose
+	// H begins with a zero byte, so that a reader which trims leading zeros fails a vector.
+	var eskLZ []byte
+	for i := 0; i <= 0xFFFF && eskLZ == nil; i++ {
+		cand := cat(esk[:46], []byte{byte(i >> 8), byte(i)})
+		if k, err := p384.NewPrivateKey(cand); err == nil && agree(k)[0] == 0 {
+			eskLZ = cand
+		}
+	}
+	if eskLZ == nil {
+		panic("no leading-zero ephemeral key found")
+	}
+	inputs["hw_esk_lz"] = hx(eskLZ)
+
 	pkHW := skHWKey.PublicKey().Bytes()
 	epk := eskKey.PublicKey().Bytes()
-	hFromToken := must(skHWKey.ECDH(eskKey.PublicKey()))
-	hFromHost := must(eskKey.ECDH(skHWKey.PublicKey()))
-	if !bytes.Equal(hFromToken, hFromHost) {
-		panic("ECDH asymmetry")
-	}
+	hFromToken := agree(eskKey)
 	hw := H{
 		"pk_hw": hx(pkHW),
 		"epk":   hx(epk),
-		"H":     hx(hFromToken), // R5: 32-byte X coordinate
+		"H":     hx(hFromToken), // R5: 48-byte X coordinate
 	}
 
-	// (a) no entangled password: pre = H
+	// (a) no entangled password: pre = HKDF(H, ∅, info_hw_token). H is never pre itself.
+	preToken := func(h []byte) []byte { return hkdfN(h, nil, infoHWToken, 32) }
 	hw["no_password"] = H{
-		"pre": hx(hFromToken),
-		"IK":  hx(hkdfN(hFromToken, nil, infoIK, 32)),
+		"pre": hx(preToken(hFromToken)),
+		"IK":  hx(hkdfN(preToken(hFromToken), nil, infoIK, 32)),
 	}
 
 	// (b), (c), (d): the vault has an entangled password (§3.1, §18.1). K_P is Argon2id over
 	// the password alone with vault_salt' as its salt — no H, no recipient_id — and the token
-	// enters afterwards through the HKDF, IKM = H ‖ K_P in that order (R3, R5).
+	// enters afterwards through the HKDF, IKM = H ‖ K_P in that order, 80 bytes (R3, R5).
+	chain := func(h, kp []byte) (ikm, pre []byte) {
+		ikm = cat(h, kp)
+		if len(ikm) != 80 {
+			panic("entangle IKM must be 80 bytes")
+		}
+		return ikm, hkdfN(ikm, nil, infoHWEntangle, 32)
+	}
 	entangled := func(P []byte, p argonParams) (kp, ikm, pre []byte) {
-		kp = argon2id(P, vsp, p)
-		ikm = cat(hFromToken, kp)
-		pre = hkdfN(ikm, nil, infoEntangle, 32)
+		if p == argonAnchor && *anchorFrom != "" {
+			kp = anchorKPFrom(*anchorFrom, vsp)
+		} else {
+			kp = argon2id(P, vsp, p)
+		}
+		ikm, pre = chain(hFromToken, kp)
 		return
 	}
 
@@ -335,6 +471,57 @@ func main() {
 
 	// K_P at the tiny parameters is the one the secrets section below keeps (§7.6 kind 2).
 	kpTiny := argon2id(passwordBytes(passwordASCII), vsp, argonTiny)
+
+	// (e) the same token, an ephemeral key whose H begins with a zero byte: without a password
+	// and with the tiny one. A reader that strips the zero gets a 47-byte H and a 79-byte IKM,
+	// and neither pre below (R5).
+	{
+		eskLZKey := must(p384.NewPrivateKey(eskLZ))
+		hLZ := agree(eskLZKey)
+		ikm, pre := chain(hLZ, kpTiny)
+		vec["hardware_slot_lz"] = H{
+			"epk": hx(eskLZKey.PublicKey().Bytes()),
+			"H":   hx(hLZ),
+			"pre": hx(preToken(hLZ)),
+			"IK":  hx(hkdfN(preToken(hLZ), nil, infoIK, 32)),
+			"password_tiny": H{
+				"entangle_ikm": hx(ikm),
+				"pre":          hx(pre),
+				"IK":           hx(hkdfN(pre, nil, infoIK, 32)),
+			},
+		}
+	}
+
+	// (f) one complete hardware slot record (§6) and its wrap: the AAD (R14) is what binds the
+	// stored epk, since ECDH keeps only the X coordinate. Sealed under the no-password IK above.
+	{
+		ik := hkdfN(preToken(hFromToken), nil, infoIK, 32)
+		var pt []byte
+		record, aad := slotRecord(epk, pkHW, func(aad []byte) []byte {
+			var w []byte
+			pt, w = sealVMK(ik, aad)
+			return w
+		})
+		if len(record) != 402 || binary.LittleEndian.Uint32(record) != 398 || len(aad) != 358 {
+			panic("hardware_record sizes are not 402 / 398 / 358 (R18, R14)")
+		}
+		inputs["hardware_record"] = H{
+			"slot_state": 1,
+			"slot_type":  1,
+			"key_source": 1,
+			"curve_id":   3,
+			"flags":      0,
+			"label":      hx([]byte(recordLabel)),
+			"created_at": recordCreatedAt,
+		}
+		vec["hardware_record"] = H{
+			"IK":          hx(ik),
+			"plaintext":   hx(pt),
+			"aad":         hx(aad),
+			"wrapped_vmk": hx(record[len(record)-56:]),
+			"record":      hx(record),
+		}
+	}
 
 	// ---- hybrid slots (recovery, standalone password) ------------------------------------
 	x25519 := ecdh.X25519()
@@ -458,23 +645,14 @@ func main() {
 	}
 
 	// ---- wrapped_vmk (R12) ---------------------------------------------------------------
+	//
+	// Under the literal wrap_ik, no longer under the hardware chain's IK (Revision 3): the
+	// vector keeps its bytes, and hardware_record above pins the hardware IK's own wrap.
 	{
-		ik := hkdfN(hFromToken, nil, infoIK, 32) // the no-password hardware IK
-		pt := make([]byte, 40)
-		copy(pt, vmk)
-		binary.LittleEndian.PutUint64(pt[32:], vmkGeneration)
-		block := must(aes.NewCipher(ik))
-		gcm := must(cipher.NewGCM(block))
-		wrapped := gcm.Seal(nil, wrapNonce, pt, wrapAAD)
-		if len(wrapped) != 56 {
-			panic("wrapped_vmk must be 56 bytes")
-		}
-		back := must(gcm.Open(nil, wrapNonce, wrapped, wrapAAD))
-		if !bytes.Equal(back, pt) {
-			panic("unwrap failed")
-		}
+		inputs["wrap_ik"] = hx(wrapIK)
+		pt, wrapped := sealVMK(wrapIK, wrapAAD)
 		vec["wrapped_vmk"] = H{
-			"IK":          hx(ik),
+			"IK":          hx(wrapIK),
 			"plaintext":   hx(pt),
 			"nonce":       hx(wrapNonce),
 			"aad":         hx(wrapAAD),
@@ -485,9 +663,9 @@ func main() {
 	inputs["password_ascii"] = passwordASCII
 	inputs["password_nfd_input"] = passwordNFD
 	inputs["password_nfc_input"] = passwordNFC
-	inputs["_note"] = "Inputs only. Implement docs/FORMAT.md §3 (including §3.1's K_P) + §3.3 and the secrets section of §7.6, and emit the same keys as kdf-vectors.json. argon2_salt is the standalone password slot's alone (R13); entangle_salt is the vault's, the salt of K_P. The three secrets records are: kind 1 keyed by recipient_id over recovery_R padded to 32; kind 2 over K_P at argon2_tiny with an all-zero id; kind 3 over vmk with vmk_generation little-endian in bytes 0-7 of its id. All three are sealed under KWK_secrets, each with its own nonce (secret_nonce_escrow, secret_nonce_entangled, secret_nonce_history)."
+	inputs["_note"] = "Inputs only. Implement docs/FORMAT.md §3 (including §3.1's K_P) + §3.3, the slot record of §6 with R14's AAD and R42, and the secrets section of §7.6, and emit the same keys as kdf-vectors.json. argon2_salt is the standalone password slot's alone (R13); entangle_salt is the vault's, the salt of K_P. The hardware slot is P-384 (Revision 3): hw_sk is the token's 48-byte scalar, hw_esk and hw_esk_lz two ephemeral scalars (hw_esk_lz gives an H that begins with a zero byte), all big-endian (R5). Its password cases: password_tiny is password_ascii at argon2_tiny, password_nfc the NFC form of password_nfd_input at argon2_tiny, password_anchor password_ascii at argon2_anchor; hardware_slot_lz uses hw_esk_lz and the tiny case's K_P. hardware_record holds the record vector's own fields; its recipient_id, wrap_nonce, vmk and vmk_generation are the ones above, its epk and slot_pubkey the public keys of hw_esk and hw_sk, and it is sealed under the hardware slot's no-password IK. wrap_ik is the literal key of the wrapped_vmk vector, over wrap_aad. The three secrets records are: kind 1 keyed by recipient_id over recovery_R padded to 32; kind 2 over K_P at argon2_tiny with an all-zero id; kind 3 over vmk with vmk_generation little-endian in bytes 0-7 of its id. All three are sealed under KWK_secrets, each with its own nonce (secret_nonce_escrow, secret_nonce_entangled, secret_nonce_history)."
 
-	vec["_spec"] = "docs/FORMAT.md §3 and §3.1, rules R1–R13 in §3.3 (R7 retired in Revision 2), the secrets records of §7.6 with R22's AAD"
+	vec["_spec"] = "docs/FORMAT.md §3 and §3.1, rules R1–R13 in §3.3 (R7 retired in Revision 2), the slot record of §6 with R14's AAD and R42 (Revision 3: the hardware slot on P-384), the secrets records of §7.6 with R22's AAD"
 	vec["inputs"] = inputs
 
 	write := func(path string, v any) {

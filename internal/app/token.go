@@ -34,8 +34,21 @@ type Card interface {
 	Keys() ([]KeyInfo, error)
 	Inspect(slot Slot) (KeyInfo, error)
 	FirstEmptySlot() (Slot, error)
+	// DeletesKeys: the card's firmware can delete one key from a slot
+	// (YubiKey 5.7 or later), which Yubico Authenticator offers; read when
+	// the card was opened, with no PIN. Enfold itself never deletes a key:
+	// the fact only chooses which words a full card is refused with
+	// (Amendment A of FORMAT Revision 3, ruled 2026-12-07).
+	DeletesKeys() bool
 	ProtectedManagementKey(pin string) ([]byte, error)
 	Generate(mgmtKey []byte, o GenerateOptions) (KeyInfo, error)
+	// GenerateWithFactoryKey is Generate with the factory management key,
+	// which only the adapter names (the core does not import internal/piv,
+	// and the key reaches no log line, no error and no bound call). The
+	// call is the try: a YubiKey has no way to test a management key alone,
+	// and a refused key (ErrTokenManagementKey) has written nothing (FORMAT
+	// Revision 3, the owner's ruling 5 a of 2026-12-07).
+	GenerateWithFactoryKey(o GenerateOptions) (KeyInfo, error)
 	// Token binds the slot holding pub to a Prompter; the result is what the
 	// keystore's HardwareCredential takes.
 	Token(pub []byte, p Prompter) (keystore.Token, error)
@@ -61,9 +74,20 @@ func (s Slot) String() string { return fmt.Sprintf("%02x", uint8(s)) }
 
 // KeyInfo describes what a slot holds, as the core needs it.
 type KeyInfo struct {
-	Slot        Slot
-	PublicKey   []byte // 65 bytes for a P-256 key; nil otherwise
-	Usable      bool
+	Slot Slot
+	// PublicKey is the 97-byte uncompressed point of a P-384 key, the one
+	// curve of the hardware slot (FORMAT R42); nil for every other key, a
+	// P-256 key included, so that such a key never matches a slot.
+	PublicKey []byte
+	// Usable: the key may unlock (piv.KeyInfo.Usable): P-384, touch always,
+	// PIN once or always.
+	Usable bool
+	// Adoptable: Usable, and generated on the YubiKey by its own report
+	// (piv.KeyInfo.Adoptable). Only such a key is taken for a new unlock
+	// method without being made by this unlock (FORMAT Revision 3, the
+	// owner's ruling 3 a of 2026-12-07): an imported key may be known to
+	// somebody else.
+	Adoptable   bool
 	WhyNot      string
 	Certificate bool
 	Algorithm   string
@@ -127,4 +151,14 @@ var (
 	ErrTokenManagementKey  = errors.New("token: management key refused")
 	ErrTokenCancelled      = errors.New("token: cancelled")
 	ErrTokenClosed         = errors.New("token: closed")
+	// ErrTokenCannotMake: the card refused GENERATE itself, after the
+	// management key was accepted (piv.ErrCannotGenerate): nothing was made.
+	ErrTokenCannotMake = errors.New("token: the card cannot make the key")
+	// ErrTokenGeneratedUnusable: a key was made and reads back as one Enfold
+	// may not adopt (piv.ErrGeneratedUnusable). Generate returns the key's
+	// KeyInfo beside it: the key stays in its slot.
+	ErrTokenGeneratedUnusable = errors.New("token: the key made reads back as one Enfold may not use")
+	// ErrTokenBadAnswer: the card answered a key agreement with something
+	// other than 48 bytes (piv.ErrBadAnswer, FORMAT R5).
+	ErrTokenBadAnswer = errors.New("token: the key agreement's answer is not 48 bytes")
 )

@@ -31,12 +31,15 @@
 // Never: PIV reset, PIN or PUK changes, unblocking, management-key changes,
 // certificate or key import. They are not wrapped and cannot be reached. A
 // slot that holds a key or a certificate is never overwritten unless the
-// caller names that slot with Overwrite. No PIN is ever tried by the
-// package; each comes from the caller's Prompter, one attempt per
-// operation, and the retries are read and shown first. Keys the package
-// generates have touch policy always; keys it reuses must have it too
-// (KeyInfo.Usable): the card never releases a key without the user's hand
-// on it.
+// caller names that slot with Overwrite, which the app never does, and
+// nothing in the package deletes a key (ruled 2026-12-07). No PIN is ever
+// tried by the package; each comes from the caller's Prompter, one attempt
+// per operation, and the retries are read and shown first. Keys the package
+// generates are P-384 with touch policy always (FORMAT Revision 3); keys it
+// uses must be P-384 with that policy too (KeyInfo.Usable), and a key an
+// enrolment adopts must also have been generated on the token
+// (KeyInfo.Adoptable): the card never releases a key without the user's
+// hand on it.
 //
 // # The ceremony
 //
@@ -81,7 +84,6 @@
 // error mapping. What only the hardware can show — piv-go's 9b traffic,
 // management-key algorithm detection, the real PC/SC and status-word
 // texts, attestation against Yubico's roots, the reset — is covered by the
-// tests behind ENFOLD_PIV_HW=1, which are read-only unless
-// ENFOLD_PIV_HW_WRITE=1 also allows one generation into an empty 9d, and
-// by tools/pivtool for the steps that need the user's PIN.
+// tests behind ENFOLD_PIV_HW=1, which are read-only, and by tools/pivtool
+// for the steps that need the user's PIN.
 package piv

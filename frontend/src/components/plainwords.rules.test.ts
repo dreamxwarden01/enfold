@@ -6,7 +6,8 @@
 import { describe, expect, it } from "vitest";
 import { openOf, surfaces, tipStrings } from "./plainwords.kit";
 import type { Seen } from "./plainwords.kit";
-import { ceremonyCopy, commandCopy, switchCopy } from "../lib/strings";
+import { ceremonyCopy, commandCopy, stepText, switchCopy } from "../lib/strings";
+import { CeremonyStep } from "../lib/api";
 
 const all = surfaces();
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}' -]+/gu, " ").replace(/\s+/g, " ").trim();
@@ -67,6 +68,16 @@ function twice(act: string, parts: (Said & { role?: string })[]): string[] {
 }
 
 const of = (key: string) => all.filter((s) => s.surface === key);
+// One act's states of a surface several acts draw (FORMAT Revision 3's
+// PIN step and refusals), by the act its state names first.
+const ofAct = (key: string, act: string) => of(key).filter((s) => s.state.startsWith(act));
+
+// The management key's step, which can follow a refused YubiKey in the
+// same act (Switch to a YubiKey…: Use another YubiKey, then a YubiKey with
+// no PIN-protected management key that refuses the factory one), so the
+// no-free-slot sentences may share no run of 4 words with it (Amendment A
+// of FORMAT Revision 3: the lead's "This YubiKey has no free slot" did).
+const mgmtStep = [stepText(CeremonyStep.StepManagementKey).body, ceremonyCopy.managementKeyField].map((t) => ({ where: "ceremony: management key: lead", text: t, role: "lead" }));
 
 describe("rule 4, once per act: no run of 4 words said twice across an act's form, its ceremony, its Done view and its page's greyed titles", () => {
   const titles = [...new Set(of("vault-titles").flatMap((s) => s.greyed))].map((t) => ({ where: "titles: page: title", text: t, role: "title" }));
@@ -81,6 +92,11 @@ describe("rule 4, once per act: no run of 4 words said twice across an act's for
         ...[switchCopy.proveLead, switchCopy.proveSame, switchCopy.proveNew, switchCopy.chooseLead].map((t) => ({ where: "ceremony: step: lead", text: t, role: "lead" })),
         ...linesOf(of("cer-done-switch"), "done"),
         ...titles,
+        // FORMAT Revision 3: the new YubiKey's PIN, its refusals, the
+        // management key that can follow another YubiKey.
+        ...linesOf(ofAct("cer-pin", "Switch"), "pin"),
+        ...linesOf(ofAct("cer-refused", "Switch"), "refused"),
+        ...mgmtStep,
       ],
     ],
     ["replace recovery keys", [...linesOf(of("replace-keys"), "form"), ...[ceremonyCopy.recoveryKey].map((t) => ({ where: "ceremony: step: lead", text: t, role: "lead" })), ...linesOf(of("cer-done-replace"), "done"), ...titles]],
@@ -91,6 +107,11 @@ describe("rule 4, once per act: no run of 4 words said twice across an act's for
     ["replace the vault with a copy", linesOf(of("import-replace"), "form")],
     ["rebuild the vault", linesOf(of("lock-rebuild"), "form")],
     ["show a recovery key", [...linesOf(of("reveal-keep"), "form"), ...linesOf(of("reveal-new"), "form")]],
+    // FORMAT Revision 3 (ruled 2026-12-07): the acts that make a key on a
+    // YubiKey, each with its PIN's step, its refusals and the management
+    // key's step.
+    ["add a YubiKey", [...linesOf(of("add-method"), "form"), ...linesOf(ofAct("cer-pin", "Add"), "pin"), ...linesOf(ofAct("cer-refused", "Add"), "refused"), ...mgmtStep, ...titles]],
+    ["create a vault", [...linesOf(of("lock-pin"), "pin"), ...linesOf(of("lock-failed"), "failed"), ...mgmtStep]],
   ];
   for (const [act, parts] of acts) {
     it(act, () => {

@@ -13,20 +13,23 @@ import (
 	"github.com/dreamxwarden01/enfold/internal/kdf"
 )
 
-// Token is a P-256 key held elsewhere — a YubiKey's PIV slot, a phone's
-// secure element — seen through the one operation the hardware slot needs.
-// The PIV layer implements it; tests use a software key.
+// Token is a P-384 key held elsewhere — a YubiKey's PIV slot — seen through
+// the one operation the hardware slot needs (FORMAT Revision 3, R42: a
+// slot_type 1 record is on P-384 whatever its key_source). The PIV layer
+// implements it; tests use a software key.
 type Token interface {
-	// PublicKey is the token's key in uncompressed X9.62 form (65 bytes). It
+	// PublicKey is the token's key in uncompressed X9.62 form (97 bytes). It
 	// is what a slot record stores as slot_pubkey and what an unlock matches
 	// on.
 	PublicKey() []byte
-	// ECDH returns the 32-byte X coordinate of the shared point with epk, an
-	// uncompressed P-256 point the caller has already validated. On a token
-	// this is where the PIN and touch happen; the keystore calls it once per
-	// unlock, from one goroutine, and passes its error through unchanged.
-	// A Token may stop working once whoever made it closes the connection
-	// behind it.
+	// ECDH returns the 48-byte big-endian X coordinate of the shared point
+	// with epk, leading zero bytes kept (R5), for epk an uncompressed P-384
+	// point (97 bytes) the caller has already validated. An answer of any
+	// other length is refused by the keystore, never padded or trimmed. On a
+	// token this is where the PIN and touch happen; the keystore calls it
+	// once per unlock, from one goroutine, and passes its error through
+	// unchanged. A Token may stop working once whoever made it closes the
+	// connection behind it.
 	ECDH(epk []byte) ([]byte, error)
 }
 
@@ -305,10 +308,13 @@ func newRecord(spec SlotSpec, vaultID [16]byte, kp *[32]byte, vmk [32]byte, gen 
 		return s, wrapHybrid(&s, kdf.HybridPassword, vaultID, vmk, gen)
 
 	case HardwareSlot:
-		if _, err := ecdh.P256().NewPublicKey(sp.PublicKey); err != nil {
+		// R42: a hardware record is on P-384, so the token's key must be a
+		// P-384 point; a P-256 key, Revision 2's, is refused here, before
+		// any derivation.
+		if _, err := ecdh.P384().NewPublicKey(sp.PublicKey); err != nil {
 			return s, fmt.Errorf("%w: token public key: %v", ErrParams, err)
 		}
-		s.Type, s.Curve, s.Label = format.SlotExternalECDH, format.CurveP256, sp.Label
+		s.Type, s.Curve, s.Label = format.SlotExternalECDH, format.CurveP384, sp.Label
 		s.KeySource = sp.Source
 		if s.KeySource == 0 {
 			s.KeySource = format.KeySourceYubiKeyPIV
@@ -408,18 +414,18 @@ func wrapHybrid(s *format.SlotRecord, kind kdf.HybridKind, vaultID [16]byte, vmk
 }
 
 // wrapHardware wraps vmk into a hardware slot from the token's public key:
-// a fresh ephemeral P-256 pair, ECDH against slot_pubkey, then the
-// token-only or entangled derivation. kp is the vault's K_P, nil while the
-// header's entangle is 0. No token need be present and no password typed,
-// which is what makes enrolment, the switch and every rotation offline
-// (§18.1). The record is changed only once everything succeeded, so a refused
-// re-wrap leaves the slot exactly as it was (§8).
+// a fresh ephemeral P-384 pair, ECDH against slot_pubkey (48 bytes, R5), then
+// the token-only or entangled derivation. kp is the vault's K_P, nil while
+// the header's entangle is 0. No token need be present and no password
+// typed, which is what makes enrolment, the switch and every rotation
+// offline (§18.1). The record is changed only once everything succeeded, so
+// a refused re-wrap leaves the slot exactly as it was (§8).
 func wrapHardware(s *format.SlotRecord, kp *[32]byte, vaultID [16]byte, vmk [32]byte, gen uint64) error {
-	pub, err := ecdh.P256().NewPublicKey(s.SlotPubkey)
+	pub, err := ecdh.P384().NewPublicKey(s.SlotPubkey)
 	if err != nil {
 		return corrupt("slot_pubkey: %v", err)
 	}
-	e, err := ecdh.P256().GenerateKey(rand.Reader)
+	e, err := ecdh.P384().GenerateKey(rand.Reader)
 	if err != nil {
 		return err
 	}
@@ -444,14 +450,18 @@ func wrapHardware(s *format.SlotRecord, kp *[32]byte, vaultID [16]byte, vmk [32]
 	return nil
 }
 
-// hardwarePre is the hardware slot's pre for shared secret h: pre = H while
-// kp is nil, else HKDF(H ‖ K_P, …) (§3.1, R3, R5). Which one is decided by the
-// caller from the slot region header, never from the record: the record's own
-// salt and Argon2 fields are zero on a hardware slot since Revision 2 and are
-// never read (R13, R24).
+// hardwarePre is the hardware slot's pre for the 48-byte shared secret h:
+// HKDF(H, …"Enfold/v1/p384/token"…) while kp is nil, else HKDF(H ‖ K_P,
+// …"Enfold/v1/p384/entangle"…) (§3.1, R3, R5). Both branches bind vault_id
+// and the record's recipient_id in the info string, since Revision 3 H is
+// never pre itself. Which branch is decided by the caller from the slot
+// region header, never from the record: the record's own salt and Argon2
+// fields are zero on a hardware slot since Revision 2 and are never read
+// (R13, R24). An h of any other length than kdf.HardwareHSize is
+// kdf.ErrKeySize.
 func hardwarePre(s *format.SlotRecord, h []byte, kp *[32]byte, vaultID [16]byte) ([32]byte, error) {
 	if kp == nil {
-		return kdf.HardwarePreToken(h)
+		return kdf.HardwarePreToken(h, vaultID, s.RecipientID)
 	}
 	return kdf.HardwarePreEntangled(h, *kp, vaultID, s.RecipientID)
 }
@@ -529,8 +539,9 @@ func openSlot(s *format.SlotRecord, c Credential, kp *[32]byte, vaultID [16]byte
 		}
 		// Trap 2: the epk comes from the file; validate it before it reaches
 		// the token. format.SlotRecord.Validate did so on decode; do it here
-		// too, so this function cannot be reached with an unvalidated point.
-		if _, err := ecdh.P256().NewPublicKey(s.EPK); err != nil {
+		// too, so this function cannot be reached with an unvalidated point
+		// (R42: check (3) runs again on epk immediately before the token).
+		if _, err := ecdh.P384().NewPublicKey(s.EPK); err != nil {
 			return zero, 0, corrupt("epk: %v", err)
 		}
 		h, err := cr.Token.ECDH(s.EPK)

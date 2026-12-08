@@ -87,6 +87,22 @@ var (
 	ErrResetFailed = errors.New("piv: card released but still PIN-verified")
 	// ErrParams: an argument the package refuses.
 	ErrParams = errors.New("piv: invalid parameters")
+	// ErrCannotGenerate: the card refused GENERATE itself, with a status
+	// word that is not a security status (not 6982, 6983 or 63xx), after
+	// the management key was accepted: a token that cannot make the key
+	// this package asks for (a firmware without P-384, for one). Nothing was
+	// made. Never a management-key or a transport failure, which keep their
+	// own errors.
+	ErrCannotGenerate = errors.New("piv: the token cannot generate this key")
+	// ErrGeneratedUnusable: Generate made a key, and the key reads back as
+	// one the package may not adopt (KeyInfo.Adoptable). Generate returns
+	// the key's KeyInfo with it, because the key exists and stays in its
+	// slot: the caller remembers it and never makes a second one over it.
+	ErrGeneratedUnusable = errors.New("piv: the generated key reads back as one this program may not use")
+	// ErrBadAnswer: the token answered a key agreement with something other
+	// than the 48-byte X coordinate (FORMAT R5). It is refused, never padded
+	// and never trimmed; the answer is zeroed.
+	ErrBadAnswer = errors.New("piv: the token's key agreement answer is not 48 bytes")
 )
 
 // PINError: the PIN was wrong. Retries is what remains before the PIN

@@ -58,7 +58,7 @@ func TestHWReadOnly(t *testing.T) {
 		}
 		for _, k := range keys {
 			t.Logf("slot %s: %s pin=%s touch=%s origin=%s cert=%v usable=%v %s", k.Slot, k.Algorithm, k.PINPolicy, k.TouchPolicy, k.Origin, k.Certificate, k.Usable(), k.WhyNotUsable())
-			if k.Algorithm == AlgorithmP256 {
+			if k.Algorithm == AlgorithmP384 {
 				found, err := c.Find(k.PublicKey)
 				if err != nil || found.Slot != k.Slot {
 					t.Errorf("find %s: %+v %v", k.Slot, found, err)

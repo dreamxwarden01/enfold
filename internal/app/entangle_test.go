@@ -6,6 +6,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -296,6 +297,55 @@ func TestAWrongVaultPasswordIsAskedAgainWithoutTheKey(t *testing.T) {
 	}
 	if card.verifyCount() != 1 {
 		t.Fatalf("VERIFYs in one unlock with two wrong passwords: %d", card.verifyCount())
+	}
+}
+
+// The kept touch's deadline ends the act in the hold that decides it (the
+// outside audit's second pass, 2026-12-08): by the time the deadline says
+// its line, which it says after releasing the state mutex, the ceremony is
+// already cancelled, so nothing of the act — a GENERATE's commit point
+// above all — can pass between the decision and the cancel. With the
+// cancel made in a second hold after the line, as it was, this fails.
+func TestTheKeptTouchsDeadlineCancelsInTheHoldThatDecides(t *testing.T) {
+	h, _, _ := entangledHarness(t, "the vault password")
+	h.rec.reset()
+	if e := h.c.BeginUnlock(MethodToken); e != nil {
+		t.Fatal(e)
+	}
+	pin := h.rec.waitCeremony(t, StepPIN, true)
+	h.c.SubmitSecret("pin", pin.PromptID, "123456")
+	pw := h.rec.waitCeremony(t, StepPassword, true)
+	h.c.SubmitSecret("password", pw.PromptID, "not the vault password")
+	h.rec.waitFor(t, EventVaultCeremony, func(x any) bool {
+		s, ok := x.(CeremonyState)
+		return ok && s.Step == StepPassword && s.PromptID != "" && s.PromptID != pw.PromptID
+	})
+	att := h.attempt()
+	if att == nil {
+		t.Fatal("no attempt stands at the second password prompt")
+	}
+	h.c.mu.Lock()
+	owner := att.owner
+	h.c.mu.Unlock()
+	if owner == nil {
+		t.Fatal("the attempt has no ceremony")
+	}
+	var said, cancelled atomic.Bool
+	h.atLog(func(line string) {
+		if strings.Contains(line, "the password was not given within") {
+			said.Store(true)
+			cancelled.Store(owner.ctx.Err() != nil)
+		}
+	})
+	h.clk.Advance(tokenCacheLife + time.Second)
+	h.rec.waitState(t, StateLocked)
+	h.waitStatus(func(s VaultStatus) bool { return s.Note == CodePasswordDeadline && !s.PendingTouch })
+	h.atLog(nil)
+	if !said.Load() {
+		t.Fatal("the deadline did not say its line")
+	}
+	if !cancelled.Load() {
+		t.Fatal("the deadline said its line before the ceremony was cancelled: the decision and the cancel are two holds")
 	}
 }
 

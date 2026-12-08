@@ -490,17 +490,29 @@ next acts until it is cleared with {"switchPlay": null}:
     "wrongPassword": true   the first password is refused (vault.auth) and
                             asked again on the same step
     "generate": true        a key is made on the YubiKey after its PIN, so
-                            every state after it carries generated, and a
-                            Cancel from there ends on the end that says so
+                            the PIN carries willGenerate (the made-key line
+                            under its lead, FORMAT Revision 3), every state
+                            after it carries generated, and a Cancel from
+                            there ends on the end that says so
     "card": "blocked"       the new YubiKey's PIN is blocked: the act stands
                             at Blocked with token.pin_blocked and the prompt
                             "another"; Use another YubiKey waits for that
                             YubiKey to leave (the swap naming it), then the
                             next one passes
-    "card": "proof" | "full" | "not_usable"
+    "card": "proof" | "not_usable"
                             the same at Failed with token.proof (after a key
-                            was made and touched), token.no_empty_slot or
-                            token.not_usable
+                            was made and touched) or token.not_usable
+    "card": "full" | "full_fixed"
+                            a YubiKey with no free slot of 9d and 82 to 95:
+                            refused as it is read, before any PIN (Amendment
+                            A of FORMAT Revision 3, keys.go keyToEnroll), at
+                            Failed with token.no_empty_slot (firmware 5.7 or
+                            later) or token.no_empty_slot_fixed (older)
+    "card": "cannot_make" | "unusable"
+                            the PIN asked with willGenerate, then the
+                            YubiKey refuses to make the key, or makes one
+                            that reads back unusable (generated: the key
+                            stays), at Failed with token.cannot_make
     "touch": "timeout"      the YubiKey stops waiting at its touch: Failed
                             with token.touch, nothing committed (with
                             "generate", the key made is left on the card)
@@ -554,7 +566,25 @@ refuses it (keys.go RevealRecoveryKey; a showing is a protector's, DESIGN
 "reveal" over Show recovery key...). "five_recovery" among VAULT_SHAPES is a YubiKey and five
 recovery keys, for the lock screen's list of IDs (lock the vault, then
 POST /mock/preview {"name": "recovery"}); "unnamed_recovery" a vault
-whose second recovery key was added with no name."""
+whose second recovery key was added with no name.
+
+FORMAT Revision 3 (ruled 2026-12-07). Enfold makes its own key on a
+YubiKey only where it adopts none, and says so under the PIN's lead while
+the core's CeremonyState.willGenerate is set: the PIN of a create's and a
+setup's YubiKey here (create_pin_make; the lock scenes, which make a key)
+and of the dialogs' new YubiKey (new_pin_make; the switch's "generate").
+willGenerate rides only that PIN, as the core clears it once the key is
+made; create_pin and new_pin are a key adopted, with no line. The
+refusals: a YubiKey with no free slot, told by its firmware (refused before
+any PIN), and one that cannot make the key, in a dialog (DIALOG_SCENES
+full, full_fixed, cannot_make: an Add a YubiKey ends there; the switch's
+knobs above offer Use another YubiKey) and on the lock screen (create_full,
+create_full_fixed, create_cannot_make, a create parked at Failed). The
+factory management key's notice: POST /mock/preview {"name": "factoryKey"}
+raises token.factory_management_key as the core does when an act that made
+a key with it ends well - the status's warning and the vault.warning event -
+and it stands among the vault's notices until Vault.Lock drops it (session.go
+lockLocked); {"name": "factoryKey", "off": true} drops it."""
 import json, os, re, secrets, sys, threading, time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
@@ -796,7 +826,27 @@ PREVIEW_OPS = {
     "lock": lambda body: lock_scene(body),
     "ops": lambda body: two_ops(body),
     "vaultShape": lambda body: stage_vault_shape(body.get("shape", "password")),
+    "factoryKey": lambda body: factory_key_notice(body),
 }
+
+
+FACTORY_KEY = "token.factory_management_key"
+
+
+def factory_key_notice(body):
+    """POST /mock/preview {"name": "factoryKey"}: the notice the core raises
+    when an act that made a key with the factory management key ends well
+    (FORMAT Revision 3, the owner's ruling 5 a; ceremony.go finish): the
+    status's warning and the vault.warning event, so the page shows it as
+    it arrives and then among the vault's standing notices. {"off": true}
+    drops it; Vault.Lock drops it too, as the core's lockLocked does."""
+    v = state["vault"]
+    rest = [w for w in v.get("warnings") or [] if w != FACTORY_KEY]
+    v["warnings"] = rest if body.get("off") else rest + [FACTORY_KEY]
+    emit_status()
+    if not body.get("off"):
+        emit("vault.warning", {"code": FACTORY_KEY})
+    return {"warnings": v["warnings"]}
 
 PREVIEWS = {
     "pin": {
@@ -914,7 +964,14 @@ PREVIEWS.update({
 #   damaged / damaged_no_copy  the file is there and is not a vault, with
 #             and without the copy a replacement kept
 #   create_pin / create_touch  a create's YubiKey after its wait, at first
-#             run: no step line, the header *Creating*
+#             run: no step line, the header *Creating*; create_pin is a key
+#             already on the YubiKey adopted, so no made-key line
+#   create_pin_make  the same PIN while Enfold is about to make its key on
+#             the YubiKey (willGenerate): the made-key line under the lead
+#             (FORMAT Revision 3, the owner's ruling 4)
+#   create_full / create_full_fixed / create_cannot_make  a create's YubiKey
+#             refused, parked at Failed until Start again or Cancel: no free
+#             slot by its firmware (Amendment A), or no key it can make
 #   setup_recovery  Finish setting up's recovery key, asked first
 _AT_REST = {"state": "locked", "ceremony": None, "note": "", "pendingTouch": False, "setupNeeded": False,
             "missingPath": "", "damaged": False, "retiredCopies": 0, "retiredPath": "",
@@ -939,6 +996,12 @@ PREVIEWS.update({
     "create_pin": {"state": "unlocking", "ceremony": _cer(
         "pin", kind="create", method="", promptId="pin-c", retries=3, retriesKnown=True)},
     "create_touch": {"state": "unlocking", "ceremony": _cer("touch", kind="create", method="", pinAsked=True, n=1)},
+    "create_pin_make": {"state": "unlocking", "ceremony": _cer(
+        "pin", kind="create", method="", promptId="pin-m", retries=3, retriesKnown=True, willGenerate=True)},
+    "create_full": {"state": "unlocking", "ceremony": _cer("failed", kind="create", method="", error="token.no_empty_slot")},
+    "create_full_fixed": {"state": "unlocking", "ceremony": _cer("failed", kind="create", method="", error="token.no_empty_slot_fixed")},
+    "create_cannot_make": {"state": "unlocking", "ceremony": _cer(
+        "failed", kind="create", method="", pinAsked=True, error="token.cannot_make")},
     "setup_recovery": {"state": "unlocking", "setupNeeded": True, "ceremony": _cer(
         "recovery", kind="setup", method="recovery", promptId="rk-s", slotLabel="")},
 })
@@ -2304,6 +2367,9 @@ def lock_vault(args=None):
         end_act()
         v.update({"state": "locked", "locksAt": 0, "absoluteAt": 0, "idleEffectiveMinutes": 0, "absoluteEffectiveMinutes": 0,
                   "tampered": False, "tamperedReason": ""})
+        # The factory management key's notice stands until the lock
+        # (session.go lockLocked, FORMAT Revision 3).
+        v["warnings"] = [w for w in v.get("warnings") or [] if w != FACTORY_KEY]
         emit_status()
     return None
 
@@ -2688,7 +2754,9 @@ def emit_status():
 # meets the shape the app sends it.
 OMIT_EMPTY = ("phase", "without", "backupError", "retireError", "retireRemnant", "oldIds", "newIds", "after",
               # Switch to a YubiKey...'s two (types.go, omitempty).
-              "keepPassword", "generated")
+              "keepPassword", "generated",
+              # FORMAT Revision 3's (types.go, omitempty).
+              "willGenerate")
 
 
 def ceremony_event(kind, step, **extra):
@@ -2703,7 +2771,10 @@ def ceremony_event(kind, step, **extra):
          # the act left (After).
          "rekey": False, "phase": "", "without": "", "backedUp": False, "backupError": "", "retireError": "",
          "retireRemnant": False, "keepIndex": 0, "keepCount": 0, "oldIds": [], "newIds": [], "after": None,
-         "keepPassword": False, "generated": False}
+         "keepPassword": False, "generated": False,
+         # FORMAT Revision 3: Enfold is about to make a key on the YubiKey
+         # read (types.go WillGenerate), the PIN's made-key line.
+         "willGenerate": False}
     c.update(extra)
     for k in OMIT_EMPTY:
         if not c[k]:
@@ -3005,7 +3076,16 @@ def begin_unlock(args):
 #   deriving   still green, the rings held at half: "Checking that..."
 #   swap       an enrolment's swap: the proving YubiKey to come out
 #   new_key    an enrolment's second half: "Now insert the new YubiKey"
-#   new_pin    the new YubiKey's PIN, alone, on the second half's line
+#   new_pin    the new YubiKey's PIN, alone, on the second half's line: a
+#              key already on it adopted, so no made-key line
+#   new_pin_make  the same while Enfold is about to make its key on it
+#              (willGenerate): the made-key line under the lead (FORMAT
+#              Revision 3, the owner's ruling 4)
+#   full / full_fixed  the new YubiKey has no free slot, firmware 5.7 or
+#              later / older: refused as it is read, nothing asked
+#              (Amendment A); an Add a YubiKey ends there, Close
+#   cannot_make  the new YubiKey's PIN with the line, then the YubiKey
+#              refuses to make the key (token.cannot_make), Close
 #   already    a YubiKey that already unlocks the vault inserted as the new
 #              one - the proving one put back after it was pulled - waited
 #              out with nothing asked of it (keys.go enrollOnce; ruled
@@ -3086,6 +3166,15 @@ DIALOG_SCENES = {
     "swap": _SWAPPED,
     "new_key": _NEW,
     "new_pin": _NEW + [("pin", {"promptId": "dpin-n", "retries": 3, "retriesKnown": True, "slotLabel": _NEW_KEY})],
+    # FORMAT Revision 3: the new YubiKey about to be given Enfold's key, and
+    # its refusals (keys.go keyToEnroll).
+    "new_pin_make": _NEW + [("pin", {"promptId": "dpin-m", "retries": 3, "retriesKnown": True, "slotLabel": _NEW_KEY, "willGenerate": True})],
+    "full": _NEW + [("releasing", {"slotLabel": _NEW_KEY}), ("failed", {"error": "token.no_empty_slot", "slotLabel": _NEW_KEY})],
+    "full_fixed": _NEW + [("releasing", {"slotLabel": _NEW_KEY}), ("failed", {"error": "token.no_empty_slot_fixed", "slotLabel": _NEW_KEY})],
+    "cannot_make": _NEW + [("pin", {"promptId": "dpin-m", "retries": 3, "retriesKnown": True, "slotLabel": _NEW_KEY, "willGenerate": True}),
+                           ("deriving", {"slotLabel": _NEW_KEY, "pinAsked": True}),
+                           ("releasing", {"slotLabel": _NEW_KEY, "pinAsked": True}),
+                           ("failed", {"error": "token.cannot_make", "slotLabel": _NEW_KEY, "pinAsked": True})],
     "already": _NEW + _already("YubiKey 5C \u2014 desk"),
     "already_other": _NEW + _already("YubiKey 5 NFC \u2014 travel"),
     "already_pin": _NEW + _already("YubiKey 5C \u2014 desk") + _OUT + [("pin", {"promptId": "dpin-n", "retries": 3, "retriesKnown": True, "slotLabel": _NEW_KEY})],
@@ -3342,15 +3431,15 @@ _C_SLOT = {"slotLabel": "YubiKey 5C \u2014 desk"}
 _CREATE_TOUCHED = [("waiting_for_key", {"readerCount": 0}),
                    ("swap_key", {"insertLabel": "the key to enroll"}),
                    ("waiting_for_key", {"readerCount": 0}),
-                   ("pin", dict(_C_SLOT, promptId="lpin-c", retries=3, retriesKnown=True)),
-                   ("deriving", dict(_C_SLOT, pinAsked=True)),
+                   ("pin", dict(_C_SLOT, promptId="lpin-c", retries=3, retriesKnown=True, willGenerate=True)),
+                   ("deriving", dict(_C_SLOT, pinAsked=True, generated=True)),
                    ("touch", dict(_C_SLOT, pinAsked=True, n=1)),
                    ("deriving", dict(_C_SLOT, pinAsked=True, n=1))]
 _SETUP_TOUCHED = [("recovery", {"method": "recovery", "promptId": "lrk-s", "slotLabel": ""}),
                   ("deriving", {"method": "recovery", "slotLabel": ""}),
                   ("swap_key", {"method": "recovery", "insertLabel": "the key to enroll"}),
                   ("waiting_for_key", {"method": "recovery", "readerCount": 0}),
-                  ("pin", dict(_C_SLOT, method="recovery", promptId="lpin-s", retries=3, retriesKnown=True)),
+                  ("pin", dict(_C_SLOT, method="recovery", promptId="lpin-s", retries=3, retriesKnown=True, willGenerate=True)),
                   ("touch", dict(_C_SLOT, method="recovery", pinAsked=True, n=1)),
                   ("deriving", dict(_C_SLOT, method="recovery", pinAsked=True, n=1))]
 LOCK_SCENES = {
@@ -3917,16 +4006,27 @@ def play_switch(act):
                 emit_ceremony(kind, "releasing", **slot)
                 pause(0.4)
                 ask(kind, "another", "blocked", error="token.pin_blocked", **slot)
+            elif card in ("full", "full_fixed"):
+                # No free slot: refused as the card is read, nothing asked
+                # of it, in the words its firmware allows (Amendment A of
+                # FORMAT Revision 3, keys.go keyToEnroll 3c).
+                code = "token.no_empty_slot" if card == "full" else "token.no_empty_slot_fixed"
+                emit_ceremony(kind, "releasing", **slot)
+                pause(0.4)
+                ask(kind, "another", "failed", error=code, **slot)
             else:
-                ask(kind, "pin", "pin", retries=3, retriesKnown=True, **slot)
-                if knobs.get("generate") or card == "proof":
-                    # The key made on the YubiKey before its touch.
+                makes = bool(knobs.get("generate")) or card in ("proof", "cannot_make", "unusable")
+                ask(kind, "pin", "pin", retries=3, retriesKnown=True, **dict(slot, willGenerate=makes))
+                if makes:
+                    # The key made on the YubiKey before its touch; the
+                    # made-key line went with the PIN (Generate clears it).
                     emit_ceremony(kind, "deriving", pinAsked=True, **slot)
                     pause(1.0)
-                    gen = {"generated": True}
-                    slot.update(gen)
-                if card in ("full", "not_usable"):
-                    code = "token.no_empty_slot" if card == "full" else "token.not_usable"
+                    if card != "cannot_make":
+                        gen = {"generated": True}
+                        slot.update(gen)
+                if card in ("not_usable", "cannot_make", "unusable"):
+                    code = "token.not_usable" if card == "not_usable" else "token.cannot_make"
                     emit_ceremony(kind, "releasing", pinAsked=True, **slot)
                     pause(0.4)
                     ask(kind, "another", "failed", error=code, pinAsked=True, **slot)

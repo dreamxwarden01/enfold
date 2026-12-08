@@ -181,6 +181,12 @@ describe("the standing notices", () => {
     expect(standingNotices([Code.CodeVaultStale, Code.CodeVaultTampered, Code.CodeTokenReset])).toEqual([Code.CodeTokenReset, Code.CodeVaultStale]);
     expect(standingNotices(null)).toEqual([]);
   });
+  it("keeps the factory management key's notice among them while the status carries it (FORMAT Revision 3, ruling 5 a)", () => {
+    // The core raises it when the act ends and drops it at the lock; the
+    // page stands it as long as the status lists it.
+    expect(standingNotices([Code.CodeVaultStale, Code.CodeTokenFactoryKey])).toEqual([Code.CodeTokenFactoryKey, Code.CodeVaultStale]);
+    expect(standingNotices([Code.CodeTokenReset, Code.CodeTokenFactoryKey])).toEqual([Code.CodeTokenReset, Code.CodeTokenFactoryKey]);
+  });
 });
 
 describe("the done line", () => {

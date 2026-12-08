@@ -50,9 +50,11 @@ const (
 	// Named so that a writer can refuse a label before any key exists.
 	MaxLabelBytes = 0xFFFF
 
-	MLKEMEKSize   = 1568
-	MLKEMCTSize   = 1568
-	P256PubSize   = 65 // 0x04 ‖ X ‖ Y
+	MLKEMEKSize = 1568
+	MLKEMCTSize = 1568
+	// P384PubSize is a hardware slot's epk and slot_pubkey (§1, R42): the
+	// uncompressed X9.62 point 0x04 ‖ X ‖ Y, X and Y 48 bytes each.
+	P384PubSize   = 97
 	X25519PubSize = 32
 
 	// Argon2id parameter bounds (R24). The lower bounds are the function's
@@ -103,12 +105,18 @@ const (
 	KeySourcePhoneNative KeySource = 3
 )
 
-// CurveID is curve_id (§14).
+// CurveID is curve_id (§14). The curve follows the slot type (R42):
+// slot_type 1 carries CurveP384, slot_types 2 and 3 carry CurveX25519.
 type CurveID uint8
 
 const (
+	// CurveP256 is retired (FORMAT Revision 3, §19): it was the hardware
+	// slot's curve until then, and a record that carries it is refused on
+	// read and never written. It stays named so that the number is never
+	// given to another curve (§14).
 	CurveP256   CurveID = 1
 	CurveX25519 CurveID = 2
+	CurveP384   CurveID = 3
 )
 
 // Slot flags (§6). Bit 0 (was has_entangled_password) and bit 3 (was

@@ -286,9 +286,20 @@ export interface CeremonyState {
      * one that ended without enrolling it and whose key this act reused — so
      * every end that follows short of Done, a cancel and a failure included,
      * can say that the key stays on the YubiKey, unused, in one of its slots.
-     * A usable key found in 9d otherwise does not set it.
+     * A key adopted from the YubiKey (an adoptable key in 9d or 82 to 95,
+     * FORMAT Revision 3) otherwise does not set it.
      */
     "generated"?: boolean;
+
+    /**
+     * WillGenerate: Enfold is about to make a key on the YubiKey the act is
+     * reading, so the PIN's step carries the line that says so (FORMAT
+     * Revision 3, the owner's ruling 4 of 2026-12-07; APP.md §6). Cleared at
+     * the top of every card the act reads, since it speaks of one card, and
+     * as soon as Generate returns, whatever it returns, so that a PIN asked
+     * again later never says a key is about to be made.
+     */
+    "willGenerate"?: boolean;
 
     /**
      * Phase, once the proof has passed: "commit" while the act's change and
@@ -625,8 +636,32 @@ export enum Code {
     CodePasswordDeadline = "token.password_deadline",
     CodeTokenTooMany = "token.too_many_operations",
     CodeTokenReset = "token.reset_failed",
+
+    /**
+     * CodeTokenFactoryKey is a status warning, never an error: the YubiKey
+     * an act just enrolled accepted the factory management key, so anyone
+     * who holds it can change what it stores. Raised when that act ends
+     * well, it stands among the vault's notices until the lock (FORMAT
+     * Revision 3, the owner's ruling 5 a of 2026-12-07; APP.md §2.2).
+     */
+    CodeTokenFactoryKey = "token.factory_management_key",
     CodeTokenOccupied = "token.slot_occupied",
     CodeTokenFull = "token.no_empty_slot",
+
+    /**
+     * CodeTokenFullFixed is token.no_empty_slot on a YubiKey whose firmware
+     * (before 5.7) cannot delete one key from a slot, so its words name no
+     * tool to free one (Amendment A of FORMAT Revision 3, ruled 2026-12-07).
+     * It behaves as token.no_empty_slot does: nothing asked, nothing written.
+     */
+    CodeTokenFullFixed = "token.no_empty_slot_fixed",
+
+    /**
+     * CodeTokenCannotMake: the YubiKey refused to make the key Enfold needs,
+     * or the key it made reads back as one Enfold may not use (FORMAT
+     * Revision 3, the owner's ruling 4 of 2026-12-07).
+     */
+    CodeTokenCannotMake = "token.cannot_make",
     CodeTokenNoMgmtKey = "token.no_protected_management_key",
     CodeTokenMgmtKey = "token.management_key",
     CodeTokenTwoKeys = "token.two_keys",

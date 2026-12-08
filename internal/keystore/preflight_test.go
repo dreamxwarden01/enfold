@@ -116,7 +116,7 @@ func TestFitsMeasuresTheRegion(t *testing.T) {
 	if err := fits(many, small); !errors.Is(err, ErrFull) {
 		t.Fatalf("a 33rd record: %v", err)
 	}
-	if err := fits(nil, format.SlotRecord{State: format.SlotActive, Type: format.SlotExternalECDH, Curve: format.CurveP256, KeySource: 9, EPK: standInPoint, SlotPubkey: standInPoint}); !errors.Is(err, ErrParams) {
+	if err := fits(nil, format.SlotRecord{State: format.SlotActive, Type: format.SlotExternalECDH, Curve: format.CurveP384, KeySource: 9, EPK: standInPoint, SlotPubkey: standInPoint}); !errors.Is(err, ErrParams) {
 		t.Fatalf("a key source the format does not know: %v", err)
 	}
 }
@@ -248,8 +248,8 @@ func TestFirstWayInAndAddSlotRefuseBeforeTheKDF(t *testing.T) {
 // would not fit is measured at the commit with the real one (finding 2);
 // and the counter of derivations sees a standalone password's (finding 5).
 
-// A file whose YubiKey record holds the stand-in's placeholder key (P-256's
-// generator) still admits another card, unnamed or with its key; the same
+// A file whose YubiKey record holds the stand-in's placeholder key (P-384's
+// base point) still admits another card, unnamed or with its key; the same
 // key again is still a duplicate. A recovery record with a zero X25519 key
 // refuses no password and no recovery key either.
 func TestAStandInKeyIsNoIdentity(t *testing.T) {

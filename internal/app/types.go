@@ -214,8 +214,16 @@ type CeremonyState struct {
 	// one that ended without enrolling it and whose key this act reused — so
 	// every end that follows short of Done, a cancel and a failure included,
 	// can say that the key stays on the YubiKey, unused, in one of its slots.
-	// A usable key found in 9d otherwise does not set it.
+	// A key adopted from the YubiKey (an adoptable key in 9d or 82 to 95,
+	// FORMAT Revision 3) otherwise does not set it.
 	Generated bool `json:"generated,omitempty"`
+	// WillGenerate: Enfold is about to make a key on the YubiKey the act is
+	// reading, so the PIN's step carries the line that says so (FORMAT
+	// Revision 3, the owner's ruling 4 of 2026-12-07; APP.md §6). Cleared at
+	// the top of every card the act reads, since it speaks of one card, and
+	// as soon as Generate returns, whatever it returns, so that a PIN asked
+	// again later never says a key is about to be made.
+	WillGenerate bool `json:"willGenerate,omitempty"`
 	// Phase, once the proof has passed: "commit" while the act's change and
 	// the commit that retires the losing copy are written, "backup" while
 	// the backup it was asked for is (APP.md §13). Empty during the proof.

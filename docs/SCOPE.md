@@ -31,7 +31,8 @@ consequences worth stating up front:
 **Keystore**
 
 - One keystore file, superblock A/B, slot region A/B, encrypted registry (`FORMAT.md` Part I)
-- Slot types: **hardware (YubiKey PIV 9d, P-256 ECDH)**, **standalone password**, **recovery**
+- Slot types: **hardware (YubiKey PIV, P-384 ECDH, slot 9d or a retired slot)**, **standalone
+  password**, **recovery**
 - Software slots are hybrid X25519 + ML-KEM-1024 (`FORMAT.md` §3.1)
 - Optional entangled password, on by default and marked recommended wherever a vault's first
   unlock method is chosen (a create, an adopted backup, finishing setup), one tick to turn it
@@ -176,7 +177,16 @@ subtrees diffed byte for byte against the pre-R2 file, and the changed subtree (
 `K_P`, the entangle IKM, `pre` and `IK` per case incl. the 512 MiB anchor, `KWK_secrets`, the
 three secrets records) re-derived by a second clean-room implementation from §3, §3.3 and §7.6
 alone: 39 of 39 values identical, two sentences added to the text where it had to guess
-(DECISIONS 2026-09-08). The path from `H` to `IK` is not a standard construction:
+(DECISIONS 2026-09-08). **Reopened by `FORMAT.md` Revision 3 (2026-12-07)** — the hardware slot
+moved to P-384: 48-byte scalars and `H`, two new `pre` labels, `H` always through HKDF, a
+leading-zero case and a whole-record vector (`FORMAT.md` §19) — and **closed again on
+2026-12-07**: the vectors were regenerated, and a clean-room run from `FORMAT.md` sections 1, 2,
+3 and 6 and `testdata/kdf-inputs.json` alone gave 31 of 31 values identical (the public keys,
+`H` with the leading-zero case, every `pre` and `IK`, the 402-byte record, its AAD and its
+`wrapped_vmk`); six sentences were added to the text where it had to guess (the curve's
+citation, the record's fields back to back, a hardware slot's zero `slot_salt` and empty
+`mlkem_ct`, a string's length in bytes, and the two choices of the P-384 vectors in §3.3).
+The path from `H` to `IK` is not a standard construction:
 Argon2id over the password, then HKDF over `H ‖ K_P`, with a conditional branch when no password
 is set, and a hybrid variant for software slots. Nothing else will catch a transposed argument or a wrong
 `info` string, because every wrong version still produces 32 plausible-looking bytes. Fix the

@@ -82,17 +82,104 @@ func TestNormalizePassword(t *testing.T) {
 	}
 }
 
+// randomH is a 48-byte H, the size of a P-384 ECDH output (R5).
+func randomH(t *testing.T) []byte {
+	t.Helper()
+	h := make([]byte, HardwareHSize)
+	if _, err := rand.Read(h); err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+// wrongHLengths are the lengths of H a hardware derivation refuses: nothing,
+// Revision 2's 32-byte P-256 output, and one byte either side of 48 — a token
+// that dropped a leading zero, or padded one (R5: never padded, never trimmed).
+var wrongHLengths = []int{0, 32, 47, 49}
+
 // TestHardwarePreToken covers the branch the slot region header's entangle = 0
-// selects: pre is H itself, and nothing else enters (§3.1, R5).
+// selects: pre = HKDF(H, ∅, "Enfold/v1/p384/token" ‖ vault_id ‖ recipient_id),
+// H never pre itself (§3.1, R3, R5).
 func TestHardwarePreToken(t *testing.T) {
-	h := make([]byte, KeySize)
-	rand.Read(h)
-	pre, err := HardwarePreToken(h)
-	if err != nil || !bytes.Equal(pre[:], h) {
+	h := randomH(t)
+	vault, recip := randomID(t), randomID(t)
+	pre, err := HardwarePreToken(h, vault, recip)
+	if err != nil {
 		t.Fatalf("no password: %v", err)
 	}
-	if _, err := HardwarePreToken(h[:31]); !errors.Is(err, ErrKeySize) {
-		t.Fatal("31-byte H accepted")
+	if bytes.Equal(pre[:], h[:KeySize]) {
+		t.Fatal("pre is H's first 32 bytes, not the HKDF of H")
+	}
+	if again, _ := HardwarePreToken(h, vault, recip); again != pre {
+		t.Fatal("not deterministic")
+	}
+	// From the rule rather than from the package.
+	info := append(append([]byte(InfoHWToken), vault[:]...), recip[:]...)
+	want, err := hkdf.Key(sha256.New, h, nil, string(info), KeySize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(pre[:], want) {
+		t.Fatalf("pre is not HKDF over H:\n got  %x\n want %x", pre, want)
+	}
+	if p, _ := HardwarePreToken(h, vault, randomID(t)); p == pre {
+		t.Fatal("recipient_id does not influence pre")
+	}
+	if p, _ := HardwarePreToken(h, randomID(t), recip); p == pre {
+		t.Fatal("vault_id does not influence pre")
+	}
+	// The function reads h and leaves it to its owner: no byte of it moves.
+	kept := append([]byte(nil), h...)
+	if _, err := HardwarePreToken(h, vault, recip); err != nil || !bytes.Equal(h, kept) {
+		t.Fatalf("HardwarePreToken changed the caller's H: %v", err)
+	}
+	for _, n := range wrongHLengths {
+		if _, err := HardwarePreToken(make([]byte, n), vault, recip); !errors.Is(err, ErrKeySize) {
+			t.Errorf("%d-byte H accepted: %v", n, err)
+		}
+	}
+}
+
+// TestEntangleIKM pins the one allocation H ‖ K_P lives in: 80 bytes of
+// length and of capacity, so that no append ever moved it and left H behind
+// in an array nobody zeroes (Revision 3: 48 + 32 outgrew the old 64).
+func TestEntangleIKM(t *testing.T) {
+	h := randomH(t)
+	kp := random32(t)
+	ikm := entangleIKM(h, kp)
+	if len(ikm) != 80 || cap(ikm) != 80 {
+		t.Fatalf("IKM len %d cap %d, want 80 and 80", len(ikm), cap(ikm))
+	}
+	if !bytes.Equal(ikm[:HardwareHSize], h) || !bytes.Equal(ikm[HardwareHSize:], kp[:]) {
+		t.Fatal("IKM is not H ‖ K_P")
+	}
+}
+
+// TestHardwareLabels checks the two Revision 3 labels against every other
+// label the program feeds to HKDF or to an AAD, and against the retired one:
+// none is a prefix of another, so no info string of one domain can be read as
+// the start of another's (R3 "Domain separation is free"; FORMAT §19).
+func TestHardwareLabels(t *testing.T) {
+	const retired = "Enfold/v1/entangle" // Revision 2's, retired with curve_id 1 (R3)
+	others := []string{
+		InfoIK, InfoRecoveryX, InfoRecoveryK, InfoRecoveryPre, InfoPasswordX, InfoPasswordK, InfoPasswordPre,
+		InfoMetadata, InfoDB, InfoKWK, InfoKWKIdentity, InfoKWKSecrets, InfoArchiveIndex, InfoArchiveWrap,
+		// The AAD labels of internal/format/aad.go (§7, §7.6).
+		"Enfold/v1/aad/archive-key", "Enfold/v1/aad/dek", "Enfold/v1/aad/identity", "Enfold/v1/aad/secret",
+		retired,
+	}
+	if len(InfoHWToken) != 20 || len(InfoHWEntangle) != 23 {
+		t.Fatalf("label lengths %d and %d, want 20 and 23 (FORMAT §3.1)", len(InfoHWToken), len(InfoHWEntangle))
+	}
+	for _, label := range []string{InfoHWToken, InfoHWEntangle} {
+		for _, other := range append(others, InfoHWToken, InfoHWEntangle) {
+			if other == label {
+				continue
+			}
+			if strings.HasPrefix(label, other) || strings.HasPrefix(other, label) {
+				t.Errorf("%q and %q: one is a prefix of the other", label, other)
+			}
+		}
 	}
 }
 
@@ -128,8 +215,7 @@ func TestEntangledKey(t *testing.T) {
 	// One K_P serves every hardware slot of the vault — the property §8 step 4
 	// rests on. There is no recipient_id to pass; the same value wraps two
 	// slots, and only the IK derivation below separates them.
-	h := make([]byte, KeySize)
-	rand.Read(h)
+	h := randomH(t)
 	a, err := HardwarePreEntangled(h, kp, vault, randomID(t))
 	if err != nil {
 		t.Fatal(err)
@@ -161,10 +247,9 @@ func TestEntangledKey(t *testing.T) {
 }
 
 // TestHardwarePreEntangled covers the branch entangle = 1 selects: the token
-// enters after the KDF, as IKM = H ‖ K_P (§3.1, R3).
+// enters after the KDF, as IKM = H ‖ K_P, 48 + 32 bytes (§3.1, R3).
 func TestHardwarePreEntangled(t *testing.T) {
-	h := make([]byte, KeySize)
-	rand.Read(h)
+	h := randomH(t)
 	vault, recip := randomID(t), randomID(t)
 	kp := random32(t)
 
@@ -175,7 +260,7 @@ func TestHardwarePreEntangled(t *testing.T) {
 	if again, _ := HardwarePreEntangled(h, kp, vault, recip); again != pre {
 		t.Fatal("not deterministic")
 	}
-	token, _ := HardwarePreToken(h)
+	token, _ := HardwarePreToken(h, vault, recip)
 	if pre == token {
 		t.Fatal("the entangled pre equals the token-only pre")
 	}
@@ -190,13 +275,19 @@ func TestHardwarePreEntangled(t *testing.T) {
 	if p, _ := HardwarePreEntangled(h, flipped, vault, recip); p == pre {
 		t.Fatal("a one-bit change in K_P leaves pre unchanged")
 	}
-	if _, err := HardwarePreEntangled(h[:31], kp, vault, recip); !errors.Is(err, ErrKeySize) {
-		t.Fatal("31-byte H accepted")
+	for _, n := range wrongHLengths {
+		if _, err := HardwarePreEntangled(make([]byte, n), kp, vault, recip); !errors.Is(err, ErrKeySize) {
+			t.Errorf("%d-byte H accepted: %v", n, err)
+		}
+	}
+	kept := append([]byte(nil), h...)
+	if _, err := HardwarePreEntangled(h, kp, vault, recip); err != nil || !bytes.Equal(h, kept) {
+		t.Fatalf("HardwarePreEntangled changed the caller's H: %v", err)
 	}
 
 	// The IKM order is H ‖ K_P and not the transposition, computed here from
 	// the rule rather than from the package.
-	info := append(append([]byte(InfoEntangle), vault[:]...), recip[:]...)
+	info := append(append([]byte(InfoHWEntangle), vault[:]...), recip[:]...)
 	want, err := hkdf.Key(sha256.New, append(append([]byte{}, h...), kp[:]...), nil, string(info), KeySize)
 	if err != nil {
 		t.Fatal(err)

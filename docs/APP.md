@@ -492,6 +492,26 @@ WaitingForKey ──1 reader──▶ Probing ──match, password slot──�
   that card for its PIN or sent it a VERIFY, so it cannot have been left verified, and the
   warning says the key may still be PIN-verified. A key pulled meanwhile has nothing to reset
   and reports nothing. The publish point checks the lock latch.
+- `token.factory_management_key` (FORMAT Revision 3, ruled 2026-12-07, the owner's ruling 5 a)
+  is the second status warning of a card. It is raised when an act that makes a key on a
+  YubiKey with no PIN-protected management key finds that YubiKey still taking the factory one
+  (the key was made with it, §3 *Keys*, the enrolment's token flow), when the act that enrolled
+  such a YubiKey ends well with the vault open; an act that failed or was cancelled raises
+  nothing, since it enrolled no YubiKey (a new vault whose creation failed has no open vault to
+  show it), and a later act of the same unlock that takes that key raises it at its own good end
+  (a departure from the study's "whatever that end is", recorded 2026-12-07). After a lock
+  nothing says it, as for every adopted key: the lock drops the memory of the key made (§3), so
+  a later unlock adopts that key (3b) and enrols the YubiKey without the notice. It is raised the
+  way a release raises `token.reset_failed`: the session's warnings entry, the `vault.warning`
+  event, the state sent again. Unlike `token.reset_failed` no open of a card clears it; the next
+  lock drops it, beside that code, and so does Broken, since either ends the unlock it stood in
+  (Broken drops this notice alone). Its tier is attention (§6, *Notices and their tiers*), and
+  it is never put on a closing screen: it shows as a notice when it arrives and then stands among the open vault's
+  notices until the lock. Its sentence (§6) says what the setting is and names the way out:
+  "This YubiKey still has its factory management key, so anyone who holds this YubiKey can
+  change what it stores. Set your own with Yubico's software." (25 words, 2 sentences; the
+  owner's words, `codeCopy`, which `warningCopy` says it through). It does not say or hint that
+  the YubiKey or its cryptography is broken.
 - Recovery key and standalone password skip the token states. `Vault.SubmitPassword` serves
   both the standalone slot and the entangled password; there is one submit per secret kind.
 - The password a slot change's proof is typed with opens the standalone slot and is dropped with
@@ -1166,7 +1186,12 @@ sentinel of every package with a catch-all `internal` — and services are regis
   `confirm`, answered with no value on the raw channel, §13; `KeepPassword`, kind `toToken`
   only, from its first event on, the same words carried over rather than a new password chosen;
   `Generated`, the key the act enrols or was enrolling is one Enfold generated on the YubiKey in
-  this unlock, so that an end short of Done can say it stays there, unused), `vault.warning`,
+  this unlock, so that an end short of Done can say it stays there, unused; `WillGenerate`
+  (FORMAT Revision 3, 2026-12-07), Enfold is about to make a key on the YubiKey it is reading,
+  so the PIN's step carries the made-key line (§6, *The PIN's step*) — cleared at the top of
+  every card the act reads, since it speaks of one card, and as soon as `Generate` returns,
+  whatever it returns, so that a PIN asked again later never says a key is about to be made),
+  `vault.warning`,
   and from the shell `secret.refused {Code}`. A ceremony whose last step is the
   recovery key's reveal ends with that step in its final event, so the page shows the one-time
   URL above whatever view it is on.
@@ -1637,12 +1662,16 @@ sentinel of every package with a catch-all `internal` — and services are regis
   YubiKey's PIN alone, `ManagementKey` where needed, the touch — and ends in one commit,
   `keystore.TradePasswordForToken`, through the act's retirement (R41). Where the YubiKey
   inserted is refused in a way another could pass — its PIN blocked (`Blocked`,
-  `token.pin_blocked`), no free slot (`Failed`, `token.no_empty_slot`), a key it cannot use
-  (`token.not_usable`), a key that does not prove itself (`token.proof`) — the act stands at that
+  `token.pin_blocked`), no free slot (`Failed`, `token.no_empty_slot` or
+  `token.no_empty_slot_fixed` by the YubiKey's firmware, FORMAT Revision 3), a key it cannot use
+  (`token.not_usable`), a key that does not prove itself (`token.proof`), a YubiKey that cannot
+  make the key Enfold needs (`token.cannot_make`, FORMAT Revision 3) — the act stands at that
   step and code with the prompt of kind `another`; answered, `SwapKey` names that YubiKey by its
   serial (`RemoveLabel`) until it leaves, and the next one inserted is enrolled, the proof kept. A
   key generated on a card that comes back, in this act or in one begun again in this unlock, is
-  reused rather than a second one made (`Generated`). It saves no backup.
+  reused rather than a second one made (`Generated`; since FORMAT Revision 3 by the YubiKey's
+  serial and the slot, below). A refused management key is not in that list: it ends the act at
+  `token.management_key`, nothing written, as everywhere. It saves no backup.
 - `BeginEnroll(kind, label, withRecoveryKey)` runs the ceremony for the VMK — proved with a
   recovery key instead of a YubiKey when `withRecoveryKey` says no YubiKey of the vault is at
   hand, for a YubiKey or a recovery key added to a vault that has a YubiKey and a recovery key
@@ -1686,23 +1715,89 @@ sentinel of every package with a catch-all `internal` — and services are regis
   first way in, at an import or *Finish setting up*, excludes its file's hardware records the
   same way (its active slots are recovery keys alone, but a retired record may be there); a
   creation has no file, so nothing. The refusal is never a failure and never offers *Start
-  again* (it was the failure, after the PIN and the touch). Then, first (since 2026-11-07), a
-  `Usable` key Enfold generated on this very YubiKey earlier in this unlock and has not enrolled
-  is reused, by its public key, in whatever slot it is — an act begun again, or the same YubiKey
-  back after another was tried, spends no second slot on a second key; the rule is every
-  enrolment's, and the act still counts the key as generated. The list holds public keys alone,
-  a key leaves it once a commit enrols it — any enrolment's, a first way in's and a creation's
+  again* (it was the failure, after the PIN and the touch). Then, first (since 2026-11-07; by
+  serial and slot since FORMAT Revision 3, 2026-12-07), **the slot this unlock already wrote to
+  on this very YubiKey**: Enfold remembers it by the YubiKey's serial and the slot number,
+  written *before* `Generate` sends GENERATE (until Revision 3 the memory was by public key and
+  written after, so a key that read back unusable, or a YubiKey pulled during GENERATE, was
+  never found again), and reads that slot again. An `Adoptable` key there is reused — an act
+  begun again, or the same YubiKey back after another was tried, spends no second slot on a
+  second key; a key there that is not `Adoptable` ends the act at `token.cannot_make`, no second
+  key made; an empty slot (the GENERATE never reached the card) drops the entry and the rules
+  that follow decide, and so does a slot remembered with no public half yet (a pull during
+  GENERATE) that now holds a certificate and no key: nothing of this unlock's making is there
+  (the re-review of 2026-12-07, N2). The act counts a key found there as generated
+  (`Generated`). The entry is
+  dropped only by an answer that proves nothing was written — the slot found occupied after all,
+  the management key refused, the card refusing GENERATE — and kept through every other error, a
+  YubiKey pulled or reset during GENERATE included, so that the slot's next read decides; once
+  the key is made the entry gains its public half. The entry is written at the GENERATE's one
+  commit point, under the state mutex that a Cancel, a deadline and a lock take to end the act:
+  an act cancelled or locked before it (while the management key was fetched, say) sends no
+  GENERATE to the YubiKey, remembers nothing and clears `WillGenerate`; one cancelled or locked after it
+  was so during the GENERATE, and the key may exist (the outside audit, 2026-12-07). No lock
+  waits for the YubiKey there. The rule is every enrolment's. A key leaves
+  the memory once a commit enrols it — any enrolment's, a first way in's and a creation's
   too — and a lock or Broken empties it, so a YubiKey removed and enrolled again in the same
-  unlock meets the rules that follow, never its old key. It belongs to one vault and one unlock:
+  unlock meets the rules that follow, never its old key; the stated limit: after a lock, a
+  YubiKey whose made key read back not `Adoptable` is no longer remembered, and a new try on it
+  makes one more key in its next empty slot. It belongs to one vault and one unlock:
   an act reuses and records keys only for the vault it writes (an import's or a setup's own file,
   a creation's none) and only while no lock, no Broken and no open of another vault has come since
   it began, so a key a generation returns after a lock is never remembered, one made before Broken
   is not reused after Reopen, and one made for a backup's first way in is never another vault's;
   an open refused as busy between two opens of the same vault is none of these (the switch audit
-  of 2026-11-07, finding 2, and its second pass, findings 1 and 4). Then
-  `Inspect(9d)` → reuse a `Usable` key or `FirstEmptySlot` + management key
-  (`ProtectedManagementKey(pin)` after `PINState`, else the hex prompt) + `Generate` — and then,
-  reused or generated, **the key proves itself before it is enrolled**: its PIN (not asked again
+  of 2026-11-07, finding 2, and its second pass, findings 1 and 4). Then **a key already on the
+  YubiKey is adopted before one is made** (FORMAT Revision 3, the owner's ruling 3 a of
+  2026-12-07): the card's keys are read with no PIN (9d and 82 to 95, metadata and
+  certificates), and the first `Adoptable` key in the order 9d, 82, 83, … 95 is reused, with no
+  management key and no new key. `Adoptable` (`piv.KeyInfo.Adoptable`) is `Usable` — P-384, a
+  97-byte public key on the curve, touch *always*, PIN *once* or *always* — and generated on the
+  YubiKey by its own report, so an imported key, which somebody else may know, is passed over;
+  a P-256 key, in 9d or anywhere, is like an RSA key: never used, never adopted, never
+  overwritten, never named on a screen. Else `FirstEmptySlot`: 9d when it is empty, else the
+  first empty one of 82 to 95 (a slot holding a key or only a certificate is occupied), and
+  `WillGenerate` is set, so the PIN's step carries the made-key line (§6, *The PIN's step*).
+  **With none empty the act ends there**, before anything is asked — no PIN, no management key,
+  nothing written, nothing remembered — at `token.no_empty_slot` on a YubiKey of firmware 5.7 or
+  later, whose keys Yubico Authenticator can delete one slot at a time, and at
+  `token.no_empty_slot_fixed` on an older one, whose keys can only be overwritten or the whole
+  PIV application reset, neither of which a screen ever suggests (Amendment A, ruled
+  2026-12-07, the owner's words: "when it is full, only tell the user and suggest Yubico
+  Authenticator; no option to delete"). Enfold never deletes or overwrites a key, with or
+  without a warning: it cannot know what a key in a slot protects, and the spare slots exist to
+  hold old decryption keys. A free 9a, 9c or 9e does not count: Enfold uses 9d and 82 to 95
+  alone, and the sentence names them. The two sentences (§6), the lead's proposal fitted to the
+  on-screen rules (a bar holds at most 2 sentences, rule 2; and "This YubiKey has no", its
+  opening, is a run of four words the management key's step also says, which can follow in the
+  same *Switch to a YubiKey…*, rule 4): "Every slot Enfold can use on this YubiKey is taken,
+  and Enfold overwrites nothing. Use another YubiKey, or free slot 9d or one of 82 to 95 with
+  Yubico Authenticator." (30 words, 2 sentences) and "Every slot Enfold can use on this
+  YubiKey is taken, and Enfold overwrites nothing. Use another YubiKey." (17 words, 2
+  sentences). They replace "Every slot on the YubiKey is occupied. Nothing is overwritten.",
+  and stay the owner's to reword. Both behave as `token.no_empty_slot` did: the
+  act parks at the refusal, and in *Switch to a YubiKey…* both offer *Use another YubiKey*.
+  Then the management key: `ProtectedManagementKey(pin)` after `PINState`; where the YubiKey
+  stores none, **the factory management key is tried by `Generate` itself** (the owner's ruling
+  5 a, 2026-12-07: a YubiKey has no way to test a management key alone, and a refused one has
+  written nothing), and, accepted, the key is made and `token.factory_management_key` is raised
+  at the act's end (§2.2); refused, the hex prompt follows as before, with no note, since the
+  user typed nothing that could have been wrong. A management key that is malformed, or that the
+  card refuses, typed or PIN-protected, ends the act at `token.management_key` ("The management
+  key was refused."), nothing written; it is never asked again in place. Then `Generate`:
+  P-384, PIN *once*, touch *always*, and never `Overwrite`; `WillGenerate` is cleared as soon as
+  it returns, whatever it returns, and how long it took is logged (a number, no secret). A slot
+  found occupied after all is `token.slot_occupied`; a card that refuses GENERATE with a status
+  that is not a security status is `token.cannot_make`; a key made that reads back not
+  `Adoptable` keeps the memory's entry, counts as generated (so in *Switch to a YubiKey…*, §13,
+  the line that the YubiKey keeps a key Enfold made shows at its end; in *Add a YubiKey* and at
+  a first way in no end draws that line, and the made-key line of the PIN's step, shown before
+  the key was made, is what told the user, recorded 2026-12-07) and ends at `token.cannot_make`
+  too, whose sentence is
+  "This YubiKey cannot make the key Enfold needs. Use another YubiKey." (11 words, 2 sentences;
+  the owner's ruling 4, 2026-12-07; "the key Enfold needs" is the one phrase the test that no
+  YubiKey is called a bare key lets through, since it names Enfold's key, not the YubiKey) — and then,
+  adopted or generated, **the key proves itself before it is enrolled**: its PIN (not asked again
   when the management key's VERIFY still stands) and its touch, over an agreement with an
   ephemeral key checked against its public key (`token.proof` when it does not match) — so a
   vault never depends on a key that does not work, and a key in the reader is never enrolled by
@@ -2255,7 +2350,17 @@ line and *Use recovery key* (accent) before *Cancel*, as an unlock does, §13 *T
 proof*, which since 2026-11-06 offers it through the whole proof, a blocked PIN's foot included).
 
 **The PIN's step**: the YubiKey's name as a chip, then, on a vault whose entangled password is
-on, the PIN and the password as two fields under one *Continue* (the ruling of 2026-09-08). The
+on, the PIN and the password as two fields under one *Continue* (the ruling of 2026-09-08).
+When Enfold is about to make a key on that YubiKey (the ceremony's `WillGenerate`, §3 *Vault*;
+the token flow, §3 *Keys*), one line stands under the step's lead (`lockCopy.madeKey`, by the
+one rule `lib/lockscreen.ts` `madeKeyShown`): "Enfold adds its own key to this YubiKey, and it
+stays there. Nothing else on it changes." (17 words, 2 sentences; the owner's ruling 4, 2026-12-07, with
+FORMAT Revision 3: a dated exception to 2026-10-17's PIN step, headed by its instruction with no
+line of its own, because a key Enfold makes stays on the YubiKey for good, and what cannot be
+undone stands open every time, *On-screen words* rule 2). Both places that draw the step draw
+it: the lock screen's panel (`Lock.svelte`, for a create and a first way in) and a dialog's
+ceremony panel (`CeremonyPanel.svelte`). A PIN asked again after `Generate` has returned, or for
+a key already on the YubiKey that Enfold adopts, carries no such line. The
 PIN goes first and is verified at the card before anything else (§2.2): a wrong PIN marks only
 the PIN field, with the retries, and nothing else moves — the password field keeps whatever was
 typed, as an ordinary masked field the user may still edit, and is sent only once the PIN is
@@ -3789,7 +3894,7 @@ backups* on the *Backups and copies* head.
 
 **What is never hidden** (rule 2's list; each item is checked open, outside every 'i', title
 and *Why?*, in every state of its surface, by `plainwords.hidden.test.ts`, the study's 111
-rows and the 2 added on 2026-12-06): a lost YubiKey leaves only the recovery keys (the switch's bar, its tick and the tick's
+rows, the 2 added on 2026-12-06 and the 14 of FORMAT Revision 3, added on 2026-12-07): a lost YubiKey leaves only the recovery keys (the switch's bar, its tick and the tick's
 hint, the way out); the password stops opening the vault by itself, and earlier copies still
 open with it alone (the switch's body); removing the last YubiKey or password leaves only the
 recovery keys (the removal's bar); a removed unlock method still opens earlier copies, and may
@@ -3813,7 +3918,9 @@ the vault (the line under the first unlock method's tick while it is off; ruled 
 Vault page's bar); the clearing did not finish and a copy taken now still opens with the removed
 unlock method (the Done bar); the backup asked for was not saved, or waits (the Done bar with
 *Export backup…*, the retire Done's note); a wrong PIN on the last try blocks the YubiKey's PIN
-(the PIN step's bar).
+(the PIN step's bar); a key Enfold is about to make stays on the YubiKey for good (the PIN
+step's line while `WillGenerate` is set, *The PIN's step*; ruled 2026-12-07 with FORMAT
+Revision 3).
 
 **Notices and their tiers** (ruled 2026-10-18, direction 9 of the design review: every notice
 was one amber bar, so a possible attack, a weakened guarantee and a repair that heals itself
@@ -3827,7 +3934,9 @@ below). It sets nothing else:
   outside Enfold. `vault.tampered` and its two reasons, `vault.tampered_hash` and
   `vault.tampered_generation`.
 - *attention* — the attention wash, the warning triangle: a guarantee is weaker than it should
-  be. The YubiKey that may still be PIN-verified (`token.reset_failed`), workstation-lock
+  be. The YubiKey that may still be PIN-verified (`token.reset_failed`), the YubiKey that still
+  has its factory management key (`token.factory_management_key`, §2.2; FORMAT Revision 3,
+  2026-12-07, classified by this rule, so `lib/notices.ts` needs no entry), workstation-lock
   detection unavailable (`shell.lock_detection_unavailable`), the settings not written
   (`settings.unsaved`), Enfold not having finished clearing the vault file's earlier state
   (`vault.retire_owed`, §2.1), a backup missing or behind (*The backups card*, above), archives
@@ -5322,9 +5431,10 @@ first wait reading "Now insert the new YubiKey" with nothing to take out. A Yubi
 refuses in a way another could pass stands with *Use another YubiKey* (accent, taking the focus)
 beside *Cancel*: a blocked PIN under "Type the new YubiKey's PIN" with the danger bar "This
 YubiKey's PIN is blocked, so it cannot be used here. Nothing was changed: the password still opens
-the vault."; no free slot, a key it cannot use, or a key that did not prove itself under "This
-YubiKey cannot be used here", the code's sentence on the bar and "Nothing was changed: the password
-still opens the vault." under it; pressed, the swap names the refused YubiKey by its serial until
+the vault."; no free slot (its sentence by the YubiKey's firmware, §3 *Keys*), a key it cannot
+use, a key that did not prove itself, or a YubiKey that cannot make the key Enfold needs (FORMAT
+Revision 3) under "This YubiKey cannot be used here", the code's sentence on the bar and
+"Nothing was changed: the password still opens the vault." under it; pressed, the swap names the refused YubiKey by its serial until
 it is out. A failure the user did not choose heads "Could not add the YubiKey" over the code's bar
 and "Nothing was changed: the password still opens the vault.", with *Start again* beside
 *Cancel*. Every end after a key was made on the YubiKey adds "The YubiKey keeps a key Enfold made

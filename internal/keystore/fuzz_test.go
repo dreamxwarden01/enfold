@@ -38,16 +38,16 @@ var fixedRecoveryKey = kdf.RecoveryKey{
 	0x20, 0x66, 0x75, 0x7a, 0x7a, 0x20, 0x6b, 0x65,
 }
 
-// fixedToken is the soft token of the hardware fixtures, on a fixed P-256
-// scalar: small enough to be a valid private key, and the same in every
-// process.
+// fixedToken is the soft token of the hardware fixtures, on a fixed P-384
+// scalar (48 bytes, big-endian, R5): small enough to be a valid private key,
+// and the same in every process.
 func fixedToken(f *testing.F) *softToken {
 	f.Helper()
-	var scalar [32]byte
+	var scalar [48]byte
 	for i := range scalar {
 		scalar[i] = byte(i + 1)
 	}
-	key, err := ecdh.P256().NewPrivateKey(scalar[:])
+	key, err := ecdh.P384().NewPrivateKey(scalar[:])
 	if err != nil {
 		f.Fatal(err)
 	}

@@ -22,7 +22,7 @@
   import { middlePath, samePath } from "../lib/paths";
   import { firstRunCard, retiredAt } from "../lib/firstrun";
   import { wordedForToken } from "../lib/outcome";
-  import { NO_PHASE, derivingOf, discs, finishGreyed, green, insertLed, lastTry, lineKind, markAfter, openLineAfter, padlockOpen as padlockOpenOf, phaseAfter, pinLeads, retriesTone, viewOf, wayOf } from "../lib/lockscreen";
+  import { NO_PHASE, derivingOf, discs, finishGreyed, green, insertLed, lastTry, lineKind, madeKeyShown, markAfter, openLineAfter, padlockOpen as padlockOpenOf, phaseAfter, pinLeads, retriesTone, viewOf, wayOf } from "../lib/lockscreen";
   import { HeldView } from "../lib/stage.svelte";
   import type { Mark, View, Way } from "../lib/lockscreen";
   import SecretInput from "./SecretInput.svelte";
@@ -87,6 +87,8 @@
   const form = $derived(tracked.form);
   const secretLabel = $derived(form.shows === "pin" ? ceremonyCopy.pin : c?.choose ? ceremonyCopy.choosePassword : tokenOnly ? ceremonyCopy.vaultPassword : ceremonyCopy.password);
   const secretNote = $derived(c?.choose && form.shows === "password" ? ceremonyCopy.choosePasswordNote : "");
+  // The made-key line under the PIN's lead (lib/lockscreen madeKeyShown).
+  const madeKey = $derived(madeKeyShown(c, form.shows));
   const secretError = $derived(form.shows === "pin" ? (form.pinError ? ceremonyCopy.wrongPin : "") : form.passwordError ? ceremonyCopy.wrongPassword : "");
   // The PIN's step is named in its fields' order, the PIN first (APP.md
   // §6; ruled 2026-10-17): *PIN and password* on a vault that asks for
@@ -1065,7 +1067,14 @@
                  instruction, as the YubiKey's and the touch's do; the act's
                  name is the header's (ruled 2026-10-17). A step that asks
                  no PIN keeps the act's name. -->
-            <div class="lead"><h2 class="t-title">{pinLeads(c.kind, form.shows) ? lockCopy.pinLead : actLead}</h2></div>
+            <!-- While Enfold is about to make its own key on this YubiKey
+                 (a create's or a setup's first YubiKey), one line under the
+                 lead says the key stays there (the owner's ruling 4 of
+                 2026-12-07, FORMAT Revision 3: a dated exception to
+                 2026-10-17's PIN step, which had no line of its own;
+                 lib/lockscreen madeKeyShown). Never for a key Enfold
+                 adopts, nor for a PIN asked after the key exists. -->
+            <div class="lead"><h2 class="t-title">{pinLeads(c.kind, form.shows) ? lockCopy.pinLead : actLead}</h2>{#if madeKey}<div class="cap">{lockCopy.madeKey}</div>{/if}</div>
           {/if}
           {#if c.slotLabel && c.step !== CeremonyStep.StepManagementKey}<span class="slotchip"><svg class="i"><use href="#i-yubi" /></svg>{c.slotLabel}</span>{/if}
           {#if c.kind === "unlock"}{@render pendingOpen()}{/if}

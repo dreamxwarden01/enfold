@@ -252,6 +252,19 @@ export function pinLeads(kind: string | undefined, shows: string): boolean {
   return kind !== "unlock" && (shows === "pin" || shows === "both");
 }
 
+// madeKeyShown: whether the PIN's lead carries the made-key line
+// (lockCopy.madeKey), the one rule the lock screen and a dialog's panel
+// both draw it by (FORMAT Revision 3, the owner's ruling 4 of 2026-12-07;
+// APP.md §6, The PIN's step). Only while the core says it is about to make
+// a key on the YubiKey being read (willGenerate): a key already on the
+// YubiKey that Enfold adopts makes none, and the core clears the flag as
+// soon as Generate returns, so a PIN asked after the key exists carries
+// no such line. Never on an unlock, which makes no key and has no PIN
+// lead of its own.
+export function madeKeyShown(c: { kind?: string; willGenerate?: boolean } | null | undefined, shows: string): boolean {
+  return !!c && !!c.willGenerate && pinLeads(c.kind, shows);
+}
+
 // green: the whole stage wears the touch's gradient (APP.md §6, ruled
 // 2026-09-06: the touch moment is a full-surface takeover).
 export function green(v: View): boolean {
@@ -755,9 +768,10 @@ export function enrolledAlready(c: { step: CeremonyStep; removeLabel?: string; e
 
 // ANOTHER_HELPS: the second half's refusals of the YubiKey inserted that
 // another YubiKey could pass (keys.go anotherHelps): its PIN blocked, no
-// free slot for a key, a key it cannot use, a key that does not prove
-// itself.
-const ANOTHER_HELPS = new Set<string>([Code.CodeTokenPINBlocked, Code.CodeTokenFull, Code.CodeTokenNotUsable, Code.CodeTokenProof]);
+// free slot for a key (either firmware's words, Amendment A of FORMAT
+// Revision 3), a key it cannot use, a key that does not prove itself, a
+// key it cannot make (the owner's ruling 4 of 2026-12-07).
+const ANOTHER_HELPS = new Set<string>([Code.CodeTokenPINBlocked, Code.CodeTokenFull, Code.CodeTokenFullFixed, Code.CodeTokenNotUsable, Code.CodeTokenProof, Code.CodeTokenCannotMake]);
 
 // anotherAsked: Switch to a YubiKey… stands at such a refusal with its
 // prompt of kind "another" (ruled 2026-11-07): Use another YubiKey answers

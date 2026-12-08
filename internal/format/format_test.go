@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math/big"
 	"reflect"
 	"strings"
 	"testing"
@@ -35,8 +36,18 @@ func fill32(v byte) (a [32]byte) {
 	return
 }
 
-// p256Point derives a real P-256 public key from a fixed scalar, so fixtures
-// pass the on-curve check.
+// p384Point derives a real P-384 public key from a fixed 48-byte scalar, so
+// fixtures pass the on-curve check (R42).
+func p384Point(scalar byte) []byte {
+	k, err := ecdh.P384().NewPrivateKey(seq(scalar, 48))
+	if err != nil {
+		panic(err)
+	}
+	return k.PublicKey().Bytes()
+}
+
+// p256Point is a real P-256 public key, 65 bytes: the shape of Revision 2's
+// hardware slot, which this revision refuses (R42, §19). Tests only.
 func p256Point(scalar byte) []byte {
 	k, err := ecdh.P256().NewPrivateKey(seq(scalar, 32))
 	if err != nil {
@@ -45,20 +56,38 @@ func p256Point(scalar byte) []byte {
 	return k.PublicKey().Bytes()
 }
 
-// hardwareSlot is a slot as Revision 2 writes one: no Argon2 material at all
-// (R13, R24) and no reserved flag bit set. The vault's entangled password
-// lives in the slot region header now (§18.1).
+// hardwareSlot is a slot as Revision 3 writes one: P-384 (R42), no Argon2
+// material at all (R13, R24) and no reserved flag bit set. The vault's
+// entangled password lives in the slot region header (§18.1).
 func hardwareSlot() SlotRecord {
-	epk := p256Point(0x10)
-	pub := p256Point(0x50)
+	epk := p384Point(0x10)
+	pub := p384Point(0x50)
 	s := SlotRecord{
-		State: SlotActive, Type: SlotExternalECDH, KeySource: KeySourceYubiKeyPIV, Curve: CurveP256,
+		State: SlotActive, Type: SlotExternalECDH, KeySource: KeySourceYubiKeyPIV, Curve: CurveP384,
 		RecipientID: fill16(0xA1), Flags: FlagUVRequired, Label: "YubiKey 5C — desk", CreatedAt: 1_756_000_000,
 		EPK: epk, SlotPubkey: pub, SlotSalt: fill32(0x22),
 	}
 	copy(s.WrapNonce[:], seq(0x30, 12))
 	copy(s.WrappedVMK[:], seq(0x40, 56))
 	return s
+}
+
+// revision2Record is a hardware slot record exactly as Revision 2 wrote one:
+// curve_id 1 and two 65-byte P-256 points, encoded through body() so that
+// Validate, which refuses it, is not asked. It is what a Revision 2 vault
+// holds, and every reader of this revision must refuse it (R42, §19).
+func revision2Record() []byte {
+	s := hardwareSlot()
+	s.Curve = CurveP256
+	s.EPK, s.SlotPubkey = p256Point(0x10), p256Point(0x50)
+	body, err := s.body()
+	if err != nil {
+		panic(err)
+	}
+	w := &writer{}
+	w.u32(uint32(len(body)))
+	w.fixed(body)
+	return w.b
 }
 
 // entangledHeader is a header with the vault's password on: a non-zero salt
@@ -328,13 +357,32 @@ func TestSlotRegionRoundTrip(t *testing.T) {
 	if !SlotRegionCanonical(b, d) {
 		t.Fatal("region round trip is not byte-exact")
 	}
-	// A hardware slot record is exactly 338 bytes with this label (R18): the
-	// retired fields stay on the wire as zero, so R18 and R14's span are
-	// unchanged by Revision 2.
+	// A hardware slot record is exactly 402 bytes with this 19-byte label
+	// (R18): two 97-byte P-384 points since Revision 3 where Revision 2 had two
+	// of 65 (338). Its record_len reads 398 (R15) and its AAD is 358 (R14:
+	// the record minus 4 minus 56, plus 16).
 	hs := hardwareSlot()
+	if len(hs.Label) != 19 || len(hs.EPK) != P384PubSize || len(hs.SlotPubkey) != P384PubSize {
+		t.Fatalf("fixture: label %d bytes, keys %d/%d", len(hs.Label), len(hs.EPK), len(hs.SlotPubkey))
+	}
 	one, err := hs.Encode()
-	if err != nil || len(one) != 338 {
+	if err != nil || len(one) != 402 {
 		t.Fatalf("hardware slot record: %d bytes, %v", len(one), err)
+	}
+	if n := binary.LittleEndian.Uint32(one); n != 398 {
+		t.Fatalf("hardware slot record_len %d, want 398", n)
+	}
+	if aad, err := hs.AAD(fill16(0x55)); err != nil || len(aad) != 358 {
+		t.Fatalf("hardware slot AAD: %d bytes, %v", len(aad), err)
+	}
+	// R18's realistic region: two hardware slots and one recovery slot are
+	// 4,244 bytes with the 32-byte header, every label 19 bytes as R18 counts.
+	second := hardwareSlot()
+	second.RecipientID, second.SlotPubkey = fill16(0xA2), p384Point(0x51)
+	recovery := softwareSlot(SlotRecovery)
+	recovery.Label = strings.Repeat("r", 19)
+	if b := encodeRegion(t, region(hardwareSlot(), second, recovery)); len(b) != 4244 {
+		t.Fatalf("two hardware slots and a recovery slot: %d bytes, want 4,244 (R18)", len(b))
 	}
 }
 
@@ -655,10 +703,14 @@ func TestSlotAADHasNoExceptions(t *testing.T) {
 
 func TestSlotRegionRejectsDuplicatePublicKey(t *testing.T) {
 	// R34: one token, one slot. Two active records naming the same
-	// slot_pubkey would run the token's ceremony twice on one unlock.
+	// slot_pubkey would run the token's ceremony twice on one unlock. The keys
+	// are 97-byte P-384 points since Revision 3; R34 compares them whole.
 	a := hardwareSlot()
 	b := hardwareSlot()
 	b.RecipientID[0] ^= 1
+	if len(a.SlotPubkey) != P384PubSize {
+		t.Fatalf("fixture slot_pubkey is %d bytes, want %d", len(a.SlotPubkey), P384PubSize)
+	}
 	if _, err := DecodeSlotRegion(encodeRegion(t, region(a, b))); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("duplicate slot_pubkey accepted: %v", err)
 	}
@@ -676,13 +728,129 @@ func TestSlotRegionRejectsDuplicateRecipient(t *testing.T) {
 		t.Fatalf("duplicate recipient_id accepted: %v", err)
 	}
 	b.RecipientID[0] ^= 1
-	b.SlotPubkey = p256Point(0x51) // distinct token too (R34)
+	b.SlotPubkey = p384Point(0x51) // distinct token too (R34)
 	if _, err := DecodeSlotRegion(encodeRegion(t, region(a, b))); err != nil {
 		t.Fatalf("distinct recipient_ids refused: %v", err)
 	}
 	// Two empty slots share the zero recipient_id and that is fine.
 	if _, err := DecodeSlotRegion(encodeRegion(t, region(SlotRecord{}, SlotRecord{}))); err != nil {
 		t.Fatalf("two empty slots refused: %v", err)
+	}
+}
+
+// R42: the curve follows the slot type, and a reader checks, in this order,
+// before any curve operation: the curve the type requires, the two lengths,
+// then each P-384 point (epk first). The error text pins which check refused,
+// so a reordering that still refuses shows here.
+func TestCurveFollowsSlotType(t *testing.T) {
+	refused := func(name string, s SlotRecord, want string) {
+		t.Helper()
+		err := s.Validate()
+		if !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s accepted: %v", name, err)
+			return
+		}
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("%s refused by the wrong check: %q, want one naming %q", name, err, want)
+		}
+		if _, err := s.Encode(); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s encoded: %v", name, err)
+		}
+	}
+	hw := func(mut func(*SlotRecord)) SlotRecord {
+		s := hardwareSlot()
+		mut(&s)
+		return s
+	}
+	const curveCheck, lengthCheck, epkCheck, pubCheck = "(R42)", "public key lengths", "epk is not a valid P-384 point", "slot_pubkey is not a valid P-384 point"
+
+	// The field prime of P-384, p = 2^384 - 2^128 - 2^96 + 2^32 - 1, as a
+	// 48-byte coordinate: the smallest value R42's check (3) must refuse.
+	one := big.NewInt(1)
+	prime := new(big.Int).Lsh(one, 384)
+	prime.Sub(prime, new(big.Int).Lsh(one, 128)).Sub(prime, new(big.Int).Lsh(one, 96)).Add(prime, new(big.Int).Lsh(one, 32)).Sub(prime, one)
+	p48 := prime.FillBytes(make([]byte, 48))
+	good := p384Point(0x10)
+	x, y := good[1:49], good[49:]
+	point := func(prefix byte, x, y []byte) []byte { return append(append([]byte{prefix}, x...), y...) }
+	padded := func(b []byte) []byte { return append(make([]byte, 48-len(b)), b...) }
+	p256 := p256Point(0x10)
+
+	// (1) the curve the slot type requires.
+	refused("hardware slot on curve 1 (P-256, retired), Revision 2's shape", hw(func(s *SlotRecord) {
+		s.Curve, s.EPK, s.SlotPubkey = CurveP256, p256Point(0x10), p256Point(0x50)
+	}), curveCheck)
+	refused("hardware slot on curve 1 with P-384 keys", hw(func(s *SlotRecord) { s.Curve = CurveP256 }), curveCheck)
+	refused("hardware slot on curve 2 (X25519)", hw(func(s *SlotRecord) { s.Curve, s.EPK, s.SlotPubkey = CurveX25519, seq(0x60, 32), seq(0x70, 32) }), curveCheck)
+	refused("hardware slot on curve 2 with 97-byte keys", hw(func(s *SlotRecord) { s.Curve = CurveX25519 }), curveCheck)
+	refused("hardware slot on curve 0", hw(func(s *SlotRecord) { s.Curve = 0 }), curveCheck)
+	refused("hardware slot on curve 4", hw(func(s *SlotRecord) { s.Curve = 4 }), curveCheck)
+	phone := hw(func(s *SlotRecord) { s.KeySource = KeySourcePhoneNative })
+	if err := phone.Validate(); err != nil {
+		t.Errorf("key_source 3 on P-384 refused: %v", err)
+	}
+	phone.Curve, phone.EPK, phone.SlotPubkey = CurveP256, p256Point(0x10), p256Point(0x50)
+	refused("key_source 3 (phone) on curve 1", phone, curveCheck)
+	for _, st := range []SlotType{SlotRecovery, SlotStandalonePassword} {
+		sw := softwareSlot(st)
+		sw.Curve = CurveP384
+		sw.EPK, sw.SlotPubkey = p384Point(0x10), p384Point(0x50)
+		refused(fmt.Sprintf("slot_type %d on curve 3", st), sw, curveCheck)
+		sw = softwareSlot(st)
+		sw.Curve = CurveP256
+		refused(fmt.Sprintf("slot_type %d on curve 1", st), sw, curveCheck)
+	}
+	refused("an unknown slot_type", hw(func(s *SlotRecord) { s.Type = 4 }), "slot_type 4 unknown")
+
+	// (2) the curve's length, before any point is parsed.
+	refused("curve 3 with two 65-byte P-256 halves", hw(func(s *SlotRecord) { s.EPK, s.SlotPubkey = p256Point(0x10), p256Point(0x50) }), lengthCheck)
+	refused("curve 3, a 65-byte epk", hw(func(s *SlotRecord) { s.EPK = p256 }), lengthCheck)
+	refused("curve 3, a 49-byte compressed slot_pubkey", hw(func(s *SlotRecord) { s.SlotPubkey = append([]byte{0x02}, x...) }), lengthCheck)
+	refused("curve 3, a 96-byte epk without its prefix", hw(func(s *SlotRecord) { s.EPK = append([]byte(nil), good[1:]...) }), lengthCheck)
+	refused("curve 3, a 98-byte epk", hw(func(s *SlotRecord) { s.EPK = append(append([]byte(nil), good...), 0) }), lengthCheck)
+	refused("curve 3, an empty epk", hw(func(s *SlotRecord) { s.EPK = nil }), lengthCheck)
+
+	// (3) each 97-byte key is an uncompressed point on P-384, epk first.
+	for _, prefix := range []byte{0x02, 0x03, 0x00, 0x06} {
+		refused(fmt.Sprintf("97-byte epk starting 0x%02x", prefix), hw(func(s *SlotRecord) { s.EPK = point(prefix, x, y) }), epkCheck)
+	}
+	refused("x equal to the field prime", hw(func(s *SlotRecord) { s.EPK = point(4, p48, y) }), epkCheck)
+	refused("y equal to the field prime", hw(func(s *SlotRecord) { s.EPK = point(4, x, p48) }), epkCheck)
+	refused("x all ones, above the field prime", hw(func(s *SlotRecord) { s.EPK = point(4, bytes.Repeat([]byte{0xFF}, 48), y) }), epkCheck)
+	refused("an off-curve epk", hw(func(s *SlotRecord) { s.EPK[96] ^= 1 }), epkCheck)
+	refused("the all-zero 97 bytes (no encoding of infinity)", hw(func(s *SlotRecord) { s.EPK = make([]byte, 97) }), epkCheck)
+	refused("0x04 and 96 zero bytes", hw(func(s *SlotRecord) { s.EPK = point(4, make([]byte, 48), make([]byte, 48)) }), epkCheck)
+	refused("a P-256 point zero-padded to 97, each coordinate", hw(func(s *SlotRecord) { s.EPK = point(4, padded(p256[1:33]), padded(p256[33:])) }), epkCheck)
+	refused("a P-256 point zero-padded to 97 at the end", hw(func(s *SlotRecord) { s.EPK = append(append([]byte(nil), p256...), make([]byte, 32)...) }), epkCheck)
+	refused("epk valid, slot_pubkey off the curve", hw(func(s *SlotRecord) { s.SlotPubkey[96] ^= 1 }), pubCheck)
+	refused("epk off the curve, slot_pubkey valid", hw(func(s *SlotRecord) { s.EPK[50] ^= 1 }), epkCheck)
+	refused("both off the curve: epk is reported", hw(func(s *SlotRecord) { s.EPK[96] ^= 1; s.SlotPubkey[96] ^= 1 }), epkCheck)
+	if s := hardwareSlot(); s.Validate() != nil {
+		t.Fatal("the P-384 fixture itself is refused")
+	}
+
+	// On the wire: a Revision 2 record is refused on decode, and a region
+	// whose second record is one is refused whole, the recovery slot after it
+	// with it (§19: nothing converts one revision's file into the other's).
+	rev2 := revision2Record()
+	if _, err := DecodeSlotRecord(rev2); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), curveCheck) {
+		t.Errorf("a Revision 2 record decoded: %v", err)
+	}
+	first := hardwareSlot()
+	last := softwareSlot(SlotRecovery)
+	ok := encodeRegion(t, region(first, last))
+	if _, err := DecodeSlotRegion(ok); err != nil {
+		t.Fatalf("control region refused: %v", err)
+	}
+	firstRec, err := first.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cut := MinSlotRegionLen + len(firstRec)
+	mixed := append(append(append([]byte(nil), ok[:cut]...), rev2...), ok[cut:]...)
+	binary.LittleEndian.PutUint32(mixed, 3)
+	if _, err := DecodeSlotRegion(mixed); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), curveCheck) {
+		t.Errorf("a region whose second record is curve 1 decoded: %v", err)
 	}
 }
 
@@ -799,10 +967,10 @@ func TestSlotValidation(t *testing.T) {
 	bad("unknown flag", func(s *SlotRecord) { s.Flags |= 1 << 9 })
 	bad("reserved key source", func(s *SlotRecord) { s.KeySource = KeySourcePRFDerived })
 	bad("unknown key source", func(s *SlotRecord) { s.KeySource = 9 })
-	bad("compressed P-256 key", func(s *SlotRecord) { s.EPK = seq(0x02, 33) })
+	bad("compressed P-384 key", func(s *SlotRecord) { s.EPK = append([]byte{0x02}, s.EPK[1:49]...) })
 	bad("wrong key length", func(s *SlotRecord) { s.SlotPubkey = seq(1, 64) })
-	bad("off-curve P-256 epk", func(s *SlotRecord) { s.EPK = append([]byte{0x04}, seq(0x10, 64)...) })
-	bad("off-curve P-256 slot_pubkey", func(s *SlotRecord) { s.SlotPubkey[10] ^= 1 })
+	bad("off-curve P-384 epk", func(s *SlotRecord) { s.EPK = append([]byte{0x04}, seq(0x10, 96)...) })
+	bad("off-curve P-384 slot_pubkey", func(s *SlotRecord) { s.SlotPubkey[10] ^= 1 })
 	bad("hardware slot with mlkem", func(s *SlotRecord) { s.MLKEMEK = seq(0, 10) })
 	bad("unknown state", func(s *SlotRecord) { s.State = 7 })
 	bad("unknown type", func(s *SlotRecord) { s.Type = 4 })
@@ -850,6 +1018,12 @@ func TestSlotValidation(t *testing.T) {
 	sw.Curve = CurveP256
 	if _, err := sw.Encode(); !errors.Is(err, ErrInvalid) {
 		t.Errorf("software slot on P-256 accepted: %v", err)
+	}
+	sw = softwareSlot(SlotRecovery)
+	sw.Curve = CurveP384
+	sw.EPK, sw.SlotPubkey = p384Point(0x10), p384Point(0x50)
+	if _, err := sw.Encode(); !errors.Is(err, ErrInvalid) {
+		t.Errorf("software slot on P-384 accepted: %v", err)
 	}
 	sw = softwareSlot(SlotRecovery)
 	sw.MLKEMCT = sw.MLKEMCT[:100]

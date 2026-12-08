@@ -15,6 +15,13 @@ describe("a warning's tier", () => {
   it("is attention for a weakened guarantee", () => {
     for (const c of ["token.reset_failed", "shell.lock_detection_unavailable", "settings.unsaved"]) expect(tier(c), c).toBe("attention");
   });
+  it("is attention for a YubiKey that still has its factory management key, classified by the rule", () => {
+    // FORMAT Revision 3, the owner's ruling 5 a of 2026-12-07: a guarantee
+    // weaker than it should be, never danger (nothing is broken) and never
+    // the plain info bar (it does not heal itself).
+    expect(tier("token.factory_management_key")).toBe("attention");
+    expect(ranked(["vault.stale", "token.factory_management_key"])).toEqual(["token.factory_management_key", "vault.stale"]);
+  });
   it("is attention for a code nobody has classified", () => {
     expect(tier("something.new")).toBe("attention");
     expect(tier("")).toBe("attention");

@@ -47,8 +47,10 @@ func enrolOnRecoveryVault(t *testing.T, h *harness, digits string) CeremonyState
 }
 
 // Within one unlock an enrolment begun again reuses the key the failed one
-// generated (one key on the card besides 9d's); after a lock and a new
-// unlock it does not (a key of its own).
+// generated (one key on the card besides 9d's), counted as made; after a
+// lock and a new unlock the memory is gone, and the key is adopted as any
+// key generated on the card (FORMAT Revision 3, the owner's ruling 3 a):
+// not counted as made, and no key of its own.
 func TestEnrolmentReusesItsKeyUntilTheLock(t *testing.T) {
 	card := generatingCard()
 	card.proofLies = true
@@ -76,11 +78,11 @@ func TestEnrolmentReusesItsKeyUntilTheLock(t *testing.T) {
 	card.mu.Lock()
 	card.proofLies = false
 	card.mu.Unlock()
-	if st := enrolOnRecoveryVault(t, h, first); st.Step != StepDone || !st.Generated {
+	if st := enrolOnRecoveryVault(t, h, first); st.Step != StepDone || st.Generated {
 		t.Fatalf("the enrolment after the lock: %+v", st)
 	}
-	if n := card.keyCount(); n != 3 {
-		t.Fatalf("%d keys on the card: the previous unlock's key was reused", n)
+	if n, g := card.keyCount(), card.generateCount(); n != 2 || g != 1 {
+		t.Fatalf("%d keys on the card, %d GENERATEs after the lock", n, g)
 	}
 	if n, _ := h.madeNow(); n != 0 {
 		t.Fatalf("made lists %d serials after the key was enrolled", n)

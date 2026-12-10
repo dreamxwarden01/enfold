@@ -7244,3 +7244,37 @@ and put five questions. The owner, 2026-12-07: "do it by the combination you nam
   sets no limit, and the adapter maps the refusal to the wrong sentence): its own small change.
   The factory notice arrives as a red bar, as every warning of its tier does, and then stands
   amber: for the owner's eye. The vault-selection races wait as they did.
+
+## 2026-12-10 — FORMAT Revision 3: the first pass on a YubiKey
+
+The owner ran the pass the entry before this one asks for, on the test YubiKey (a 5C NFC,
+firmware 5.7.4; slot 9d emptied beforehand; PIN, PUK and management key at their factory
+values), with two vaults in data folders of their own. Every item came out as expected.
+
+- **A key is made where it should be, and nothing else changes.** Before: every slot Enfold may
+  use, empty. Creating a vault showed the line under the PIN lead, asked the PIN once and no
+  management key; the log: "no PIN-protected management key; trying the factory one",
+  "generated in 9d in 958ms", "the YubiKey accepted the factory management key", "the key
+  proved itself" one second later, so PIN-once held from the GENERATE to the proof. After: one
+  key, in 9d, P-384, PIN once, touch always, generated on the YubiKey and attested by Yubico.
+  The notice about the factory management key arrived.
+- **A second vault adopts it.** "token holds 9d P-384 pin=once touch=always usable=true
+  adoptable=true", "reusing the key in 9d": no line under the PIN lead, no management key, no
+  notice. `pivtool info` afterwards: the same key with the same digest, and the first empty
+  slot still 82. Adding the same YubiKey to the first vault again, proved with the recovery
+  key: "already unlocks the vault ... nothing asked of it".
+- **The agreement.** `pivtool selftest`, 7 rounds and the forced one (a shared X coordinate
+  beginning with 00, found after 202 draws): each 48 bytes and equal to the software's. The
+  least time of the 8 was 543 ms, the touch in it, so an upper bound; the GENERATE took 958 ms.
+- **An old vault file.** The owner's Revision 2 vault, started with this build: "format:
+  invalid: slot_type 1 carries curve_id 1, want 3 (R42)". Refused whole, as §19 says.
+- **Yubico Authenticator** shows the key as "Key without certificate loaded", ECCP384, with
+  *Delete key* and *Move key* among its actions: what the full-YubiKey sentence points at
+  exists there for 9d. How it lists a spare slot was not seen: none holds a key yet.
+- **Not proved by this pass.** A YubiKey whose 9d is taken, where the key must go to slot 82:
+  the second pass, before the owner's main YubiKey is ever enrolled. A PIN-protected and a
+  typed management key. What the entry before this one lists as covered by fakes alone.
+- **Seen in the window, to be changed.** The two password fields side by side are too cramped:
+  two rows again, with a way to show what was typed, even where the dialog then scrolls. The
+  recovery key's screen stacks its confirmations and the factory notice with no transition,
+  and they push one another. The touch step's panel is shorter at a creation than at an unlock.

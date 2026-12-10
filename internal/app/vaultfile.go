@@ -76,8 +76,7 @@ func (c *Core) stage(src, name string) (string, error) {
 	}
 	os.Remove(dst)
 	if err := copyFile(src, dst, maxKeystoreBytes); err != nil {
-		os.Remove(dst)
-		return "", err
+		return "", err // copyFile removed its own half copy
 	}
 	return dst, nil
 }
@@ -86,7 +85,11 @@ func (c *Core) stage(src, name string) (string, error) {
 func (c *Core) inspectName() string { return stagingName(inspectPrefix) }
 
 // copyFile writes dst, which must not exist, from src, and syncs it; more
-// than limit bytes is refused as not a keystore.
+// than limit bytes is refused as not a keystore. A copy that fails after
+// dst was created removes dst, its own file, so that no half copy is left
+// under the name; a failure before that removes nothing, since the name
+// may be another's — an older kept copy stamped in the same second (the
+// selection's races, ruled 2026-12-10, member 9).
 func copyFile(src, dst string, limit int64) error {
 	in, err := os.Open(src)
 	if err != nil {
@@ -97,20 +100,26 @@ func copyFile(src, dst string, limit int64) error {
 	if err != nil {
 		return err
 	}
+	failed := func(err error) error {
+		out.Close()
+		os.Remove(dst)
+		return err
+	}
 	n, err := io.CopyN(out, in, limit+1)
 	if err != nil && !errors.Is(err, io.EOF) {
-		out.Close()
-		return err
+		return failed(err)
 	}
 	if n > limit {
-		out.Close()
-		return fs.ErrInvalid
+		return failed(fs.ErrInvalid)
 	}
 	if err := out.Sync(); err != nil {
-		out.Close()
+		return failed(err)
+	}
+	if err := out.Close(); err != nil {
+		os.Remove(dst)
 		return err
 	}
-	return out.Close()
+	return nil
 }
 
 // InspectFile reads a keystore file's plaintext facts without a
@@ -302,7 +311,8 @@ func (c *Core) retire(path string, vaultPlace bool) (string, error) {
 			return dst, nil
 		}
 		if !errors.Is(err, fs.ErrExist) {
-			os.Remove(dst) // never a half copy under a retired name
+			// copyFile removed its own half copy; dst is not removed here,
+			// since a failure before the create leaves the name another's.
 			return "", err
 		}
 	}
@@ -312,12 +322,12 @@ func (c *Core) retire(path string, vaultPlace bool) (string, error) {
 // install makes a staged file the vault at dst (the one place, or a
 // vault kept elsewhere): a file already at dst is retired first (a copy
 // into the data folder), then the staged file — which sits in dst's
-// directory — is renamed over dst, never empty for an instant. Up to
-// the rename nothing has happened and an error says so; from the rename
-// on the install has happened whatever follows: the settings are pointed
-// at the file, a reopen that fails leaves the file named as missing for
-// "try again", and nil is returned. The previous vault's handle is closed
-// and a pending lock's close waited for first, since a rename cannot
+// directory — is moved onto dst, never empty for an instant. Up to
+// the placement nothing has happened and an error says so; from the
+// placement on the install has happened whatever follows: the settings are
+// pointed at the file, a reopen that fails leaves the file named as missing
+// for "try again", and nil is returned. The previous vault's handle is
+// closed and a pending lock's close waited for first, since a rename cannot
 // pass an open handle; a previous vault kept elsewhere stays where it
 // is. Nothing is deleted by this. Without mayReplace, anything at dst —
 // whatever Stat does not answer as absent — is refused vault.exists before
@@ -325,9 +335,8 @@ func (c *Core) retire(path string, vaultPlace bool) (string, error) {
 // "replaced only knowingly", after its two gates (the rename audit's second
 // pass of 2026-11-30, K1), for a file put there since they were decided.
 // Only a creation without replace passes it false: an import's final hold
-// leaves it nothing to refuse (ImportFile). An outside process that writes dst between this Stat and the rename is
-// the one window left; the rename never empties the place, and the retired
-// copy is what makes a replacement recoverable.
+// leaves it nothing to refuse (ImportFile). A file another process puts at
+// dst after that look is decided by the file system itself (place).
 func (c *Core) install(staged, dst, displayName string, mayReplace bool) error {
 	if !mayReplace {
 		if _, err := os.Stat(dst); !errors.Is(err, fs.ErrNotExist) {
@@ -341,41 +350,16 @@ func (c *Core) install(staged, dst, displayName string, mayReplace bool) error {
 		old.Close()
 	}
 	c.mu.Unlock()
-	var retired string
-	if _, err := os.Stat(dst); err == nil {
-		r, err := c.retire(dst, c.vaultPlace(dst))
-		if err != nil {
-			return installError("retiring the file at the vault's place", err)
-		}
-		retired = r
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		// Something is there that cannot even be looked at: never overwrite it.
-		return installError("the file at the vault's place", err)
-	}
-	if err := renameRetrying(staged, dst); err != nil {
-		if retired != "" {
-			os.Remove(retired) // nothing was replaced: no phantom copy
-		}
-		c.scanRetired()
-		return installError("installing the vault", err)
-	}
+	_, err := c.place(staged, dst, mayReplace)
 	c.scanRetired()
+	if err != nil {
+		return err
+	}
 	// Committed. The settings name the file before anything else can fail.
 	c.mu.Lock()
 	c.settings.VaultPath, c.settings.DisplayName = c.overrideFor(dst), displayName
-	file := c.settings
 	c.mu.Unlock()
-	if err := saveSettings(c.deps.DataDir, file); err != nil {
-		c.log("install: settings: %v", err)
-		c.mu.Lock()
-		c.vault.warnings[CodeSettingsUnsaved] = true
-		c.mu.Unlock()
-		c.emit(EventVaultWarning, Warning{Code: CodeSettingsUnsaved})
-	} else {
-		c.mu.Lock()
-		delete(c.vault.warnings, CodeSettingsUnsaved)
-		c.mu.Unlock()
-	}
+	c.saveSelection("install")
 	if err := c.openVaultFile(dst, displayName); err != nil {
 		c.log("install: reopen %s: %v", dst, err)
 		if !errors.Is(err, keystore.ErrBusy) {
@@ -390,11 +374,104 @@ func (c *Core) install(staged, dst, displayName string, mayReplace bool) error {
 	return nil
 }
 
+// place moves the staged file onto dst and answers the kept copy of what it
+// replaced, if anything. The placement itself is exclusive (MoveFileEx with
+// no replace flag): whether the name is taken and the move are decided by
+// the file system as one step, so a file another process puts at dst after
+// the last look is never replaced without consent and never replaced
+// without a kept copy (the selection's races, ruled 2026-12-10, G1, ruling
+// 3 a). Without mayReplace a file that arrived is refused vault.exists and
+// left as it is. With it, a file there at the look, or one that arrived
+// after it, is retired first and then replaced, as the consent promises. A
+// file rewritten between its kept copy and the replacing rename is the
+// window ruling 3 accepts. A replacement that fails removes its own copy:
+// nothing was replaced, so no phantom copy is kept.
+func (c *Core) place(staged, dst string, mayReplace bool) (string, error) {
+	replace := func() (string, error) {
+		r, err := c.retire(dst, c.vaultPlace(dst))
+		if err != nil {
+			return "", installError("retiring the file at the vault's place", err)
+		}
+		if err := renameRetrying(staged, dst); err != nil {
+			os.Remove(r)
+			return "", installError("installing the vault", err)
+		}
+		return r, nil
+	}
+	if mayReplace {
+		if _, err := os.Stat(dst); err == nil {
+			return replace() // a file is there and the user consented: as before
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			// Something is there that cannot even be looked at: never overwrite it.
+			return "", installError("the file at the vault's place", err)
+		}
+	}
+	if c.seams.placing != nil {
+		c.seams.placing() // a test: after the last look, before the placement
+	}
+	err := placeExclusiveRetrying(staged, dst)
+	switch {
+	case err == nil:
+		return "", nil
+	case !errors.Is(err, fs.ErrExist):
+		return "", installError("installing the vault", err)
+	case !mayReplace:
+		return "", coded(CodeVaultExists) // it arrived: never touched
+	}
+	return replace() // it arrived and the user consented: kept first, once
+}
+
+// placeExclusiveRetrying is placeExclusive with renameRetrying's patience:
+// a freshly written file is often held for a moment by an antivirus
+// scanner. It tries again only on what installError calls busy, never on a
+// name that is taken.
+func placeExclusiveRetrying(from, to string) error {
+	var err error
+	for attempt := 0; attempt < 5; attempt++ {
+		if err = placeExclusive(from, to); err == nil || errors.Is(err, fs.ErrExist) || !fileBusy(err) {
+			return err
+		}
+		time.Sleep(time.Duration(50*(attempt+1)) * time.Millisecond)
+	}
+	return err
+}
+
+// fileBusy is what installError answers vault.busy for: a file in use, an
+// antivirus or another process holding it.
+func fileBusy(err error) bool {
+	var errno syscall.Errno
+	return errors.Is(err, fs.ErrPermission) || errors.As(err, &errno) && (errno == 32 || errno == 33) // ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
+}
+
+// saveSelection writes the settings after the vault selected has moved in
+// memory — an install, or a selection published Locked or Busy — through
+// the one writer lock (writeSettings). A file that cannot be written
+// raises settings.unsaved, since the next start would then open another
+// vault, or none; one that is written clears it, as any later write of the
+// settings does. The warning itself is kept under the writer lock, in the
+// order of the writes (noteSavedLocked); the event goes out here, outside
+// both locks as every emit does. what names the caller in the log.
+func (c *Core) saveSelection(what string) {
+	if err := c.writeSettings(true); err != nil {
+		c.log("%s: settings: %v", what, err)
+		c.emit(EventVaultWarning, Warning{Code: CodeSettingsUnsaved})
+	}
+}
+
 // dropFactsLocked keeps a vault's path and name but forgets its facts:
 // the state is None, with the file named as missing, until it opens.
 // Caller holds the state mutex.
 func (c *Core) dropFactsLocked(path, displayName string) {
 	v := &c.vault
+	// The ID forgotten here is kept aside, so that the same vault coming
+	// back is not another one (lostID; the selection's races, ruled
+	// 2026-12-10, G5). A second None keeps the first one's.
+	switch {
+	case v.vaultID != ([16]byte{}):
+		v.lostID = v.vaultID
+	case v.busyID != ([16]byte{}):
+		v.lostID = v.busyID
+	}
 	v.state, v.path, v.displayName = StateNone, path, displayName
 	v.vaultID, v.modifiedAt, v.slots, v.stale = [16]byte{}, 0, nil, nil
 	v.entangled, v.canEnable, v.switchReason, v.vaultFileSize = false, false, "", 0
@@ -406,6 +483,7 @@ func (c *Core) dropFactsLocked(path, displayName string) {
 	delete(v.warnings, CodeVaultStale)
 	delete(v.warnings, CodeVaultTampered)
 	c.syncRetireWarningLocked()
+	v.rev++
 	c.bump()
 }
 
@@ -413,13 +491,13 @@ func (c *Core) dropFactsLocked(path, displayName string) {
 // act on: a file in use (an antivirus or another process holding it) is
 // "busy", a file that is not a keystore "invalid"; the rest is internal.
 func installError(what string, err error) error {
-	var errno syscall.Errno
 	switch {
 	case errors.Is(err, fs.ErrInvalid):
 		return coded(CodeVaultInvalid)
-	case errors.Is(err, fs.ErrPermission):
-		return coded(CodeVaultBusy)
-	case errors.As(err, &errno) && (errno == 32 || errno == 33): // ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
+	case errors.Is(err, fs.ErrExist):
+		// A name the exclusive placement found taken (place).
+		return coded(CodeVaultExists)
+	case fileBusy(err):
 		return coded(CodeVaultBusy)
 	}
 	return fmt.Errorf("%s: %w", what, err)
@@ -439,9 +517,11 @@ func renameRetrying(from, to string) error {
 }
 
 // importGateLocked is the state an import, a replacement or a verification
-// may start from: no vault or a locked one, no ceremony, and — when a
-// vault is kept — no open archive, whose saves would land in the wrong
-// registry. Caller holds the state mutex.
+// may start from: no vault or a locked one, no ceremony, and — when asked —
+// no open archive, whose saves would land in the wrong registry: with a
+// vault kept, and with one lost while archives were open (None), as the
+// contract says (APP.md §2.1; the selection's races, ruled 2026-12-10, G5).
+// Caller holds the state mutex.
 func (c *Core) importGateLocked(needArchivesClosed bool) *Error {
 	switch c.vault.state {
 	case StateNone, StateLocked:
@@ -462,7 +542,7 @@ func (c *Core) importGateLocked(needArchivesClosed bool) *Error {
 	if c.pending != nil {
 		return coded(CodeTokenPending) // it holds the file, or the card
 	}
-	if needArchivesClosed && c.vault.state != StateNone && len(c.archives) > 0 {
+	if needArchivesClosed && len(c.archives) > 0 {
 		return coded(CodeArchivesOpen)
 	}
 	return nil
@@ -473,9 +553,12 @@ func (c *Core) importGateLocked(needArchivesClosed bool) *Error {
 // "create"): the first gate has released the state mutex by then, so the
 // test lands another import, a creation or an unlock in exactly the window
 // the rename audit's second pass of 2026-11-30 named (K1). It runs too in
-// OpenVaultFile's and Reopen's open (openVaultFileGated), before its first
-// hold (kind "open") and before its last (kind "opened"), the same window in
-// those calls. nil outside tests; an atomic pointer, as beginHook is.
+// OpenVaultFile's and Reopen's open (openVaultFileGated), before its wait for
+// a pending lock's close (kind "open"), after that wait and before its first
+// hold (kind "waited": a lock that lands there is one the wait could not see;
+// the selection's races, ruled 2026-12-10), and before its last hold (kind
+// "opened"), the same window in those calls. nil outside tests; an atomic
+// pointer, as beginHook is.
 var gateHook atomic.Pointer[func(kind string)]
 
 // importRefusalLocked is everything an import refuses from the state: the

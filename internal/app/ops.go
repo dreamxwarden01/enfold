@@ -2782,9 +2782,8 @@ func (c *Core) rememberArchiveFolder(dir string) {
 		return
 	}
 	c.settings.LastArchiveFolder = dir
-	file := c.settings
 	c.mu.Unlock()
-	if err := saveSettings(c.deps.DataDir, file); err != nil {
+	if err := c.persistSettings(); err != nil {
 		c.log("settings: recording the archive folder: %v", err)
 	}
 }

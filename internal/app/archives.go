@@ -657,6 +657,18 @@ type seams struct {
 	// test can cancel or lock in that interval (the outside audit of
 	// 2026-12-07).
 	committing func()
+	// placing runs in install after its last look at the destination and
+	// before the placement, so a test can put another process's file there
+	// in exactly that window (the selection's races, ruled 2026-12-10, G1).
+	placing func()
+	// opened runs in openReserved after archive.Open has returned and before
+	// the hold that installs the handle, so a test can lock in between (the
+	// selection's races, member 2).
+	opened func()
+	// converted runs in InspectRecords after the incoming records are
+	// converted and before the hold that stores them, so a test can lock in
+	// between (the selection's races, member 3).
+	converted func()
 }
 
 // fail is failAt's answer for point, nil when no test set the seam.
@@ -825,6 +837,9 @@ func (c *Core) openReserved(aid [16]byte, mounted bool, res *opening) (ArchiveSt
 		c.mu.Unlock()
 		return ArchiveStat{}, e
 	}
+	// The vault whose session gave the keys: the install below is decided
+	// again against it (the selection's races, ruled 2026-12-10, member 2).
+	vid := c.vault.vaultID
 	rec := findRecord(sess.Registry(), aid)
 	if rec == nil {
 		c.mu.Unlock()
@@ -854,7 +869,24 @@ func (c *Core) openReserved(aid [16]byte, mounted bool, res *opening) (ArchiveSt
 	oa := &openArchive{id: aid, path: path, name: name, a: a, kid: kid, keyVersion: nv, method: method, lastSavedAt: lastAt, gone: make(chan struct{})}
 	oa.token = newToken()
 	oa.refreshSnapshot()
+	if c.seams.opened != nil {
+		c.seams.opened()
+	}
 	c.mu.Lock()
+	// An Open needs the session (APP.md §2.3, "What stays usable after a
+	// lock"), decided again under the hold that installs the handle: a lock,
+	// or another vault unlocked, that landed during archive.Open is answered
+	// as a fresh open would be answered now, and the handle is closed after
+	// the mutex is released (the selection's races, ruled 2026-12-10, member
+	// 2).
+	if _, e = c.sessionLocked(); e == nil && c.vault.vaultID != vid {
+		e = coded(CodeNeedsUnlock)
+	}
+	if e != nil {
+		c.mu.Unlock()
+		a.Close()
+		return ArchiveStat{}, e
+	}
 	if c.archives[aid] != nil { // raced with another Open
 		c.mu.Unlock()
 		a.Close()

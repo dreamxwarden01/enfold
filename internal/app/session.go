@@ -58,6 +58,21 @@ type vaultState struct {
 	// failed retirement it carries, which neither a lock nor Broken clears,
 	// is not cleared by a file another process held for a moment either.
 	busyID [16]byte
+	// lostID is the vault ID dropFactsLocked forgot with the rest of the
+	// facts, when a vault's file could not be opened again. Read only by
+	// knownIDLocked: the same vault coming back is not another vault, so its
+	// owed receipts and its open archives survive the None between (the
+	// selection's races, ruled 2026-12-10, G5).
+	lostID [16]byte
+	// rev counts the publications of the vault's state: it moves in the hold
+	// that writes None, Busy, Locked, Unlocked or Broken. It has one reader,
+	// openVaultFileGated, which asks one question of it: was anything
+	// published since this open's first hold? Two results depend on the
+	// answer, one that carries no handle and one that would move the
+	// selection to another path (the selection's races, ruled 2026-12-10,
+	// ruling 1). It identifies no vault, no unlock and no session, and a lock
+	// does not move it: nothing else is ever to be keyed to it.
+	rev uint64
 
 	// Unlocked only.
 	ks   *keystore.Keystore
@@ -154,34 +169,64 @@ const (
 // It is for the callers that hold the state themselves: the start, before
 // any call, and an act's own install or refresh, under its ceremony.
 func (c *Core) openVaultFile(path, displayName string) error {
-	return c.openVaultFileGated(path, displayName, nil)
+	return c.openVaultFileGated(path, displayName, openHooks{})
+}
+
+// openHooks are what a gated open's caller hands in, so that what it writes
+// is written in the hold that decides the open's last gate (the selection's
+// races, ruled 2026-12-10, site A). The zero value is openVaultFile's.
+type openHooks struct {
+	// gate is the caller's refusal from the state, decided again under each
+	// hold, as before. nil: an ungated open, which nothing can overtake.
+	gate func() *Error
+	// published runs under the last hold, after a Busy or a Locked
+	// publication of path, with the name published.
+	published func(name string)
+	// failed runs under the last hold, for a failure that is neither Busy
+	// nor overtaken.
+	failed func(err error)
 }
 
 // openVaultFileGated is openVaultFile for a caller that decided its gate
-// and released the state mutex: gate, its refusal from the state, is
+// and released the state mutex: the gate, its refusal from the state, is
 // decided again under each hold here, under the first before a handle is
 // closed and under the last before anything is written. An unlock, an
 // import or a creation may begin or land in between, and a gate passed once
 // would then close a live vault's handle, or write Locked and another path
 // under a session or a ceremony (the review of the rename audit's second
 // pass of 2026-11-30, the same shape as its K1). A refusal is returned as
-// the gate gave it, with nothing written. A nil gate is openVaultFile.
-func (c *Core) openVaultFileGated(path, displayName string, gate func() *Error) error {
+// the gate gave it, with nothing written.
+//
+// A gated open's result is also checked against what was published since
+// its first hold (rev; the selection's races, ruled 2026-12-10, site A). A
+// Busy, which carries no handle, is refused as overtaken when anything was
+// published since: it is older news than what stands. A failure is returned
+// as it is, since what it says of the file is true whenever it arrives, and
+// only its write (hooks.failed) is skipped. A success is refused as
+// overtaken only when it would move the selection to another path: a
+// handle on the path selected is the freshest reading of it this process
+// can have. An empty displayName is the name as it stands.
+func (c *Core) openVaultFileGated(path, displayName string, h openHooks) error {
 	refused := func() error {
-		if gate == nil {
+		if h.gate == nil {
 			return nil
 		}
-		if e := gate(); e != nil {
+		if e := h.gate(); e != nil {
 			return e
 		}
 		return nil
 	}
-	if gate != nil {
-		if h := gateHook.Load(); h != nil {
-			(*h)("open")
+	if h.gate != nil {
+		if hk := gateHook.Load(); hk != nil {
+			(*hk)("open")
 		}
 	}
 	c.lockWG.Wait()
+	if h.gate != nil {
+		if hk := gateHook.Load(); hk != nil {
+			(*hk)("waited")
+		}
+	}
 	c.mu.Lock()
 	if e := refused(); e != nil {
 		c.mu.Unlock()
@@ -191,11 +236,15 @@ func (c *Core) openVaultFileGated(path, displayName string, gate func() *Error) 
 		c.vault.ks = nil
 		old.Close()
 	}
+	// Captured here, after the wait and under the hold that passed the gate,
+	// and not by the caller: a rival that published before this read began
+	// does not make it stale.
+	rev0 := c.vault.rev
 	c.mu.Unlock()
 	ks, err := keystore.Open(path)
-	if gate != nil {
-		if h := gateHook.Load(); h != nil {
-			(*h)("opened")
+	if h.gate != nil {
+		if hk := gateHook.Load(); hk != nil {
+			(*hk)("opened")
 		}
 	}
 	c.mu.Lock()
@@ -206,8 +255,26 @@ func (c *Core) openVaultFileGated(path, displayName string, gate func() *Error) 
 		}
 		return e
 	}
+	// Something was published since this open's first hold. An ungated open
+	// is never stale: nothing else can publish beside it.
+	stale := h.gate != nil && c.vault.rev != rev0
+	name := displayName
+	if name == "" {
+		// The name as it stands, resolved in the hold that writes it, so that
+		// a rename made meanwhile is not put back (member 10).
+		if samePath(path, c.vault.path) && c.vault.displayName != "" {
+			name = c.vault.displayName
+		} else {
+			name = mustString(c.settings.DisplayName, defaultDisplayName)
+		}
+	}
 	if err != nil {
 		if errors.Is(err, keystore.ErrBusy) {
+			if stale {
+				// Overtaken: the code reopenRefusalLocked gives "another
+				// vault configured since".
+				return coded(CodeCeremonyRunning)
+			}
 			// Busy needs the path, so that "try again" can retry it; the
 			// facts are the file's, of which nothing is known yet. The
 			// vault ID is kept aside, so that the next open can tell the
@@ -215,7 +282,7 @@ func (c *Core) openVaultFileGated(path, displayName string, gate func() *Error) 
 			if c.vault.vaultID != ([16]byte{}) {
 				c.vault.busyID = c.vault.vaultID
 			}
-			c.vault.path, c.vault.displayName, c.vault.missing, c.vault.damaged = path, displayName, "", false
+			c.vault.path, c.vault.displayName, c.vault.missing, c.vault.damaged = path, name, "", false
 			c.vault.vaultID, c.vault.modifiedAt, c.vault.slots, c.vault.stale = [16]byte{}, 0, nil, nil
 			c.vault.entangled, c.vault.canEnable, c.vault.switchReason, c.vault.vaultFileSize = false, false, "", 0
 			c.vault.tampered, c.vault.tamperedReason = nil, ""
@@ -227,20 +294,40 @@ func (c *Core) openVaultFileGated(path, displayName string, gate func() *Error) 
 			delete(c.vault.warnings, CodeVaultTampered)
 			c.syncRetireWarningLocked()
 			c.vault.state = StateBusy
+			c.vault.rev++
 			c.bump()
+			if h.published != nil {
+				h.published(name)
+			}
 			return err
 		}
 		// A file that does not open does not replace the configured vault:
-		// its state, path and facts stand.
+		// its state, path and facts stand. What the caller writes of the
+		// failure is written only when nothing was published since.
+		if !stale && h.failed != nil {
+			h.failed(err)
+		}
 		return err
 	}
-	if ks.VaultID() != c.vault.vaultID {
-		// Another vault: receipts owed to the previous one do not carry
-		// over, its clean archives are closed, and what was measured or
-		// read for its records is another vault's.
-		c.owed = map[[16]byte]owedReceipt{}
-		c.closeCleanArchivesLocked()
-		c.dropMeasurementsLocked()
+	if stale && !samePath(c.vault.path, path) {
+		// An open that would move the selection to another path writes only
+		// when nothing was published since it began: a later selection, an
+		// install, or an unlock stands. Its handle is closed here, once, by
+		// the open that holds it.
+		ks.Close()
+		return coded(CodeCeremonyRunning)
+	}
+	other := ks.VaultID() != c.knownIDLocked()
+	if other && h.gate != nil && len(c.archives) > 0 {
+		// The archive guard, decided again from the handle: another vault's
+		// file at a path the gate let pass (the same path, after the vault
+		// was lost) is refused while an archive is open, whose commits would
+		// land in the wrong registry (APP.md §2.1).
+		ks.Close()
+		return coded(CodeArchivesOpen)
+	}
+	if other {
+		c.otherVaultLocked()
 	}
 	known := c.vault.vaultID
 	if known == ([16]byte{}) {
@@ -259,8 +346,8 @@ func (c *Core) openVaultFileGated(path, displayName string, gate func() *Error) 
 		c.vault.made = nil
 		c.vault.madeEpoch++
 	}
-	c.vault.busyID = [16]byte{}
-	c.vault.path, c.vault.displayName, c.vault.missing, c.vault.damaged = path, displayName, "", false
+	c.vault.busyID, c.vault.lostID = [16]byte{}, [16]byte{}
+	c.vault.path, c.vault.displayName, c.vault.missing, c.vault.damaged = path, name, "", false
 	c.cacheFactsLocked(ks)
 	// Tampering is known only after an unlock, and a generation mismatch is
 	// a verdict on the file just closed: a fresh open starts clean.
@@ -269,8 +356,36 @@ func (c *Core) openVaultFileGated(path, displayName string, gate func() *Error) 
 	ks.Close()
 	c.vault.state = StateLocked
 	c.vault.broken = nil
+	c.vault.rev++
 	c.bump()
+	if h.published != nil {
+		h.published(name)
+	}
 	return nil
+}
+
+// knownIDLocked is the vault ID that tells the same vault from another: the
+// one whose facts are cached, else the one a Busy open set aside, else the
+// one a lost file's None forgot (busyID, lostID). Caller holds the state
+// mutex.
+func (c *Core) knownIDLocked() [16]byte {
+	switch {
+	case c.vault.vaultID != ([16]byte{}):
+		return c.vault.vaultID
+	case c.vault.busyID != ([16]byte{}):
+		return c.vault.busyID
+	}
+	return c.vault.lostID
+}
+
+// otherVaultLocked is what another vault's file, opened or unlocked, ends of
+// the previous one: receipts owed to it do not carry over, its clean
+// archives are closed, and what was measured or read for its records is
+// another vault's. Caller holds the state mutex.
+func (c *Core) otherVaultLocked() {
+	c.owed = map[[16]byte]owedReceipt{}
+	c.closeCleanArchivesLocked()
+	c.dropMeasurementsLocked()
 }
 
 // dropMeasurementsLocked forgets what was measured or read about this
@@ -413,8 +528,11 @@ func (c *Core) settleRetireLocked(ks *keystore.Keystore, err error) (retireOutco
 
 // openRefusalLocked is everything OpenVaultFile refuses from the state: a
 // ceremony, a pending touch, the import's gate (save a Busy vault opened
-// again at its own path, the "try again"), and another vault while an
-// archive is open. Caller holds the state mutex.
+// again at its own path, the "try again"), and another path while an
+// archive is open, in every state: a vault lost while archives were open
+// (None) holds them back as a kept one does (the selection's races, ruled
+// 2026-12-10, G5). Another vault at the same path is refused from the
+// handle (openVaultFileGated). Caller holds the state mutex.
 func (c *Core) openRefusalLocked(path string) *Error {
 	if c.cer != nil {
 		return coded(CodeCeremonyRunning)
@@ -426,7 +544,7 @@ func (c *Core) openRefusalLocked(path string) *Error {
 	if e := c.importGateLocked(false); e != nil && !(c.vault.state == StateBusy && samePath(path, c.vault.path)) {
 		return e
 	}
-	if c.vault.state != StateNone && len(c.archives) > 0 && !samePath(path, c.vault.path) {
+	if len(c.archives) > 0 && !samePath(path, c.vault.path) {
 		return coded(CodeArchivesOpen)
 	}
 	return nil
@@ -442,30 +560,40 @@ func (c *Core) OpenVaultFile(path, displayName string) *Error {
 	}
 	gate := func() *Error { return c.openRefusalLocked(path) }
 	c.mu.Lock()
-	if e := gate(); e != nil {
-		c.mu.Unlock()
+	e := gate()
+	c.mu.Unlock()
+	if e != nil {
 		return e
 	}
-	if displayName == "" {
-		displayName = mustString(c.settings.DisplayName, defaultDisplayName)
-	}
-	c.mu.Unlock()
 	// The gate is decided again under the open's holds, from the state as
-	// it is then.
-	if err := c.openVaultFileGated(path, displayName, gate); err != nil {
+	// it is then, and what the open writes is written in its last hold: the
+	// selection moves the settings in memory in the hold that publishes it,
+	// a Busy one too, and is saved after (the selection's races, ruled
+	// 2026-12-10, G4).
+	err := c.openVaultFileGated(path, displayName, openHooks{
+		gate: gate,
+		published: func(name string) {
+			c.settings.VaultPath, c.settings.DisplayName = c.overrideFor(path), name
+		},
+		failed: func(err error) {
+			if c.vault.state == StateNone && samePath(path, c.vault.missing) {
+				c.noteMissingLocked(path, err) // "try again" judges damage afresh
+			}
+		},
+	})
+	if err != nil {
 		var refusal *Error
 		if errors.As(err, &refusal) {
-			return refusal // nothing was written
+			return refusal // nothing was written, the overtaken open's included
 		}
 		if errors.Is(err, keystore.ErrBusy) {
+			// Memory names the Busy selection already: the file follows, so
+			// that the next start opens it after a "try again" (Reopen),
+			// which never writes the settings.
+			c.saveSelection("open")
 			c.emitState()
 			return coded(CodeVaultBusy)
 		}
-		c.mu.Lock()
-		if c.vault.state == StateNone && samePath(path, c.vault.missing) {
-			c.noteMissingLocked(path, err) // "try again" judges damage afresh
-		}
-		c.mu.Unlock()
 		c.emitState()
 		switch {
 		case os.IsNotExist(err):
@@ -475,13 +603,7 @@ func (c *Core) OpenVaultFile(path, displayName string) *Error {
 		}
 		return c.fail("open vault", err)
 	}
-	c.mu.Lock()
-	c.settings.VaultPath, c.settings.DisplayName = c.overrideFor(path), displayName
-	file := c.settings
-	c.mu.Unlock()
-	if err := saveSettings(c.deps.DataDir, file); err != nil {
-		c.log("settings: %v", err)
-	}
+	c.saveSelection("open")
 	c.emitState()
 	return nil
 }
@@ -877,6 +999,7 @@ func (c *Core) brokenLocked(err error) {
 	// 2026-12-07, F1). Its caller sends the state.
 	delete(v.warnings, CodeTokenFactoryKey)
 	v.state = StateBroken
+	v.rev++
 	c.bump()
 }
 
@@ -910,32 +1033,31 @@ func (c *Core) Reopen() *Error {
 		c.vault.ks.Close()
 		c.vault.ks = nil
 	}
-	path, name := c.vault.path, c.vault.displayName
+	path := c.vault.path
 	c.mu.Unlock()
 	if path == "" {
 		return coded(CodeNoVault)
 	}
-	// Decided again under the open's holds and under the one that notes a
-	// failure, from the state as it is then: an unlock or a ceremony begun
-	// since, or another vault opened, is not written over.
+	// Decided again under the open's holds, from the state as it is then:
+	// an unlock or a ceremony begun since, or another vault opened, is not
+	// written over. The failure is noted in the hold that decided the gate
+	// last, and only when nothing was published since the open's first hold
+	// (the selection's races, ruled 2026-12-10, G2). The name is the one
+	// standing then: a Reopen never changes the selection.
 	gate := func() *Error { return c.reopenRefusalLocked(path) }
-	err := c.openVaultFileGated(path, name, gate) // waits for a pending lock's close
+	err := c.openVaultFileGated(path, "", openHooks{ // waits for a pending lock's close
+		gate: gate,
+		failed: func(err error) {
+			// The vault's file refuses to open: said so, as at start, so
+			// that the screen names it — and offers the rebuild when it is
+			// damaged rather than absent (APP.md §2.1).
+			c.dropFactsLocked(path, c.vault.displayName)
+			c.noteMissingLocked(path, err)
+		},
+	})
 	var refusal *Error
 	if errors.As(err, &refusal) {
-		return refusal // nothing was written
-	}
-	if err != nil && !errors.Is(err, keystore.ErrBusy) {
-		// The vault's file refuses to open: said so, as at start, so that
-		// the screen names it — and offers the rebuild when it is damaged
-		// rather than absent (APP.md §2.1).
-		c.mu.Lock()
-		if e := gate(); e != nil {
-			c.mu.Unlock()
-			return e
-		}
-		c.dropFactsLocked(path, name)
-		c.noteMissingLocked(path, err)
-		c.mu.Unlock()
+		return refusal // nothing was written, the overtaken open's included
 	}
 	c.emitState()
 	if err != nil {
@@ -1020,7 +1142,10 @@ func (c *Core) lockLocked(reason LockReason) func() {
 	if v.sess != nil {
 		v.sess.Lock() // zeroes the keys; microseconds
 	}
-	ks := v.ks
+	// The path goes with the handle: the refresh afterLock makes is the
+	// handle's file's, and is written only while that file is the one
+	// selected (afterLock).
+	ks, path := v.ks, v.path
 	v.sess, v.ks = nil, nil
 	v.tampered, v.tamperedReason = nil, ""
 	v.state = StateLocked
@@ -1030,14 +1155,20 @@ func (c *Core) lockLocked(reason LockReason) func() {
 		if preview != nil {
 			preview.dropAllSecrets()
 		}
-		go c.afterLock(ks, cer, reason)
+		go c.afterLock(ks, path, cer, reason)
 	}
 }
 
 // afterLock is the unbounded half of a lock: it waits for a cancelled
 // ceremony to finish with the handle, refreshes the cached facts, and
-// closes it.
-func (c *Core) afterLock(ks *keystore.Keystore, cer *ceremony, reason LockReason) {
+// closes it. The refresh is written only while path is still the vault
+// selected and its cached ID is the handle's: an open that published
+// another selection while this waited is not written over with this
+// vault's facts (the selection's races, ruled 2026-12-10, G3). No counter is
+// needed: while this holds the handle no other reading of path can exist in
+// this process, and the vault ID is immutable, so only the path or the ID
+// can differ.
+func (c *Core) afterLock(ks *keystore.Keystore, path string, cer *ceremony, reason LockReason) {
 	defer c.lockWG.Done()
 	if cer != nil {
 		<-cer.done // its deferred Unlocked.Close and card release run first
@@ -1049,7 +1180,9 @@ func (c *Core) afterLock(ks *keystore.Keystore, cer *ceremony, reason LockReason
 		// Refresh the cached facts from the handle we still hold, then
 		// close it: nothing decrypted survives a lock.
 		c.mu.Lock()
-		c.cacheFactsLocked(ks)
+		if samePath(c.vault.path, path) && c.vault.vaultID == ks.VaultID() {
+			c.cacheFactsLocked(ks)
+		}
 		c.mu.Unlock()
 		c.closeKeystore(ks)
 	}
@@ -1271,6 +1404,14 @@ func (c *Core) finishRetireLocked(unl *keystore.Unlocked) error {
 // is returned, so that the unlock ends Failed over the Broken state.
 func (c *Core) publishUnlockedLocked(ks *keystore.Keystore, unl *keystore.Unlocked) error {
 	v := &c.vault
+	// An unlock that finds another vault at the unchanged path resets as an
+	// open of another vault does, before its retirement and its receipts
+	// (the selection's races, ruled 2026-12-10, member 7). It never refuses:
+	// FinishSetup reaches this after its own commit has landed, and an error
+	// here would be read as "nothing was changed".
+	if ks.VaultID() != c.knownIDLocked() {
+		c.otherVaultLocked()
+	}
 	if err := c.finishRetireLocked(unl); err != nil {
 		c.log("unlock: the retirement could not be confirmed: %v", err)
 		unl.Close()
@@ -1288,6 +1429,7 @@ func (c *Core) publishUnlockedLocked(ks *keystore.Keystore, unl *keystore.Unlock
 		unl.Close()
 		ks.Close()
 		v.state = StateLocked
+		v.rev++
 		c.bump()
 		return nil
 	}
@@ -1312,6 +1454,7 @@ func (c *Core) publishUnlockedLocked(ks *keystore.Keystore, unl *keystore.Unlock
 	v.locksAt = time.Time{}
 	v.lastGrant = now
 	v.state = StateUnlocked
+	v.rev++
 	if v.tampered != nil {
 		v.warnings[CodeVaultTampered] = true
 	} else {

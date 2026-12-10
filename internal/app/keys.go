@@ -2511,9 +2511,8 @@ func (c *Core) ExportBackup(path string, withRecoveryKey bool) *Error {
 func (c *Core) recordExport(gen uint64, recovery []string) {
 	c.mu.Lock()
 	c.settings.LastExport = &lastExport{VaultID: hexID(c.vault.vaultID), At: c.now().Unix(), Gen: gen, Recovery: recovery}
-	file := c.settings
 	c.mu.Unlock()
-	if err := saveSettings(c.deps.DataDir, file); err != nil {
+	if err := c.persistSettings(); err != nil {
 		c.log("settings: %v", err)
 	}
 }

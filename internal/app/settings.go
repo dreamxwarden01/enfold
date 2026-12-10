@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 )
 
@@ -127,17 +128,128 @@ func validCloseAction(v string) bool {
 	return v == CloseAsk || v == CloseTray || v == CloseQuit
 }
 
-// saveSettings writes temp-then-rename in the same directory.
+// settingsHook, set by a test, runs at the top of every saveSettings, before
+// anything is written: a test lands another writer of the settings in the
+// window between a writer's copy and its write (the selection's races, ruled
+// 2026-12-10, G4). nil outside tests; an atomic pointer, as gateHook is.
+var settingsHook atomic.Pointer[func()]
+
+// saveSettings writes temp-then-rename in the same directory, the temporary
+// flushed before the rename, so that a power cut never leaves an empty file
+// under the real name and the next start at "no vault yet" (core.go's Start;
+// the selection's races, ruled 2026-12-10, member 13). One temp name serves
+// every write: the writes are serialised (Core.settingsMu), so it cannot
+// tear. Called only by persistSettings and commitSettings, under that lock.
 func saveSettings(dir string, s settingsFile) error {
+	if h := settingsHook.Load(); h != nil {
+		(*h)()
+	}
 	b, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return err
 	}
 	tmp := filepath.Join(dir, "settings.json.tmp")
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(b); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
 		return err
 	}
 	return os.Rename(tmp, filepath.Join(dir, "settings.json"))
+}
+
+// persistSettings writes the settings as they stand in memory. Every change
+// of c.settings made under mu, memory first, is followed by one call: the
+// selection, the install, the export stamp and the last archive folder.
+// The copy is taken under the writer lock, so that whichever write lands
+// last is of memory after every change made before it (the selection's
+// races, ruled 2026-12-10, G4). Caller holds neither lock.
+func (c *Core) persistSettings() error {
+	return c.writeSettings(false)
+}
+
+// writeSettings is persistSettings; selection says that the write follows a
+// move of the vault selected, whose failure is settings.unsaved. The warning
+// is kept here, under the writer lock, so that it follows the writes in
+// their order: of two selections, the one whose write came last decides it,
+// whichever returns first (the outside audit of the selection's races,
+// 2026-12-10). A write that clears the warning says so in a status, sent
+// after both locks are released: the page holds the warning as a standing
+// one and learns that it is gone from nothing else.
+func (c *Core) writeSettings(selection bool) error {
+	cleared, err := func() (bool, error) {
+		c.settingsMu.Lock()
+		defer c.settingsMu.Unlock()
+		c.mu.Lock()
+		file := c.settings
+		c.mu.Unlock()
+		err := saveSettings(c.deps.DataDir, file)
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return c.noteSavedLocked(err, selection), err
+	}()
+	if cleared {
+		c.emitState()
+	}
+	return err
+}
+
+// noteSavedLocked keeps settings.unsaved true to the file, and answers
+// whether it cleared a warning that stood. A written file is memory as it
+// stood, the vault selected included, so it clears the warning whoever wrote
+// it; a selection whose write failed raises it, since the next start would
+// open another vault, or none. A failure of any other write leaves the
+// warning as it stands: the place the file names has not moved. Caller holds
+// the writer lock and the state mutex.
+func (c *Core) noteSavedLocked(err error, selection bool) (cleared bool) {
+	if err == nil {
+		cleared = c.vault.warnings[CodeSettingsUnsaved]
+		delete(c.vault.warnings, CodeSettingsUnsaved)
+	} else if selection {
+		c.vault.warnings[CodeSettingsUnsaved] = true
+	}
+	return cleared
+}
+
+// commitSettings is the write-first save: edit is made on a copy of the
+// settings, the copy is written, and only a written file moves memory, by
+// the same edit, with applied run in that same hold. edit touches the
+// caller's own fields only and is safe to run twice: the copy may have been
+// overtaken by a change of another writer's fields, which applying a whole
+// copy would put back. Caller holds neither lock.
+func (c *Core) commitSettings(edit func(*settingsFile), applied func()) error {
+	cleared, err := func() (bool, error) {
+		c.settingsMu.Lock()
+		defer c.settingsMu.Unlock()
+		c.mu.Lock()
+		file := c.settings
+		edit(&file)
+		c.mu.Unlock()
+		if err := saveSettings(c.deps.DataDir, file); err != nil {
+			return false, err
+		}
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		edit(&c.settings)
+		if applied != nil {
+			applied()
+		}
+		return c.noteSavedLocked(nil, false), nil
+	}()
+	if cleared {
+		// As writeSettings: the status that says the warning is gone.
+		c.emitState()
+	}
+	return err
 }
 
 // Timeout policy (DESIGN §10, R37): defaults, and the clamps a reader
@@ -213,17 +325,10 @@ func (c *Core) SetCloseAction(action string) *Error {
 	if !validCloseAction(action) {
 		return coded(CodeParams)
 	}
-	c.mu.Lock()
-	file := c.settings
-	file.CloseAction = action
-	c.mu.Unlock()
 	// Commit, then apply (SetSettings says why).
-	if err := saveSettings(c.deps.DataDir, file); err != nil {
+	if err := c.commitSettings(func(f *settingsFile) { f.CloseAction = action }, nil); err != nil {
 		return c.fail("settings", err)
 	}
-	c.mu.Lock()
-	c.settings.CloseAction = action
-	c.mu.Unlock()
 	return nil
 }
 
@@ -239,11 +344,16 @@ func (c *Core) SetCloseAction(action string) *Error {
 //
 // The write commits before anything is applied: the new values are built
 // on a copy, the file is written, and only a written file moves the
-// settings in memory. A settings file that cannot be written is refused
-// with the values in memory exactly as they were, so what the shell and
-// the page read is never a setting that was not stored — the close
-// question's gate reads CloseAction the moment the window closes, and a
-// remembered answer that was refused must not be obeyed anyway.
+// settings in memory (commitSettings). A settings file that cannot be
+// written is refused with the values in memory exactly as they were, so
+// what the shell and the page read is never a setting that was not stored —
+// the close question's gate reads CloseAction the moment the window closes,
+// and a remembered answer that was refused must not be obeyed anyway. Only
+// the fields this call owns are edited, on the copy and then in memory: the
+// vault's path, the export stamp and the last archive folder are written
+// from elsewhere and are nobody's to put back here, and the display name is
+// this call's only when the page sent one (the selection's races, ruled
+// 2026-12-10, G4).
 func (c *Core) SetSettings(s Settings) *Error {
 	if s.RecoveryRecordPct < 0 || s.RecoveryRecordPct > 20 {
 		return coded(CodeParams)
@@ -257,66 +367,91 @@ func (c *Core) SetSettings(s Settings) *Error {
 	if s.IdleMinutes < 0 || s.IdleMinutes > int(maxIdle/time.Minute) || s.AbsoluteMinutes < 0 || s.AbsoluteMinutes > int(maxAbsolute/time.Minute) {
 		return coded(CodeParams)
 	}
+	edit := func(f *settingsFile) {
+		f.CloseAction, f.Theme, f.RecoveryRecordPct = s.CloseAction, s.Theme, s.RecoveryRecordPct
+		f.PreviewPane = s.PreviewPane
+		if s.DictionaryBelow >= 0 && s.DictionaryBelow <= 64<<20 {
+			f.DictionaryBelow = s.DictionaryBelow
+		}
+		if s.DisplayName != "" {
+			f.DisplayName = s.DisplayName
+		}
+	}
+	// The vault the lock times would be written to, read before the save:
+	// they are written after it only to that vault, still Unlocked (below).
+	// asked is whether this call changes them at all, read as GetSettings
+	// reads them: a change that finds its vault gone at the second hold is
+	// refused, never answered as saved (the selection's races, ruled
+	// 2026-12-10, site I).
 	c.mu.Lock()
-	file := c.settings // a copy: nothing in memory moves until the file is written
-	file.CloseAction, file.Theme, file.RecoveryRecordPct = s.CloseAction, s.Theme, s.RecoveryRecordPct
-	file.PreviewPane = s.PreviewPane
-	if s.DictionaryBelow >= 0 && s.DictionaryBelow <= 64<<20 {
-		file.DictionaryBelow = s.DictionaryBelow
-	}
-	if s.DisplayName != "" {
-		file.DisplayName = s.DisplayName
-	}
-	sess := c.vault.sess
+	id0 := c.vault.vaultID
 	unlocked := c.vault.state == StateUnlocked
+	asked := false
+	if unlocked && s.TimeoutsFromVault && c.vault.sess != nil {
+		if g := c.vault.sess.Registry(); g != nil {
+			asked = int(g.IdleMinutes) != s.IdleMinutes || int(g.AbsoluteMinutes) != s.AbsoluteMinutes
+		}
+	}
 	c.mu.Unlock()
-	if err := saveSettings(c.deps.DataDir, file); err != nil {
+	renamed := false
+	applied := func() {
+		// The vault's name is Rename… on the Vault page (APP.md §3, Settings;
+		// §6, the Vault page): the status takes it at once, in the hold that
+		// moves the settings' name, so the tray's header and tooltip (§2.4),
+		// which read only VaultStatus, never name the vault otherwise than
+		// the window does. Only a name this call gives, and only while a
+		// vault file is open — the settings' name is that file's.
+		renamed = s.DisplayName != "" && c.vault.path != "" && c.vault.displayName != s.DisplayName
+		if renamed {
+			c.vault.displayName = s.DisplayName
+		}
+	}
+	if err := c.commitSettings(edit, applied); err != nil {
 		return c.fail("settings", err)
 	}
-	// Written: apply the fields this call owns, and only those, since the
-	// copy above may have been overtaken — the export stamp and the last
-	// archive folder are written from elsewhere and are nobody's to put
-	// back here.
-	c.mu.Lock()
-	c.settings.CloseAction, c.settings.Theme, c.settings.RecoveryRecordPct = file.CloseAction, file.Theme, file.RecoveryRecordPct
-	c.settings.DictionaryBelow, c.settings.DisplayName = file.DictionaryBelow, file.DisplayName
-	c.settings.PreviewPane = file.PreviewPane
-	// The vault's name is Rename… on the Vault page (APP.md §3, Settings;
-	// §6, the Vault page): the status takes it at once, so the tray's
-	// header and tooltip (§2.4), which read only VaultStatus, never name
-	// the vault otherwise than the window does. Only a name this call
-	// gives, and only while a vault file is open — the settings' name is
-	// that file's.
-	renamed := s.DisplayName != "" && c.vault.path != "" && c.vault.displayName != file.DisplayName
-	if renamed {
-		c.vault.displayName = file.DisplayName
-	}
-	c.mu.Unlock()
 	// Written and applied: the machine-local part has moved whatever the
 	// lock times do below, so the event goes now, outside the mutex as
 	// every emit does — a registry write refused below must not leave the
 	// caption on the old theme while the file holds the new one.
-	c.emit(EventSettingsChanged, SettingsChanged{Theme: file.Theme})
+	c.emit(EventSettingsChanged, SettingsChanged{Theme: s.Theme})
 	changed := false
-	if s.TimeoutsFromVault && unlocked && sess != nil {
-		if g := sess.Registry(); g != nil {
-			changed = int(g.IdleMinutes) != s.IdleMinutes || int(g.AbsoluteMinutes) != s.AbsoluteMinutes
-		}
-	}
-	if changed {
-		err := c.updateRegistry(func(g *registry) error {
-			g.IdleMinutes, g.AbsoluteMinutes = uint16(s.IdleMinutes), uint16(s.AbsoluteMinutes)
-			return nil
-		})
-		if err != nil {
-			if renamed {
-				c.emitState() // the name moved even though the timeouts did not
-			}
-			return err
-		}
+	var e *Error
+	if s.TimeoutsFromVault && unlocked {
+		// One hold decides and writes: the registry is read as GetSettings
+		// reads it, from the session of the vault read before the save, and
+		// the lock times are written to it in the same hold, never to a vault
+		// selected or unlocked meanwhile (member 8). The key is the vault ID
+		// and not the Session: a re-key installs the next Session while
+		// Unlocked and must not cancel the user's choice. Holding the mutex
+		// across the registry commit is the bounded exception the rule names
+		// (updateRegistry).
 		c.mu.Lock()
-		c.armTimersLocked()
+		if c.vault.state == StateUnlocked && c.vault.sess != nil && c.vault.vaultID == id0 {
+			if g := c.vault.sess.Registry(); g != nil {
+				changed = int(g.IdleMinutes) != s.IdleMinutes || int(g.AbsoluteMinutes) != s.AbsoluteMinutes
+			}
+		} else if asked {
+			// The vault was locked or another selected during the write: the
+			// lock times the page sent were not stored, and the page is told
+			// so, as it was before the races were closed.
+			e = coded(CodeNeedsUnlock)
+		}
+		if changed {
+			e = c.updateRegistryLocked(func(g *registry) error {
+				g.IdleMinutes, g.AbsoluteMinutes = uint16(s.IdleMinutes), uint16(s.AbsoluteMinutes)
+				return nil
+			})
+			if e == nil {
+				c.armTimersLocked()
+			}
+		}
 		c.mu.Unlock()
+	}
+	if e != nil {
+		if renamed {
+			c.emitState() // the name moved even though the timeouts did not
+		}
+		return e
 	}
 	// One status for both: a new name, new lock times, or the two together.
 	if renamed || changed {

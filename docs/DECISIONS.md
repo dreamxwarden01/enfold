@@ -7439,3 +7439,120 @@ takes a Tab stop between the two fields; and the lock screen after a creation's 
 says "Created, but it did not open on its own", which is false there (the creation had
 opened): the page kept the creation as its last outcome because the creation's last steps
 arrive after the status that says unlocked.
+
+## 2026-12-10 — The selection's races: an identity at each site, not one revision
+
+The entry of 2026-11-30 left five gaps of one family "for one designed change rather than five
+patches" and guessed its shape: "the vault's selection wants a revision that every delayed
+result is checked against". The review (`research/selection-races.md`: six verifiers, an
+outside reading, two designs, a critic, a check) found all five real and the guess wrong: a
+lock or an unlock of the same vault is not a new selection, and a result that must survive one
+would be dropped by a revision that moves with it. **That sentence is amended:** there is no
+session-wide revision. A late result is checked, in the hold that writes it, against what
+identifies its vault at that site.
+
+The owner ruled the four questions the review could not, all as recommended ("R1 a, R2 a, R3
+a, R4 a"):
+
+- **R1, the shape.** An identity at each site, with one counter of publications inside the
+  gated open and nowhere else.
+- **R2, when.** Now, before 1.0, as one change.
+- **R3, another process writing in the vault's folder.** Exactly the exclusive placement, no
+  more. Accepted and not built: the window between the kept copy and the replacing rename of a
+  replacement the user asked for; a second Windows session of the same user running a second
+  Enfold; the rename's durability across a power cut.
+- **R4, the mutex rule,** worded as the code keeps it: **`Core.mu` is never held across
+  unbounded file or card work — an open, a copy, a rename, a card.** The work it is held
+  across is named so that audits stop reporting it: the registry's commit (now also the lock
+  times of a settings save, decided and written in one hold); a vault handle's `Close` (a
+  refused or overtaken open closes its own handle in the hold that refuses); and an archive's
+  `Close`, on every closing path since long before this change, which now also runs where an
+  unlock finds another vault at its path. The only order of two locks is `settingsMu`, then
+  `mu`.
+- **The third is not bounded as the rule wants,** and the outside audit said so: an archive's
+  `Close` waits for one read or seek of a preview in flight to end, so a preview stalled on a
+  dead share holds the mutex, and every lock trigger with it, until that read returns. It is
+  older than this change, which adds one rare caller. Taking the close off the mutex (detach
+  under it, close after) changes when an archive's file is let go and is a change of its own.
+
+**The identities.**
+
+- *The handle.* A successful open, an unlock and a lock's refresh are checked against the
+  handle's own vault ID and path; while it is open no other reading of that path exists in
+  this process. The archive guard is decided again from it: another vault's file at the path
+  already selected is refused `vault.archives_open` while an archive is open.
+- *`rev`,* one counter beside `busyID`, moved in every hold that publishes None, Busy, Locked,
+  Unlocked or Broken, read by `openVaultFileGated` alone. It answers one question — was
+  anything published since this open's first hold — for two results: an open that failed or
+  found its file busy, and an open that would move the selection to another path. It names
+  no vault, no unlock and no session.
+- *`lostID`,* the vault ID a lost vault's facts carried, so that the same vault coming back —
+  after None, or after a Busy in between — is the same vault: its archives stay open and what
+  it owes them stands. Another vault there, with an archive open, is refused.
+- *The ceremony's latch and its cancel,* for a merge's converted records; *the session and the
+  vault ID an archive's open began with,* decided again where the archive is installed.
+- *`settingsMu`,* one writer at a time for `settings.json` through two functions, the
+  temporary file flushed before the rename. Once every writer has finished, the file is
+  memory as it stands if the last write landed. A selection that first opens Busy is saved
+  (it never was). A selection whose save fails raises `settings.unsaved`, as an install
+  always did; the warning is kept under the writer lock, in the order of the writes, and the
+  next write that lands, whoever makes it, clears it and says so in a status (the outside
+  audit found the first build clearing it out of order, and then clearing it without telling
+  the page).
+- *The file system,* against another process: the vault file is placed with `MoveFileEx`
+  without `MOVEFILE_REPLACE_EXISTING`. A file that arrived after the last look is refused
+  (`vault.exists`, left as it is) or, with consent to replace, kept as a copy before it is
+  replaced. Microsoft's page for the function describes the flag as what replaces an existing
+  file and does not state the refusal without it; the tests see it on this machine's NTFS
+  (`ERROR_ALREADY_EXISTS`). SMB, FAT and exFAT are not verified.
+
+**The five gaps,** each with the test that holds it: a creation without consent no longer
+replaces a file that arrived (G1); a Reopen's stale failure is not written over a replacement
+(G2); a lock's late refresh is not written over, or under the path of, another selection (G3);
+the saved selection cannot fall behind memory, whichever of six writers saves last (G4); a
+vault lost with archives open holds back another vault's file, an import and a creation (G5).
+With them, members 1 to 13 of the family (the review's section 3).
+
+**Left open, as the review names them:** members 14 to 22 — `CreateArchive` registering in
+whatever vault is unlocked at its end; a deleted archive's forget landing by ID after a
+switch; a stale session's `LockNow`; a receipt written by archive ID alone; a card's reset
+warning among the next unlock's notices; a tamper verdict shown under the previous vault's
+facts; a rotation's stale-envelope warning on the vault then selected; `finish` after a
+panic; `OpenPath`'s `Locate` writing a last path into a later selection. Each needs a hand
+inside milliseconds or a panic, or is display only. Also: two selections in flight are
+decided by which finishes first, not which was asked last.
+
+**For a later page change, named and not made.** An overtaken selection is answered
+`ceremony.in_progress`, which the page words "An unlock is already in progress." — inexact
+there; a code of its own would be one string. And the Busy and Broken cards drop `Reopen`'s
+answer, so the new `vault.archives_open` refusal shows nothing.
+
+**What the build corrected in the review.** Its table test for G4 could not catch a writer
+that saved outside the writer lock (it now asserts the lock at every save). And the design
+said nothing of a settings save whose changed lock times find their vault locked or another
+unlocked: the first build answered success; it answers `vault.needs_unlock`, with the
+machine-local part saved and the lock times never written to another vault.
+
+**Recorded as they are.** From Busy the core refuses every way out but *Try again*, and a
+Busy selection is now saved, so a restart returns to it and not to the vault before. After
+the exclusive move finds the name taken with consent, a file that vanishes again before its
+copy is kept ends the install with an error (a second attempt places it); a dangling link at
+the vault's path fails every time. A page's save echoes the display name it read, so a
+selection landing inside it is named as the vault before (display only). A settings save
+overtaken from Broken or None answers `vault.needs_unlock` where it answered the session's
+own refusal; one that begins after the lock writes no lock times and says nothing, as
+before. Two failed selections of one missing path can leave the older verdict of the two
+(damaged or not) until the next click. The registry is read under the mutex while a
+ceremony's commit assigns it outside (`GetSettings` has always shared this): a keystore
+change of its own.
+
+**How it was checked.** The build saw 18 of its 23 tests fail on the code before it, each for
+the reason the review gives; the other five are controls. A concurrency review by the
+stronger model found one late result dropped (the settings save above). A mutation review
+found four checks that no test held and four smaller ones. The repair fixed all nine; the
+re-review by the stronger model found four more unheld halves and added their tests: of 55
+mutants, 50 are killed and five left (three moves of `rev` no path can observe, the flush
+that only a power cut shows, one equivalent). The outside audit (Codex, gpt-6-astra)
+confirmed the five gaps closed and named the warning's order and the archive's close; its
+second pass found the order right and asked for the status. 45 tests in four files; the
+selection's own 44 ran 50 times each under the race detector, the warning's 30.

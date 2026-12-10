@@ -119,7 +119,19 @@ func (c *Core) InspectRecords(path string, withRecoveryKey bool) *Error {
 			set.tampered = true
 		}
 		handle := newToken()
+		if c.seams.converted != nil {
+			c.seams.converted()
+		}
 		c.mu.Lock()
+		// A lock that latched or a cancel that ended this ceremony while the
+		// records were converted dropped every merge handle: these, which
+		// hold this vault's archive keys, are not stored after it (the
+		// selection's races, ruled 2026-12-10, member 3), the check an
+		// unlock makes before it publishes.
+		if cer.latch || cer.ctx.Err() != nil {
+			c.mu.Unlock()
+			return ErrTokenCancelled
+		}
 		if c.vault.incoming == nil {
 			c.vault.incoming = map[string]*incomingSet{}
 		}

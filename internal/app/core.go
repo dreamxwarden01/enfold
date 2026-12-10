@@ -144,6 +144,13 @@ type Core struct {
 	// lockWG counts the unbounded halves of locks still running, so that
 	// an open of the vault file waits for the handle they close.
 	lockWG sync.WaitGroup
+	// settingsMu serialises every write of settings.json: a writer copies
+	// the settings and writes the copy under it, so that the last write to
+	// finish is of memory as it stands (persistSettings, commitSettings; the
+	// selection's races, ruled 2026-12-10, G4). The order is settingsMu, then
+	// mu; it is never taken with mu held, and no lock trigger takes it, so
+	// the lock never waits on a disk.
+	settingsMu sync.Mutex
 	// lockWait bounds Close's wait for those halves (shutdown.go). It is
 	// held here rather than read from the constant so that a test can lower
 	// it: a test that had to wait out the real budget would prove nothing

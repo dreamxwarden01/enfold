@@ -257,7 +257,10 @@ not open, leaves it Locked with the key still shown. A create happens only with 
 (§2.1: first run, an absent configured
 file, or the rebuild over a damaged one), where `replace` covers whatever already sits at the
 chosen place — a file there that could not be opened is retired rather than fought over — and
-no archive may be open. **Up to the rename nothing has happened; from the
+no archive may be open. The placement is exclusive (ruled 2026-12-10): the file system decides
+in one step whether the name is taken, so a file another process puts at the place after the
+last look is never replaced without `replace` (`vault.exists`, the file left as it is) and,
+with it, is kept as a copy before it is replaced. **Up to the rename nothing has happened; from the
 rename on the install has happened whatever follows:** the settings name the file first (a save
 that fails is the `settings.unsaved` warning), a reopen that fails keeps the file's path and
 name with the facts dropped and `MissingPath` set for "try again" (`Reopen` works too), and the
@@ -281,7 +284,11 @@ MiB, regular files only) by the copy itself, and start sweeps what an interrupte
 the data folder. A fresh open of a file clears the tampered warning, which only an unlock can
 raise. "Use it where it is" (`OpenVaultFile`)
 copies and retires nothing, follows the open-archives rule and the ceremony gate all the same,
-and with an empty name keeps the name already given. A mutation on a vault that has neither a
+and with an empty name keeps the name already given. The open-archives rule is decided again
+from the opened file (ruled 2026-12-10): while an archive is open, another vault's file found
+at the path already selected — the vault was lost and another stands in its place — is refused
+`vault.archives_open` by `OpenVaultFile` and by `Reopen` alike, and the same vault coming back
+keeps its archives and what it owes them. A mutation on a vault that has neither a
 usable token nor a password — an adopted backup being set up from a recovery-key session —
 proves itself with the recovery key.
 
@@ -1897,13 +1904,21 @@ sentinel of every package with a catch-all `internal` — and services are regis
   the ceremony then holding the state until the install against every act that decides its
   gate under the hold that writes. A creation's install itself refuses `vault.exists` without
   `replace`, before anything is closed or retired, for a file put at its place since the gates
-  by the app or another process; an import's final hold leaves its install nothing to refuse,
+  by the app or another process, and the placement itself is exclusive, so a file that arrives
+  after that look is refused by the file system and never replaced (ruled 2026-12-10); an
+  import's final hold leaves its install nothing to refuse,
   since with a vault configured it passed only with `replace`, and with none, what is at the one
   place is retired as at first run. `OpenVaultFile` and `Reopen` had the same shape, their gate
   decided under one hold and the path, the facts and Locked written under a later one (the
   review of this repair): each now decides its gate again under each hold of the open, before
   the old handle is closed and before anything is written, so an unlock or a ceremony begun
-  in between is refused (`vault.unlocked`, `ceremony.in_progress`) with nothing written. And a removal's
+  in between is refused (`vault.unlocked`, `ceremony.in_progress`) with nothing written. An open
+  that failed or found its file busy is not written over anything published since it began, and
+  a selection that ends late is not written over a later one, a vault installed meanwhile at the
+  same path included: an open that failed answers its own error with nothing written, and one
+  that found its file busy and a selection that ends late are refused `ceremony.in_progress`
+  with nothing written, while an open of the path still selected lands (ruled 2026-12-10, the
+  selection's races). And a removal's
   "another recovery key stays for the backup asked for" was decided before the proof alone: every
   act that takes a backup (the removal, the re-key, turning the vault's password on and
   changing it) now decides it again from the handle that proved, first in its body, before
@@ -1967,7 +1982,12 @@ sentinel of every package with a catch-all `internal` — and services are regis
   another vault) removes; the page shows the banner while either says Tampered (§6, *The Tampered banner*).
 
 **Settings** — `Get()`, `Set()`. Machine-local, in `%LOCALAPPDATA%\Enfold\settings.json`
-(temp-then-rename): the vault's path when kept elsewhere (empty: `vault.eks` in the data folder)
+(temp-then-rename, the temporary flushed first, and one writer at a time, so once every writer
+has finished the file is memory as it stands if the last write landed, the vault selected
+included; a write that fails leaves the file as the write before it left it, a selection it
+would have recorded stands in memory with `settings.unsaved` raised, and the next write that
+lands, whoever makes it, records that selection, clears the warning and says so in a status —
+ruled 2026-12-10): the vault's path when kept elsewhere (empty: `vault.eks` in the data folder)
 and its display name, the close question's answer (`CloseAction`: ask · tray · quit; the older
 `closeToTray` destroy/hide choice is gone — destroy is the behaviour, decided 2026-09-13, and
 an old file's value is ignored), theme, look, recovery record percentage, dictionary threshold, the last export (`lastExportAt`, §13), the folder of
@@ -2001,7 +2021,12 @@ the minutes, with `TimeoutsFromVault` true, only while Unlocked — 0, 0 and fal
 `Set` writes them to the registry only from a struct carrying `TimeoutsFromVault` true (ruled
 2026-10-19): the page echoes the struct it read, so a struct read while Locked and saved after an
 unlock — a theme, a name — leaves the vault's lock times as they are, and nothing is written to
-the registry for it.
+the registry for it. A save that begins while the vault is unlocked, whose lock times differ
+from the vault's, and that finds that vault locked, or another one unlocked, by the time it
+would write them answers `vault.needs_unlock`: the machine-local part is saved, the lock times
+are not, and they are never written to another vault (ruled 2026-12-10, the selection's
+races). One that begins after the lock writes no lock times and answers as a save without them
+does, as before.
 
 **A source that is the vault.** `AddFiles` and `Replace` refuse a source path inside the data
 folder (`%LOCALAPPDATA%\Enfold`, or the vault's own path when kept elsewhere) with

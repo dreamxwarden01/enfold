@@ -747,6 +747,38 @@ folder creation is its own transaction, committed at its end, and a running one 
 (`APP.md` §2.3) — so a close never loses anything; the staged model with its Save / Discard
 prompts and its per-archive cap is gone, as it is from every archiver the user compared.
 
+### A result that arrives late
+
+The session's mutex is never held across unbounded file or card work — an open, a copy, a
+rename, a card; what it is held across is named at the end of this section — so the result of
+each arrives after other things may have happened: a lock,
+another vault selected, an import. There is no session-wide generation that every result is
+stamped with (ruled 2026-12-10, `DECISIONS.md`, the selection's races;
+`research/selection-races.md` is the review). Each result is checked, in the hold that writes
+it, against what identifies its vault at that site:
+
+- one that carries a handle — a successful open, an unlock, a lock's refresh — against the
+  handle's own vault ID and path: while the handle is open, no other reading of that path
+  exists in this process;
+- an open that failed or found its file busy, and one that would move the selection to another
+  path, against one counter of publications, which the open alone reads and which names no
+  vault, no unlock and no session;
+- an archive's open, where it is installed, against a usable session of the same vault — the
+  vault ID it began with, so a lock and an unlock of that vault in between let it land — and
+  a ceremony's result — a merge's converted records included — against its latch and its
+  cancel;
+- `settings.json` by one writer lock, taken before the mutex and never under it, so that once
+  every writer has finished the file is memory as it stands if the last write landed, and the
+  warning for a selection that could not be saved follows the writes in their order;
+- and against another process, where only the file system can decide: a vault file is placed
+  with a move that does not replace, so a file that arrived after the last look is refused or,
+  with the user's consent to replace, kept as a copy first.
+
+The work the mutex is held across is named in the same entry: the registry's commit, a vault
+handle's `Close`, and an archive's `Close` — which waits for one read or seek of a preview in
+flight to end, and so is bounded only while that read is; taking it off the mutex is a change
+of its own.
+
 ### Making the unlocked state visible
 
 - A banner with a countdown while the vault is unlocked, with a one-click **Lock now**.

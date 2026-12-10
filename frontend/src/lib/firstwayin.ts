@@ -44,15 +44,21 @@ export function asksPassword(method: FirstMethod, entangle: boolean): boolean {
 }
 
 // Shown is what the dialog carries beyond the cards' own lines.
-//   name     — the YubiKey's optional name and its tick
+//   tick     — the YubiKey's tick, the card's one option
 //   password — the two password fields, under the tick for a YubiKey
+// No name for the YubiKey (ruled 2026-12-10, the owner: the naming can
+// wait until the user needs it and renames, which is mostly never; the
+// field "Name this YubiKey" stood above the tick until then): the core
+// names it by its serial and Rename... on the Vault page gives another.
+// The Vault page's own Add an unlock method keeps its name field, where a
+// second YubiKey is told apart by it.
 export interface Shown {
-  name: boolean;
+  tick: boolean;
   password: boolean;
 }
 
 export function shown(method: FirstMethod, entangle: boolean): Shown {
-  return { name: method === "token", password: asksPassword(method, entangle) };
+  return { tick: method === "token", password: asksPassword(method, entangle) };
 }
 
 // keepsPassword says whether what was typed in the two fields survives a
@@ -117,16 +123,17 @@ export interface Begin {
 }
 
 // begin answers null while the form refuses. A password unlock method is
-// named "Password", whatever was typed for a YubiKey before the card was
-// changed; a YubiKey's empty name goes as empty and the core names it
-// after its serial number ("YubiKey 12345678"), which is what the field's
-// placeholder promises. password is "" when none is chosen here.
-export function begin(f: FirstForm, label: string): Begin | null {
+// named "Password"; a YubiKey's label goes empty, always (ruled
+// 2026-12-10: the cards ask no name), and the core names it after its
+// serial number ("YubiKey 12345678"; internal/app/keys.go keyName, taken
+// for an empty label by mustString at the enrolment). password is "" when
+// none is chosen here.
+export function begin(f: FirstForm): Begin | null {
   if (refuses(f) || !f.method) return null;
   const token = f.method === "token";
   return {
     kind: f.method,
-    label: token ? label : "Password",
+    label: token ? "" : "Password",
     entangle: token && f.entangle,
     password: asksPassword(f.method, f.entangle) ? f.password : "",
   };

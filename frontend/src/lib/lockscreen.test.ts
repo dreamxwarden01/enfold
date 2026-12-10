@@ -6,7 +6,7 @@ import { samePath } from "./paths";
 import { firstRunCard, retiredAt } from "./firstrun";
 import type { VaultStatus } from "./api";
 import { VaultState } from "./api";
-import { FOUND_HOLD, NOT_PASSED, NO_HALVES, NO_PHASE, PAST, addKindFor, addOpensOn, anotherAsked, keptAfterCancel, twoHalves, blockedMeansOf, addKinds, choosesVaultPassword, enrolledAlready, mergesPassword, recoverySwitchAt, dialogFoot, derivingOf, dialogViewOf, dialogWay, discs, endsWithMore, explicitMethod, finishGreyed, halvesAfter, failedShown, green, holdBefore, insertLed, lastTry, lineKind, markAfter, nothingChanged, offersRecoverySwitch, openLineAfter, padlockOpen, madeKeyShown, passedAfter, phaseAfter, phaseOf, pinLeads, provesFirst, retriesTone, shownAfter, typedProofLeads, viewOf, wayOf } from "./lockscreen";
+import { FOUND_HOLD, NOT_PASSED, NO_HALVES, NO_PHASE, PAST, addKindFor, addOpensOn, anotherAsked, keptAfterCancel, twoHalves, blockedMeansOf, addKinds, choosesVaultPassword, enrolledAlready, mergesPassword, recoverySwitchAt, dialogFoot, derivingOf, dialogViewOf, dialogWay, discs, endsWithMore, explicitMethod, finishGreyed, halvesAfter, failedShown, green, holdBefore, insertLed, lastTry, lineKind, markAfter, markRoom, nothingChanged, offersRecoverySwitch, openLineAfter, padlockOpen, madeKeyShown, passedAfter, phaseAfter, phaseOf, pinLeads, provesFirst, retriesTone, shownAfter, typedProofLeads, viewOf, wayOf } from "./lockscreen";
 import { ceremonyCopy, codeText } from "./strings";
 import { NO_TRACK, track } from "./pinform";
 import type { Tracked } from "./pinform";
@@ -224,6 +224,81 @@ describe("the stage's mark", () => {
   it("gives a page that joins a ceremony it did not see begin the 96", () => {
     expect(markAfter("stage", "touch", null, "create")).toBe("stage");
     expect(markAfter("stage", "firstrun", null, "create")).toBe("stage");
+  });
+});
+
+// The room the mark keeps over the view shown (ruled 2026-12-10, the
+// owner: "it is the overall position that is low"; it replaces
+// 2026-11-02's 128 on the green of a ceremony begun at the first run): a
+// green view stands under the 96's room, every grey view under its
+// sequence's mark, and the mark is drawn only where the two agree.
+describe("the mark's room over the green", () => {
+  type Card = "fresh" | "absent" | "damaged" | null;
+  const allViews: View[] = ["firstrun", "rest", "insert", "edge", "secret", "recovery", "touch", "opening", "done", "failed", "blocked", "swap", "confirm", "wait", "hold"];
+  // Each step: the view, the first-run card, the ceremony's kind. Gives
+  // the sequence's mark, the room laid out, and whether the mark is drawn.
+  const walk = (seq: [View, Card, string][]) => {
+    let m: Mark = "stage";
+    return seq.map(([v, card, kind]) => {
+      m = markAfter(m, v, card, kind);
+      const room = markRoom(m, v);
+      return [m, room, room === m] as const;
+    });
+  };
+
+  it("is the 96's on every green view and the sequence's on every grey one, whatever the sequence", () => {
+    for (const seq of ["first", "stage"] as Mark[]) {
+      for (const v of allViews) expect(markRoom(seq, v), `${seq} ${v}`).toBe(green(v) ? "stage" : seq);
+    }
+    // Only the touch view paints the stage green: the touch, and the
+    // derivation, the release and Done after it, which are that view.
+    expect(allViews.filter(green)).toEqual(["touch"]);
+  });
+
+  it("stands a first-run create's touch under the 96's room, the 128 in one box on every grey step and never drawn at another size", () => {
+    // The first card, the held opening, the YubiKey's wait, its PIN, the
+    // touch, the derivation and Done on the green, then the recovery
+    // key's wait on the grey before the app arrives.
+    const steps: [View, Card, string][] = [
+      ["firstrun", "fresh", ""], ["firstrun", null, "create"], ["hold", null, "create"], ["insert", null, "create"], ["secret", null, "create"],
+      ["touch", null, "create"], ["touch", null, "create"], ["touch", null, "create"], ["wait", null, "create"],
+    ];
+    const w = walk(steps);
+    expect(w.map(([m]) => m)).toEqual(Array(steps.length).fill("first"));
+    expect(w.map(([, room]) => room)).toEqual(["first", "first", "first", "first", "first", "stage", "stage", "stage", "first"]);
+    // Drawn on every grey step, at the 128; never on the green.
+    expect(w.map(([, , drawn]) => drawn)).toEqual([true, true, true, true, true, false, false, false, true]);
+    for (const [i, [m, room, drawn]] of w.entries()) if (drawn) expect(room, `step ${i}`).toBe("first");
+    // A touch cancelled, or failed, back to the first run: the 128 again.
+    expect(walk([["firstrun", "fresh", ""], ["touch", null, "create"], ["firstrun", "fresh", ""]]).map(([, room, drawn]) => [room, drawn])).toEqual([["first", true], ["stage", false], ["first", true]]);
+  });
+
+  it("stands a restore's and a backup's test's touch there too, and lands the restore at rest under the 96", () => {
+    for (const kind of ["import", "verify"]) {
+      const w = walk([["firstrun", "fresh", ""], ["recovery", null, kind], ["opening", null, kind], ["insert", null, kind], ["touch", null, kind], ["rest", null, kind]]);
+      expect(w.map(([, room]) => room), kind).toEqual(["first", "first", "first", "first", "stage", "stage"]);
+      expect(w.map(([, , drawn]) => drawn), kind).toEqual([true, true, true, true, false, true]);
+    }
+  });
+
+  it("leaves an unlock, a setup and a rebuild as they stood: the 96, drawn wherever the view is grey", () => {
+    for (const [first, kind] of [[["rest", null, ""], "unlock"], [["rest", null, ""], "setup"], [["firstrun", "damaged", ""], "create"]] as [[View, Card, string], string][]) {
+      const w = walk([first, ["insert", null, kind], ["secret", null, kind], ["touch", null, kind], ["touch", null, kind], ["failed", null, kind]]);
+      expect(w.map(([, room]) => room), kind).toEqual(Array(6).fill("stage"));
+      expect(w.every(([m, room]) => m === room), kind).toBe(true);
+    }
+  });
+
+  it("never draws the 96 on the grey of a ceremony begun at the first run", () => {
+    for (const kind of ["create", "import", "verify"]) {
+      for (const v of allViews) {
+        if (v === "rest" || v === "firstrun") continue;
+        const m = markAfter("first", v, null, kind);
+        const room = markRoom(m, v);
+        if (!green(v)) expect([m, room], `${kind} ${v}`).toEqual(["first", "first"]);
+        else expect(room === m, `${kind} ${v}`).toBe(false);
+      }
+    }
   });
 });
 

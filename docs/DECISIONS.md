@@ -7332,3 +7332,38 @@ only; the core is untouched.
 - **For the owner's ear and eye.** The eye is named by what a press does and is also a toggle
   button, which Narrator may say twice over. Headless Edge cannot lose the window's focus, so
   the eye going back on Alt+Tab was shown only with the event. 2,402 frontend tests.
+
+## 2026-12-10 — A creation's green views at an unlock's height; the cards lose the name field
+
+The owner, on the measurements of the entry before this one: "it is the overall position that
+is low: change it as you proposed"; and of the optional field *Name this YubiKey* in the
+first-unlock-method cards: "the naming can be left for later, when the user needs it and
+renames, because mostly it is not needed — so remove it." The page only.
+
+- **The green views of a ceremony begun at the first run stand where an unlock's stand.** Since
+  2026-11-02 such a ceremony keeps the first run's 128 px mark through all its steps (the
+  owner's option 3 then, "if the effect is bad we will see"), which put its touch 56 px lower
+  than an unlock's. The mark is not drawn on the green ground, so there its room is the 96's
+  (`markRoom` in lib/lockscreen.ts; `markAfter`, which mark the sequence began under, is as it
+  was), and the grey steps keep the 128 in one box as ruled. Measured with live ceremonies in
+  the mock, at 1086 by 694 and 866 by 554, at 100, 125 and 150 per cent, light and dark: the
+  rings' centre and the title's top at the touch of a creation — finished, cancelled or failed
+  — a restore, a finished setup and a rebuild equal an unlock's to 0.00 px; over every frame
+  of the turns, never the 96 drawn on a grey step, never the 128 over green content, never
+  green content at the old height. The frame in which the room turns is a cut, not a fade: the
+  leaving view and, into the green, the panel's fill go at once, and the panel's height does
+  not ease there (the review found the eased height flashing the scrollbar for a fifth of a
+  second at the smallest window). At that window the green views no longer scroll (by 40
+  before). A creation still draws no step line (2026-10-17).
+- **The cards ask no name.** *Name this YubiKey* leaves the YubiKey's card in *Create a vault*,
+  *Finish setting up*, a backup's import and *Rebuild*: the core names the key by its serial
+  when the label is empty, and *Rename…* on the Vault page gives another. The Vault page's own
+  *Add an unlock method* keeps its name field, where a second YubiKey is told apart by it.
+- **So the first dialog fits again, on two rows.** *Create a vault* with the YubiKey's card
+  open and the tick on is 564 px in a 579 px body at rest (632 with the field), and the tour
+  holds it to that. An error still scrolls it, by 13 px with one and 41 with one under each
+  field; *Finish setting up* is 1 px over only with an error under each field; *Rebuild* and
+  a backup's import still scroll with the tick on (by 108 and 149, 68 less than before).
+  No spacing and no word was changed for those: the owner said the dialog may scroll.
+- **For the owner's eye.** The cut into and out of the green, in the real window. 2,412
+  frontend tests.

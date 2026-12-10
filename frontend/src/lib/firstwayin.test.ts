@@ -12,18 +12,18 @@ const form = (over: Partial<FirstForm> = {}): FirstForm => ({ method: "", entang
 
 describe("the cards", () => {
   it("show nothing but their lines until one is chosen", () => {
-    expect(shown("", false)).toEqual({ name: false, password: false });
-    expect(shown("", true)).toEqual({ name: false, password: false });
+    expect(shown("", false)).toEqual({ tick: false, password: false });
+    expect(shown("", true)).toEqual({ tick: false, password: false });
   });
 
-  it("open the YubiKey on its name and tick, and the password under the tick only when ticked", () => {
-    expect(shown("token", false)).toEqual({ name: true, password: false });
-    expect(shown("token", true)).toEqual({ name: true, password: true });
+  it("open the YubiKey on its tick, and the password under the tick only when ticked", () => {
+    expect(shown("token", false)).toEqual({ tick: true, password: false });
+    expect(shown("token", true)).toEqual({ tick: true, password: true });
   });
 
   it("open the Password card on the two fields, whatever the YubiKey's tick says", () => {
-    expect(shown("password", false)).toEqual({ name: false, password: true });
-    expect(shown("password", true)).toEqual({ name: false, password: true });
+    expect(shown("password", false)).toEqual({ tick: false, password: true });
+    expect(shown("password", true)).toEqual({ tick: false, password: true });
     expect(asksPassword("password", true)).toBe(true);
     expect(asksPassword("token", false)).toBe(false);
     expect(asksPassword("", true)).toBe(false);
@@ -44,7 +44,7 @@ describe("the cards", () => {
 describe("the password with every YubiKey, on by default", () => {
   it("starts ticked, so the YubiKey card opens on the password pair", () => {
     expect(ENTANGLE_DEFAULT).toBe(true);
-    expect(shown("token", ENTANGLE_DEFAULT)).toEqual({ name: true, password: true });
+    expect(shown("token", ENTANGLE_DEFAULT)).toEqual({ tick: true, password: true });
     // A YubiKey chosen with the tick as it opens asks for the password.
     expect(refuses(form({ method: "token", entangle: ENTANGLE_DEFAULT }))).toBe(true);
     expect(problems(form({ method: "token", entangle: ENTANGLE_DEFAULT })).password).toBe(REQUIRED);
@@ -84,8 +84,8 @@ describe("the password with every YubiKey, on by default", () => {
   });
 
   it("starts the ceremony with the tick on for a YubiKey once the password is typed, and off only when taken off", () => {
-    expect(begin(form({ method: "token", entangle: ENTANGLE_DEFAULT, password: "long enough", again: "long enough" }), "")).toEqual({ kind: "token", label: "", entangle: true, password: "long enough" });
-    expect(begin(form({ method: "token", entangle: false }), "")).toEqual({ kind: "token", label: "", entangle: false, password: "" });
+    expect(begin(form({ method: "token", entangle: ENTANGLE_DEFAULT, password: "long enough", again: "long enough" }))).toEqual({ kind: "token", label: "", entangle: true, password: "long enough" });
+    expect(begin(form({ method: "token", entangle: false }))).toEqual({ kind: "token", label: "", entangle: false, password: "" });
   });
 });
 
@@ -93,13 +93,26 @@ describe("what Continue refuses", () => {
   it("refuses with no card chosen, and says so on the group", () => {
     expect(refuses(form())).toBe(true);
     expect(problems(form()).method).toBe(firstMethodCopy.chooseOne);
-    expect(begin(form(), "")).toBeNull();
+    expect(begin(form())).toBeNull();
   });
 
-  it("takes a YubiKey with nothing typed, its name optional", () => {
+  it("takes a YubiKey with nothing typed, and asks it no name", () => {
     expect(refuses(form({ method: "token" }))).toBe(false);
-    expect(begin(form({ method: "token" }), "")).toEqual({ kind: "token", label: "", entangle: false, password: "" });
-    expect(begin(form({ method: "token" }), "Desk")).toEqual({ kind: "token", label: "Desk", entangle: false, password: "" });
+    expect(begin(form({ method: "token" }))).toEqual({ kind: "token", label: "", entangle: false, password: "" });
+  });
+
+  // The name field left the cards (ruled 2026-12-10, the owner: naming
+  // can wait until the user needs it and renames): the label goes empty
+  // for a YubiKey, always, and the core names it by its serial
+  // (internal/app/keys.go keyName, taken for an empty label at the
+  // enrolment); begin takes no label at all.
+  it("sends a YubiKey's label empty, so the core names it by its serial", () => {
+    expect(begin.length).toBe(1);
+    for (const entangle of [true, false]) {
+      const b = begin(form({ method: "token", entangle, password: "long enough", again: "long enough" }));
+      expect(b?.label).toBe("");
+    }
+    expect(Object.keys(shown("token", true)).sort()).toEqual(["password", "tick"]);
   });
 
   it("marks both fields of an empty password, and only what is wrong", () => {
@@ -123,17 +136,17 @@ describe("what Continue refuses", () => {
 });
 
 describe("what the ceremony is started with", () => {
-  it("names a password unlock method Password, whatever was typed for a YubiKey", () => {
-    expect(begin(form({ method: "password", password: "long enough", again: "long enough" }), "Desk")).toEqual({ kind: "password", label: "Password", entangle: false, password: "long enough" });
+  it("names a password unlock method Password", () => {
+    expect(begin(form({ method: "password", password: "long enough", again: "long enough" }))).toEqual({ kind: "password", label: "Password", entangle: false, password: "long enough" });
   });
 
   it("carries the tick for a YubiKey alone, with the password held beside it", () => {
-    expect(begin(form({ method: "token", entangle: true, password: "long enough", again: "long enough" }), "")).toEqual({ kind: "token", label: "", entangle: true, password: "long enough" });
-    expect(begin(form({ method: "password", entangle: true, password: "long enough", again: "long enough" }), "")?.entangle).toBe(false);
+    expect(begin(form({ method: "token", entangle: true, password: "long enough", again: "long enough" }))).toEqual({ kind: "token", label: "", entangle: true, password: "long enough" });
+    expect(begin(form({ method: "password", entangle: true, password: "long enough", again: "long enough" }))?.entangle).toBe(false);
   });
 
   it("holds no password for a YubiKey without the tick, whatever the fields kept", () => {
-    expect(begin(form({ method: "token", password: "long enough", again: "long enough" }), "")?.password).toBe("");
+    expect(begin(form({ method: "token", password: "long enough", again: "long enough" }))?.password).toBe("");
   });
 });
 

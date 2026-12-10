@@ -100,3 +100,49 @@ describe("the tick's wiring (source)", () => {
     expect(src("ImportDialog")).toMatch(/\{#if isBackup\}\s*<FirstWayIn bind:this=\{first\}/);
   });
 });
+
+// The name field left the cards (ruled 2026-12-10, the owner: the naming
+// can wait until the user needs it and renames, which is mostly never):
+// the YubiKey is named by its serial, as the core names an empty label
+// (internal/app/keys.go keyName), and Rename... on the Vault page gives it
+// another. The Vault page's own Add an unlock method keeps its field.
+describe("no name for the YubiKey in the cards", () => {
+  const s = src("FirstWayIn");
+
+  it("draws no name field, in any dialog that shows the cards", () => {
+    expect(s).not.toMatch(/<TextField\b|import TextField/);
+    expect(s).not.toMatch(/\blabel = \$state|bind:value=\{label\}|\{idPrefix\}-label/);
+    expect(s).not.toContain("dialogCopy.addUnlockMethod");
+    expect("nameYubiKey" in firstMethodCopy).toBe(false);
+    for (const [idPrefix, context] of [["cv", "create"], ["su", "adopt"], ["im", "adopt"], ["rb", "create"]] as const) {
+      const html = render(FirstWayIn, { props: { heading: firstMethodCopy.headCreate, context, idPrefix } }).body;
+      expect(html).not.toContain("Name this YubiKey");
+      expect(html).not.toContain(`id="${idPrefix}-label"`);
+      expect(html.match(/<input\b/g)?.length, idPrefix).toBe(3);
+    }
+  });
+
+  it("sends the label empty: begin takes the form alone", () => {
+    expect(s).toContain("const b = begin({ method, entangle, password, again });");
+  });
+
+  // The Tab order in the YubiKey's open card: its radio, the tick, then
+  // the pair, each field followed by its eye (SecretField draws the eye
+  // after its input). Nothing focusable stands between the radio and the
+  // tick now that the name field is gone.
+  it("goes from the YubiKey's radio to the tick, then Password, its eye, Type it again, its eye", () => {
+    const card = s.slice(s.indexOf('<div class="mcard" class:open={method === "token"}>'), s.indexOf('<div class="mcard" class:open={method === "password"}>'));
+    const radio = card.indexOf('type="radio"');
+    const box = card.indexOf('<input type="checkbox"');
+    const pair = card.indexOf('{@render pair("token"');
+    expect(radio).toBeGreaterThanOrEqual(0);
+    expect(box).toBeGreaterThan(radio);
+    expect(pair).toBeGreaterThan(box);
+    expect(card.slice(radio + 1, box)).not.toMatch(/<(input|select|textarea|button|TextField|SecretField)\b/);
+    expect(card.slice(box + 1, pair)).not.toMatch(/<(input|select|textarea|button|TextField|SecretField)\b/);
+    const snip = s.match(/\{#snippet pair\([^)]*\)\}[\s\S]*?\{\/snippet\}/)?.[0] ?? "";
+    const ids = [...snip.matchAll(/id="\{idPrefix\}-\{where\}-(\w+)"/g)].map((m) => m[1]);
+    expect(ids).toEqual(["password", "again"]);
+    expect(snip.match(/^\s*peek$/gm)?.length).toBe(2);
+  });
+});

@@ -22,7 +22,7 @@
   import { middlePath, samePath } from "../lib/paths";
   import { firstRunCard, retiredAt } from "../lib/firstrun";
   import { wordedForToken } from "../lib/outcome";
-  import { NO_PHASE, derivingOf, discs, finishGreyed, green, insertLed, lastTry, lineKind, madeKeyShown, markAfter, openLineAfter, padlockOpen as padlockOpenOf, phaseAfter, pinLeads, retriesTone, viewOf, wayOf } from "../lib/lockscreen";
+  import { NO_PHASE, derivingOf, discs, finishGreyed, green, insertLed, lastTry, lineKind, madeKeyShown, markAfter, markRoom, openLineAfter, padlockOpen as padlockOpenOf, phaseAfter, pinLeads, retriesTone, viewOf, wayOf } from "../lib/lockscreen";
   import { HeldView } from "../lib/stage.svelte";
   import type { Mark, View, Way } from "../lib/lockscreen";
   import SecretInput from "./SecretInput.svelte";
@@ -408,8 +408,9 @@
   // the view shown (lib/lockscreen markAfter; APP.md §6, First run): the
   // first run is one scene from its first card to the unlocked app, so a
   // ceremony begun there (a create, a restore, a backup's test) runs under
-  // the 128 in every step, and a cancel or a failure back to the first run
-  // moves nothing. The 96 takes its place only when the stage next shows
+  // the 128 in every grey step (its green ones stand under the 96's room
+  // since 2026-12-10: markShown, below), and a cancel or a failure back to
+  // the first run moves nothing. The 96 takes its place only when the stage next shows
   // the rest view, a vault that now exists; an absent or a damaged vault's
   // card, which reports a problem and so takes no drawing of its own; or
   // an unlock's or a setup's step, which only a vault that exists runs (so
@@ -418,8 +419,8 @@
   // shown raised the panel 56 px in the frame the ceremony's status
   // arrived, and dropped it again on the way back. The price is the
   // smallest window, which some of those views scroll under the 128 (the
-  // touch, the last try, a chosen password asked here, the recovery key of
-  // a backup's test; APP.md §6, Lock screen), the column still centred on
+  // last try, a chosen password asked here, the recovery key of a backup's
+  // test; APP.md §6, Lock screen), the column still centred on
   // the window (app.css .u-stage). A page that joins a ceremony it did not
   // see begin, after a reload, has no sequence to follow and takes the 96.
   // Turned in a pre-effect after the view's, so the mark and the view it
@@ -429,6 +430,43 @@
     const prev = untrack(() => markKind);
     const next = markAfter(prev, shown, card, c?.kind);
     if (next !== prev) markKind = next;
+  });
+  // The room the mark keeps over the view shown (lib/lockscreen markRoom;
+  // ruled 2026-12-10, replacing 2026-11-02's 128 on the green of a
+  // ceremony begun at the first run): a green view stands under the 96's
+  // room, so a first-run create's touch stands where an unlock's does, and
+  // the scene's own change to the green carries the 56 px. Where the room
+  // is not the sequence's own mark the mark is not drawn at all (away: no
+  // fade), so the 128 is never seen to shrink, and the 96 is never drawn
+  // on that ceremony's grey ground; the frame the grey returns has the 128
+  // back in its box before its fade in begins. Derived from the view in
+  // the same pass, so no frame draws the green at the old height.
+  const markShown = $derived(markRoom(markKind, shown));
+  const markAway = $derived(markShown !== markKind);
+  // The turn to or from that green moves the panel by the difference of
+  // the two rooms in one frame, so that frame is a cut (ruled 2026-12-10:
+  // "no slide of the panel, no frame in which the green content is drawn
+  // at the old height"): the view leaving goes at once rather than fading
+  // where it no longer stands (xout, below), and on the way into the
+  // green the panel's fill and stroke go at once with it (app.css
+  // .panel.cut), since they too would be seen to jump. What arrives
+  // arrives as any view does. Only this turn cuts: the rest view's own
+  // swap to the 96 (2026-11-02) is not a turn of the green.
+  let roomWas = untrack(() => markShown);
+  let awayWas = untrack(() => markAway);
+  let roomTurning = false;
+  let cut = $state(false);
+  $effect.pre(() => {
+    const room = markShown;
+    const away = markAway;
+    const turned = room !== roomWas && (away || awayWas);
+    roomWas = room;
+    awayWas = away;
+    if (!turned) return;
+    roomTurning = true;
+    cut = true;
+    queueMicrotask(() => (roomTurning = false));
+    requestAnimationFrame(() => requestAnimationFrame(() => (cut = false)));
   });
   // The line for the archives the lock left open stands at rest and
   // through the first step, and goes from the second step on until the
@@ -458,7 +496,9 @@
   // Each view crosses in place: the old one leaves fast first, the new one
   // arrives a gap later (APP.md §6, Motion).
   const xin = () => motion(FAST, { delay: delay(GAP) });
-  const xout = () => motion(FAST, { easing: cubicOut });
+  // A view leaving as the mark's room turns goes at once (roomTurning,
+  // above): the panel has moved under it in that frame.
+  const xout = () => (roomTurning ? { duration: 0 } : motion(FAST, { easing: cubicOut }));
   const viewKey = $derived(shown === "secret" ? `secret:${secretKey}` : shown === "edge" || shown === "opening" || shown === "wait" ? `${shown}:${c?.step ?? ""}` : shown);
 
   // The panel's height follows its view (APP.md §6, Motion: Unlock; ruled
@@ -468,7 +508,12 @@
   // height eases from the old view's to the new one's over the scene
   // change (220 ms, the entering curve), clipped at the panel's edge
   // meanwhile; between crossings it is the view's own, so a line arriving
-  // inside a view moves nothing late. Reduced motion skips the easing.
+  // inside a view moves nothing late. Reduced motion skips the easing, and
+  // so does the turn to or from the green of a ceremony begun at the first
+  // run (roomTurning and cut, above; ruled 2026-12-10): that frame is a
+  // cut, the panel already stands under the arriving room, and easing the
+  // height down from the touch view's there would scroll the smallest
+  // window by 40 px for the length of the move, a scrollbar seen to flash.
   let currentView: HTMLElement | null = null;
   let viewH = -1;
   let easeEnd: ReturnType<typeof setTimeout> | undefined;
@@ -480,7 +525,11 @@
     const from = easing && box ? box.getBoundingClientRect().height : viewH;
     currentView = node;
     viewH = node.getBoundingClientRect().height;
-    if (box && from >= 0 && Math.abs(from - viewH) >= 1 && delay(MOVE) > 0) {
+    if (box && (roomTurning || cut)) {
+      clearTimeout(easeEnd);
+      box.classList.remove("easing");
+      box.style.height = "";
+    } else if (box && from >= 0 && Math.abs(from - viewH) >= 1 && delay(MOVE) > 0) {
       clearTimeout(easeEnd);
       box.classList.remove("easing");
       box.style.height = `${from}px`;
@@ -795,8 +844,9 @@
     <!-- The stage's face (fork D; APP.md §6, ruled 2026-11-01): the folded
          sheet, first in the column, so a notice or an InfoBar arriving
          moves the panel and never the mark. It gives way on the touch's
-         green and keeps its room (app.css .stage-mark). -->
-    <div class="stage-mark"><Art kind={markKind} /></div>
+         green and keeps the 96's room there, the first run's 128 too
+         (ruled 2026-12-10; app.css .stage-mark). -->
+    <div class="stage-mark" class:away={markAway}><Art kind={markShown} /></div>
     <!-- The InfoBars (direction 4, phase 4b; NoticeSlot): under the mark,
          above the notices, the panel's width — in flow, each opening its
          height, since a bar floating here would cover the panel's heading,
@@ -860,7 +910,7 @@
       {/if}
     </ol>
 
-    <div class="panel">
+    <div class="panel" class:cut>
       <div class="views">
       {#key viewKey}
       <div class="view" class:center={shown === "touch" || shown === "done"} in:fade={xin()} out:fade={xout()} use:sized>

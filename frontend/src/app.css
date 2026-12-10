@@ -1417,10 +1417,18 @@ tbody tr[aria-selected="true"] > td:first-child::before { content: ""; position:
    green the mark gives way: its opacity goes to 0 with the wash, over the
    same 220 ms in and 160 ms out, and its room is kept, so nothing moves
    and the touch stays exactly as direction 1 draws it. The splash and the
-   boot failure draw it at the same place (App.svelte). */
+   boot failure draw it at the same place (App.svelte). The green keeps the
+   96's room under a ceremony begun at the first run too (ruled 2026-12-10,
+   replacing 2026-11-02's 128 there; lib/lockscreen markRoom), so its touch
+   stands where an unlock's does: the scene's change to the green carries
+   the 56 px, and the mark, whose box changes then, is away, not drawn from
+   that frame on, with no fade, so the 128 is never seen to shrink; the
+   grey's return puts the 128 back in its box in the same frame, and only
+   then does it fade in. */
 .stage-mark { display: flex; justify-content: center; flex: none; width: 100%; margin-bottom: var(--s2); }
 .unlock .stage-mark { transition: opacity var(--dur-out) var(--ease-exit); }
 .unlock.green .stage-mark { opacity: 0; transition: opacity var(--dur-move) var(--ease-enter); }
+.unlock .stage-mark.away { opacity: 0; transition: none; }
 .notices { width: min(var(--stage-w), 100%); display: flex; flex-direction: column; gap: var(--s2); margin-bottom: var(--s3); }
 /* The line for the archives the lock left open (Lock.svelte; APP.md §6,
    Archives open while the vault is locked; ruled 2026-11-03, replacing the
@@ -1531,6 +1539,11 @@ tbody tr[aria-selected="true"] > td:first-child::before { content: ""; position:
   background-color: transparent; border-color: transparent; box-shadow: none;
   transition-duration: var(--dur-move); transition-timing-function: var(--ease-enter);
 }
+/* The turn into the green that moves the panel by the mark's two rooms
+   (a ceremony begun at the first run; ruled 2026-12-10, Lock.svelte cut):
+   the fill, the stroke and the shadow go at once, since fading where the
+   panel no longer stands they would be seen to jump 56 px. */
+.unlock.green .panel.cut { transition: none; }
 @media (prefers-reduced-transparency: reduce) {
   .unlock .panel, .boot-failed { background-color: var(--surface); box-shadow: none; }
 }

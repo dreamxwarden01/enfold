@@ -2720,7 +2720,6 @@ export const firstMethodCopy = {
   // card).
   token: { title: "YubiKey", line: "PIN and touch. Recommended." },
   password: { title: "Password", line: "At least 8 characters." },
-  nameYubiKey: "Name this YubiKey",
   // The tick's hint while it is ticked, one line (ruled 2026-12-06): the
   // switch is the vault's, so every YubiKey added later inherits it
   // (APP.md §13, FORMAT.md §3.1), which the tick's own words "every

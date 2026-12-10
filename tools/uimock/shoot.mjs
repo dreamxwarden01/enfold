@@ -41,14 +41,15 @@
 // asked, the line under the tick reads strings.ts entangleHint and then
 // entangleOff, and a second opening starts ticked again (the password on
 // by default, ruled 2026-12-06); and unless, at the window's first size,
-// the dialog with the YubiKey's card open and the tick off does not
-// scroll, its tick's label, the line under the tick and the Next line each
-// stand on one line ticked, and the two password fields stand on two rows,
-// each the card's full width, 12 apart, each with its eye inside its right
-// end, and both wholly above the fold ticked (ruled 2026-12-10, in the real
-// window: the dialog may scroll ticked again, so the fit asked of it is
-// that both fields are in view as it opens; they stood side by side, and
-// the dialog fitted with 16 px to spare, from 2026-12-06).
+// the dialog with the YubiKey's card open does not scroll, ticked or not,
+// and keeps at least FIT_SPARE px to spare ticked, its tick's label, the
+// line under the tick and the Next line each stand on one line ticked,
+// and the two password fields stand on two rows, each the card's full
+// width, 12 apart, each with its eye inside its right end, both wholly
+// above the fold (ruled 2026-12-10: the pair on two rows in the real
+// window, which let the ticked dialog scroll by 51 px with the YubiKey's
+// name field above the tick; then the name field left the cards, and the
+// dialog fits again: "it may scroll; of course not scrolling is better").
 //
 // Usage, after npm run build in frontend/ (the mock serves frontend/dist):
 //
@@ -102,6 +103,10 @@ const copy = (key) => {
 const TIP = { name: copy("passwordInfoName"), text: copy("passwordInfo") };
 // The first unlock method's password tick, as strings.ts words it.
 const PW = { createVault: copy("createVault"), entangleHint: copy("entangleHint"), entangleOff: copy("entangleOff") };
+// The least the ticked Create a vault keeps to spare at the window's first
+// size, as this tour measured it once the name field left the cards
+// (ruled 2026-12-10); from 2026-12-06 to the pair's two rows it was 16.
+const FIT_SPARE = 16;
 const TIP_B = `.itip-b[aria-label=${JSON.stringify(TIP.name)}]`;
 const FLY = `(() => { const f = document.querySelector(".itip-fly"); if (!f) return null;
   const cs = getComputedStyle(f); return { text: f.textContent, opacity: +cs.opacity, pointer: cs.pointerEvents, popover: f.hasAttribute("data-popover") }; })()`;
@@ -440,7 +445,10 @@ try {
       const card = document.querySelector(".dialog .mcard.open .mbody");
       const cw = card ? card.getBoundingClientRect().width - parseFloat(getComputedStyle(card).paddingLeft) - parseFloat(getComputedStyle(card).paddingRight) : 0;
       const eyes = [...document.querySelectorAll(".dialog .pair .peek")].map((e, i) => { const r = e.getBoundingClientRect(), q = ins[i]; return q ? { w: r.width, h: r.height, right: Math.round((q.right - r.right) * 100) / 100, top: Math.round((r.top - q.top) * 100) / 100 } : null; });
-      return { sh: body.scrollHeight, ch: body.clientHeight, spare: Math.floor(room - body.scrollHeight),
+      // A field in the open card besides the tick and the pair: the name
+      // field the cards no longer draw (ruled 2026-12-10).
+      const named = card ? [...card.querySelectorAll("input")].filter((i) => i.type !== "checkbox" && !i.closest(".pair")).length : -1;
+      return { sh: body.scrollHeight, ch: body.clientHeight, spare: Math.floor(room - body.scrollHeight), named,
         tick: lines(document.querySelector(".dialog .tick label")), hint: lines(document.querySelector(".dialog .tickhint")),
         next: lines(document.querySelector(".dialog .next")),
         stacked: ins.length === 2 && blocks.length === 2 ? { rows: ins[1].top >= ins[0].bottom, left: Math.abs(ins[0].left - ins[1].left) < 0.5, width: ins.map((r) => Math.round(r.width * 100) / 100), card: Math.round(cw * 100) / 100,
@@ -492,8 +500,12 @@ try {
     const ft = r.fitTicked, fu = r.fitUnticked;
     if (!ft) problems.push("create: the ticked dialog could not be measured");
     else {
-      // Ticked, the dialog may scroll at the first size (ruled 2026-12-10);
-      // both fields stand in view as it opens, on two rows.
+      // Ticked, the dialog fits the first size again, with the spare this
+      // tour measured once the name field left the cards (ruled
+      // 2026-12-10); both fields stand in view as it opens, on two rows.
+      if (ft.sh > ft.ch) problems.push(`create: the ticked dialog scrolls (${ft.sh} in ${ft.ch})`);
+      if (ft.spare < FIT_SPARE) problems.push(`create: the ticked dialog keeps ${ft.spare} px to spare, not ${FIT_SPARE}`);
+      if (ft.named !== 0) problems.push(`create: the YubiKey's open card draws ${ft.named} field(s) besides the tick and the pair`);
       for (const k of ["tick", "hint", "next"]) if (ft[k] !== 1) problems.push(`create: the ${k === "tick" ? "tick's label" : k === "hint" ? "line under the tick" : "Next line"} takes ${ft[k]} lines, not 1`);
       const st = ft.stacked;
       if (!st) problems.push("create: the two password fields could not be measured");

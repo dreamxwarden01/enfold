@@ -2166,7 +2166,8 @@ during which no program can reach the card anyway.
 waiting for the user or has nothing yet to show. The lock stage carries the mark — the folded
 sheet, `internal/brand`'s one geometry, 96 px wide in a box cropped to the figure's 72 px of
 height — above its panel in every view but the touch's green, where it gives
-way; the first run carries it at 128 px, and so does a ceremony begun there;
+way; the first run carries it at 128 px, and so does a ceremony begun there on its grey
+steps, its green ones standing under the 96 px mark's room as an unlock's do (ruled 2026-12-10);
 the splash and the boot failure carry the lock stage's, at its place; a
 vault with no archives carries a 72 px line drawing of the open box, the archive's own glyph,
 above its sentence. Every working surface stays plain — a list with rows, an empty folder among
@@ -2218,7 +2219,8 @@ stands first in the stage's column (*Identity*, above): the 96 px sheet in its 7
 px down under the header's line (which keeps its 20 px whatever it holds, so nothing above the
 panel moves) and 8 px clear of what follows; then the InfoBars, the notices and the step line's
 28 px, so the panel's top stands 172 px down in every state and window height (228 at first run
-and through a ceremony begun there, under the 128 px mark) and a notice arriving moves the
+and on the grey steps of a ceremony begun there, under the 128 px mark; that ceremony's green
+views stand at 172, ruled 2026-12-10, *First run*, below) and a notice arriving moves the
 panel, never the mark (ruled 2026-11-01; the panel's top was at 14vh, under the brand row the
 header drew until the window's caption named the app). A window too short for the column
 scrolls the stage, and the column stays centred on the window, not on the scroller, so that the
@@ -2227,13 +2229,16 @@ scroller's bar, when it shows, moves neither the mark nor the panel: at the smal
 recovery key by 13, and so does any notice over the PIN's, the touch's or the recovery key's
 step, and one more than about 100 px tall over the YubiKey's step or 112 px over the rest panel
 (the Tampered notice is 114); under the first run's 128 px mark (*First run*, below), its
-own panel scrolls it by 17 px when a failure is said on it, and a ceremony begun there by 40
-at its touch and through the derivation and Done on its green, by 48 at a chosen password
-asked on the panel, by 27 at its last try and by 4 at a backup's test's recovery key (32
-refused), and so does one notice over any of its steps but the blocked PIN's, a failure said
-where it happened and the neutral panel's derivation and Done, which hold one, while in a
-1086 × 694 window two notices over its touch or the green after it, its last try, a chosen
-password or a backup's test's refused recovery key scroll it by 22 to 43 px. The header's
+own panel scrolls it by 17 px when a failure is said on it, and a ceremony begun there by 48
+at a chosen password asked on the panel, by 27 at its last try and by 4 at a backup's test's
+recovery key (32 refused), and so does one notice over any of its grey steps but the blocked
+PIN's, a failure said where it happened and the neutral panel's derivation and Done, which hold
+one, while in a 1086 × 694 window two notices over its last try, a chosen password or a
+backup's test's refused recovery key scroll it by 22 to 43 px. Its touch and the green after
+it scroll nothing since they stand under the 96's room (ruled 2026-12-10; they scrolled by 40
+at the smallest window): one notice over them scrolls the smallest window by 53 px, as over an
+unlock's touch, and two in a 1086 × 694 window scroll nothing (measured 2026-12-10 at 100, 125
+and 150 %, light and dark). The header's
 state word stands at the top right, and beside it, at rest and at first run, a gear that opens
 Settings, which needs no vault — the lock scene steps aside for the Settings page until the
 route moves on or the vault's state changes (ruled 2026-10-17); the notices — the warnings, the
@@ -2480,14 +2485,32 @@ a damaged vault use the same panel, with no step line, sized to its content (rul
 and the one sentence — "A vault is one file: the keys to
 your archives, opened by a YubiKey, a password or a recovery key." — over *Create a vault…*,
 *Restore from a vault or backup…* and the subtle *Test that a backup opens…*; a ceremony
-begun from one runs under the same 128 px mark in every step (ruled 2026-11-02: the first
+begun from one runs under the same 128 px mark in every grey step (ruled 2026-11-02: the first
 run is one scene from its first card to the unlocked app), so neither the mark nor the
-panel's top moves as it begins or as it ends back at the first run, cancelled or failed,
-and the mark becomes the stage's 96 px one, the panel rising 56 px with it, only when the
+panel's top moves as it begins or as it ends back at the first run, cancelled or failed.
+Its green views — the touch, and the derivation, the release and Done after it, which are
+the touch's view — stand exactly where an unlock's do, under the 96 px mark's room (ruled
+2026-12-10, the owner: "it is the overall position that is low"; it replaces 2026-11-02's
+128 through those views too, under which a first-run create's or restore's touch stood 56 px
+lower than an unlock's, its rings' centre at 337 against 281): the mark is not drawn on the
+green, so it is away, with no fade, from the frame the green comes, its box the 96's, and is
+back at 128 in its box in the frame the grey returns, before it fades in (`lib/lockscreen.ts`
+`markRoom`): the 96 is never drawn on that ceremony's grey and the 128 never seen to shrink.
+The turn into or out of that green moves the panel 56 px in one frame, and that frame is a
+cut: the view leaving goes at once rather than fading where it no longer stands, and into the
+green the panel's fill and stroke go at once with it, so nothing is seen to jump and the
+green's content is never drawn at the 128's height; what arrives arrives as any view does,
+save that its height applies at once rather than easing from the old view's (review
+2026-12-10: eased down from the touch's on the way back to grey, the panel already under the
+128 overhung the smallest window and scrolled it by 40 px for the 220 ms of the move).
+A creation still draws no step line (only an unlock has fixed steps, ruled 2026-10-17). The
+mark becomes the stage's 96 px one on the grey, the panel rising 56 px with it, only when the
 stage next shows a view that is neither that ceremony's nor the first run's: the rest view
 of the vault a restore has landed, or of a created vault that did not open on its own (a
 create otherwise ends in the unlocked app, and the stage gives way to it as after an
-unlock), or the card of a vault installed but not reopened (§2.1); what a restore needs
+unlock), or the card of a vault installed but not reopened (§2.1) — a restore given a
+YubiKey ends on the green, so its rest view arrives with the panel at 172 already and nothing
+moves; what a restore needs
 (a backup's recovery key) is said in the restore dialog, where it applies. **An absent vault**
 reads "<vault> is not where Enfold left it" over its path in mono, then *Try again*, *Find it…* —
 a picker, then the import dialog with "use the file where it is" already taken, the route that
@@ -3748,8 +3771,14 @@ a radio group whose cards are labels round real radios: the arrow keys move the 
 card follows, the card's whole head is the click target, and the focus ring is the card's. Until
 one is chosen — nothing is, as the dialog opens — every card shows only its icon, title and line;
 the chosen card opens on its fields as the other closes, its row growing from nothing over 220 ms
-on the entering curve (none under reduced motion). The YubiKey's card holds *Name this YubiKey*,
-optional, and the tick "Password with every YubiKey (recommended)", the setting's own name as
+on the entering curve (none under reduced motion). The YubiKey's card holds no name field
+(ruled 2026-12-10, the owner: the naming can wait until the user needs it and renames, which
+is mostly never; *Name this YubiKey*, optional, stood above the tick until then): the core
+names the YubiKey by its serial, "YubiKey 12345678" (keys.go `keyName`, taken for the empty
+label the dialog sends), and *Rename…* on the Vault page gives it another, while the Vault
+page's own *Add an unlock method* keeps its name field, where a second YubiKey is told apart by
+it. After the YubiKey's radio the Tab order is the tick, *Password*, its eye, *Type it again*,
+its eye. The card holds the tick "Password with every YubiKey (recommended)", the setting's own name as
 the Vault page's row says it, on one line, **ticked as every dialog that shows the cards opens**
 (the owner's ruling, ruled 2026-12-06; it was unticked and read "Also require a password with
 every YubiKey in this vault", then "Also require a password with every YubiKey (recommended)"),
@@ -3772,7 +3801,7 @@ password unlock method has no name field — it is "Password". **The chosen pass
 the dialog**, never in a later step: the core asks it first, before the YubiKey is set up (§3),
 so the dialog's *Create vault* judges the cards under the form rule (below: no choice made, the
 minimum of 8, the two copies the same — each refusing part marked on the press), starts the
-ceremony with the kind, the name and the tick alone, and the page answers the ceremony's first
+ceremony with the kind, the name (empty for a YubiKey, "Password" for a password) and the tick alone, and the page answers the ceremony's first
 prompt, the `Choose` password prompt, at once with the typed password — on the raw channel under
 that prompt's id, never as an argument of the bound call (§1) — and forgets it. The store holds it
 from the press until that prompt and nowhere else, and drops it unsent at every other end: the
@@ -3805,7 +3834,19 @@ and 150 %). With the pair on two rows again (ruled 2026-12-10) the body there is
 password fields standing in view as it opens; the tick off (467) and the Password card (519) still
 fit; *Finish setting up* ticked takes 591, its body's last 11 px below the fold, and with the
 Password card 479; the rebuild ticked takes 754, from *Type it again* down below the fold
-(measured 2026-12-10 at 100, 125 and 150 %, within 2 px). *Finish setting up* uses
+(measured 2026-12-10 at 100, 125 and 150 %, within 2 px). With the name field gone from the
+cards (ruled 2026-12-10, above) every state is 68 px shorter, and the create dialog fits the
+first size again: ticked it takes 564 px (563 at 125 and 150 %), 15 px to spare (16.8, 17.3),
+the tick off 400, the Password card 520 and with an error under each of its fields 576 (3 to
+spare); ticked, one error (*Type it again* empty) scrolls it by 13 (11 at 125 and 150 %), the
+body's last inset and no more, and an error under each field by 41 (39), the Next line then
+below the fold. *Finish setting up* fits in every state but one at 100 %: ticked with an error under each
+field it takes 580 in 579, 1 px of its last inset below the fold (at 125 and 150 % it fits,
+0.8 and 1.3 px to spare). The rebuild (ticked 687, by 108:
+the Password card's head and the Next line below; its Password card 643, by 64) and the
+import's backup (ticked 728, by 149, from *Type it again* down; its Password card 684, by 105)
+still scroll there, each tick off fitting (523, 564) (measured 2026-12-10 at 100, 125 and 150 %,
+light and dark the same, within 2 px). *Finish setting up* uses
 the same cards, its recovery line and its next line those of an adopted backup (the import
 dialog, above). The enrol dialog names the YubiKey, never the secret: a YubiKey gets "Name this
 YubiKey" (the label shown in the list of unlock methods; it read "Name this key" until
@@ -3836,7 +3877,7 @@ while the password with every YubiKey is on, the line "Password with every YubiK
 while the switch is on adds the line "It will also ask for the vault's password." *Add an unlock method…* always opens on the list's
 first entry, the YubiKey, never on the kind chosen the last time; a command that presets a kind
 (*Add a recovery key*, an end's next step) opens on that one (ruled 2026-11-29). A YubiKey's name
-is optional, in the create dialog and the enrol dialog alike, and its empty field says what an
+is optional in the enrol dialog (the create dialog asks none since 2026-12-10, above), and its empty field says what an
 empty field produces — "Named after its serial number", the core's "YubiKey 12345678" — never an
 invented name that reads as a default already filled in (ruled 2026-10-14). A recovery key's name
 is optional too, its field read as the YubiKey's — the hint "Optional", the placeholder "Recovery

@@ -314,7 +314,8 @@ export type Mark = "first" | "stage";
 // from its first card to the unlocked app, so a ceremony begun from it (a
 // create, a restore, a backup's test) runs under its 128 px mark
 // throughout: the mark and the panel's top stay put as one begins and as
-// one cancelled or failed ends back at the first run. Only a view that
+// one cancelled or failed ends back at the first run (its green views
+// stand under the 96's room since 2026-12-10: markRoom, below). Only a view that
 // begins a sequence sets the mark: the first-run panel's (the 128 on its
 // own card; the 96 on an absent or a damaged vault's, which report a
 // problem and so take no drawing of their own) and the rest view's, a
@@ -331,6 +332,24 @@ export function markAfter(prev: Mark, shown: View, card: "fresh" | "absent" | "d
   if (shown === "firstrun") return card ? (card === "fresh" ? "first" : "stage") : prev;
   if (kind === "unlock" || kind === "setup") return "stage";
   return prev;
+}
+
+// markRoom is the mark the stage lays out over the view shown, `seq` the
+// mark its sequence stands under (markAfter). A green view stands under
+// the 96 px mark's room whatever the sequence began under (ruled
+// 2026-12-10, the owner: "it is the overall position that is low"; it
+// replaces 2026-11-02's 128 through every step of a ceremony begun at the
+// first run): the touch, and the derivation, the release and Done after
+// it, which are the same view, so a first-run create's or restore's touch
+// stands exactly where an unlock's does. The mark is not drawn on the
+// green, so the room it keeps there is the only thing that changes, and
+// every grey view of that ceremony keeps the sequence's 128 in one box
+// from the first card on, as 2026-11-02 ruled. Where the two differ the
+// stage draws no mark at all (Lock.svelte, app.css .stage-mark.away): its
+// size changes only while it is not drawn, and it is back at 128 in its
+// box in the frame the grey ground returns, before it is drawn again.
+export function markRoom(seq: Mark, shown: View): Mark {
+  return green(shown) ? "stage" : seq;
 }
 
 // Phase is how far along the step line a ceremony is: the index of the

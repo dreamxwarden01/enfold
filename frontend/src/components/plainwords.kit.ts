@@ -741,7 +741,8 @@ export function surfaces(): Seen[] {
   // lock-rebuild (pickers: the lock screen holds its create dialog in its
   // own state; the cards are FirstWayIn's, the YubiKey's open). Its
   // allowance: the cards' question, the vault's name, the consent tick and
-  // the open card's name and tick. The tick is on as the dialog opens
+  // the open card's tick (its name field left the cards, ruled
+  // 2026-12-10). The tick is on as the dialog opens
   // (ENTANGLE_DEFAULT, ruled 2026-12-06), so the counted state, the
   // heaviest, carries the password pair under it; the tick taken off
   // trades the pair for the line that says what is given up. The open
@@ -760,9 +761,6 @@ export function surfaces(): Seen[] {
         { role: "tick", text: lockCopy.rebuildTick, wire: [Lk, "{lockCopy.rebuildTick}</label>"] },
         { role: "label", text: firstMethodCopy.headCreate, wire: [Lk, "heading={firstMethodCopy.headCreate}"] },
         { role: "label", text: firstMethodCopy.token.title, wire: ["FirstWayIn", "{firstMethodCopy.token.title}"] },
-        { role: "label", text: firstMethodCopy.nameYubiKey, wire: ["FirstWayIn", "label={firstMethodCopy.nameYubiKey}"] },
-        { role: "hint", text: dialogCopy.addUnlockMethod.optional, wire: ["FirstWayIn", "hint={dialogCopy.addUnlockMethod.optional}"] },
-        { role: "label", text: dialogCopy.addUnlockMethod.keyPlaceholder, wire: ["FirstWayIn", "placeholder={dialogCopy.addUnlockMethod.keyPlaceholder}"] },
         { role: "tick", text: lockCopy.entangleTick, wire: ["FirstWayIn", "{lockCopy.entangleTick}</label>"] },
         { role: "hint", text: tickHint(entangle), wire: ["FirstWayIn", "{tickHint(entangle)}</span>"] },
       ];

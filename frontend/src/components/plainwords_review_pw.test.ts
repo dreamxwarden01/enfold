@@ -4,10 +4,12 @@
 // there, which the kit counts with the cards closed. Its open words are the
 // kit's count less the closed card's line, which folds away as the card
 // opens (ruled 2026-12-06), plus what the open, ticked card adds, and must
-// stay within rule 10's allowance.
+// stay within rule 10's allowance. The open card asks no name since the
+// name field left the cards (ruled 2026-12-10), so its label, its
+// Optional and its placeholder are no longer among what it adds.
 import { describe, expect, it } from "vitest";
 import { ENTANGLE_DEFAULT, tickHint } from "../lib/firstwayin";
-import { dialogCopy, firstMethodCopy, lockCopy, vaultCopy } from "../lib/strings";
+import { firstMethodCopy, lockCopy, vaultCopy } from "../lib/strings";
 import { PASSWORD_RULE } from "../lib/validate";
 import { passwordRow } from "../lib/rekey";
 import { openOf, surfaces, wc } from "./plainwords.kit";
@@ -17,9 +19,6 @@ const all = surfaces();
 describe("the import with the YubiKey's card open and ticked", () => {
   const s = all.find((x) => x.surface === "import-replace" && x.counted)!;
   const added = [
-    firstMethodCopy.nameYubiKey,
-    dialogCopy.addUnlockMethod.optional,
-    dialogCopy.addUnlockMethod.keyPlaceholder,
     lockCopy.entangleTick,
     tickHint(ENTANGLE_DEFAULT),
     firstMethodCopy.passwordField,

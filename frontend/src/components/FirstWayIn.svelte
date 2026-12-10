@@ -28,10 +28,9 @@
   import type { Begin, FirstContext, FirstMethod, PeekEvent } from "../lib/firstwayin";
   import { MOVE, motion } from "../lib/motion";
   import { store } from "../lib/state.svelte";
-  import { dialogCopy, firstMethodCopy, lockCopy } from "../lib/strings";
+  import { firstMethodCopy, lockCopy } from "../lib/strings";
   import { PASSWORD_RULE } from "../lib/validate";
   import SecretField from "./SecretField.svelte";
-  import TextField from "./TextField.svelte";
 
   interface Props {
     heading: string;
@@ -49,7 +48,6 @@
   // On as the cards are mounted, each time a dialog opens (lib/firstwayin
   // ENTANGLE_DEFAULT, ruled 2026-12-06); only the tick itself changes it.
   let entangle = $state(ENTANGLE_DEFAULT);
-  let label = $state("");
   let password = $state("");
   let again = $state("");
   // The pair's eye (ruled 2026-12-10, in the real window; lib/firstwayin
@@ -149,7 +147,7 @@
   // while anything here refuses. The two fields are emptied as the
   // password leaves them; the caller hands it to the store at once.
   export function take(): Begin | null {
-    const b = begin({ method, entangle, password, again }, label);
+    const b = begin({ method, entangle, password, again });
     if (!b) return null;
     taken = true;
     peekOn("sent");
@@ -250,10 +248,10 @@
       <div class="mgrow" class:on={method === "token"} inert={method !== "token"}>
         <div class="minner">
           <div class="mbody">
-            <!-- The placeholder is what an empty field produces — the core
-                 names the YubiKey "YubiKey <serial>" — never an invented
-                 name that would read as a default already filled in. -->
-            <TextField id="{idPrefix}-label" label={firstMethodCopy.nameYubiKey} hint={dialogCopy.addUnlockMethod.optional} placeholder={dialogCopy.addUnlockMethod.keyPlaceholder} required={false} bind:value={label} />
+            <!-- No name field (ruled 2026-12-10, the owner: the naming can
+                 wait until the user needs it, which is mostly never): the
+                 core names the YubiKey by its serial, "YubiKey <serial>",
+                 and Rename... on the Vault page gives it another. -->
             <!-- The tick is ticked as the dialog opens and marked
                  recommended (ruled 2026-12-06); taking it off is one press
                  with nothing asked. The line under it describes it, in one
@@ -345,7 +343,7 @@
   .mgrow.on { grid-template-rows: 1fr; }
   .minner { min-height: 0; overflow: hidden; }
   /* The fields stand under the card's icon, past the radio. */
-  /* 8 between the YubiKey's name, its tick and the fields the tick opens. */
+  /* 8 between the YubiKey's tick and the fields the tick opens. */
   .mbody { display: flex; flex-direction: column; gap: var(--s2); padding: 0 var(--s3) var(--s3) calc(var(--s3) + 20px + var(--s3)); }
   /* The two password fields on two rows, each the card's full width
      under its own label, 12 apart, one layout in both cards (ruled

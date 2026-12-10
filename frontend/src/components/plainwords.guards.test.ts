@@ -46,6 +46,7 @@ const GUARDS: [string, string, string[]][] = [
   ["KeysPage", "placeholder={addKind === \"token\" ? dialogCopy.addUnlockMethod.keyPlaceholder : dialogCopy.addUnlockMethod.recoveryPlaceholder}", ["{#if adding}","{#if addPoints} {:else if addKind === \"password\"} {:else}"]],
   ["KeysPage", "<p>{dialogCopy.addUnlockMethod.inherits}</p>", ["{#if adding}","{#if addPoints} {:else if addKind === \"password\"} {:else}","{#if addKind === \"token\" && ent?.on}"]],
   ["KeysPage", "<p>{dialogCopy.addUnlockMethod.switchNote}</p>", ["{#if adding}","{#if addPoints}"]],
+  ["KeysPage", "<p>{dialogCopy.addUnlockMethod.noPassword}</p>", ["{#if adding}","{#if addPoints} {:else if addKind === \"password\"} {:else}","{#if addKind === \"token\" && ent?.on} {:else if addNoPassword}"]],
   ["KeysPage", "openSwitch(\"\"); }}>{commandCopy.switchToYubiKey}</button>", ["{#if adding}","{#if addPoints}"]],
   ["ImportDialog", "kept ? importCopy.replaceTitle : importCopy.restoreTitle", []],
   ["ImportDialog", "<label for=\"im-path\">{vaultCopy.file}</label>", []],

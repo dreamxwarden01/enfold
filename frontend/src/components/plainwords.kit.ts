@@ -33,7 +33,7 @@ import { CeremonyStep, Code, VaultState } from "../lib/api";
 import type { CeremonyState, SlotView, VaultStatus } from "../lib/api";
 import { store } from "../lib/state.svelte";
 import type { FollowUp } from "../lib/rekey";
-import { backupPossible, cautiousLineOf, lastProtector, passwordAlone, primaryOf, questionOf, retireBar } from "../lib/rekey";
+import { backupPossible, cautiousLineOf, firstKeyAlone, lastProtector, passwordAlone, primaryOf, questionOf, retireBar } from "../lib/rekey";
 import { addKinds, addOpensOn, madeKeyShown } from "../lib/lockscreen";
 import { band, keepBand, keepTitle, quietLine, ways } from "../lib/reveal";
 import { ENTANGLE_DEFAULT, nextLine as firstNext, tickHint } from "../lib/firstwayin";
@@ -489,6 +489,9 @@ function addMethod(state: string, slots: SlotView[], kind: "token" | "password" 
       { role: "label", text: kind === "token" ? AU.keyPlaceholder : AU.recoveryPlaceholder, wire: [K, 'placeholder={addKind === "token" ? dialogCopy.addUnlockMethod.keyPlaceholder : dialogCopy.addUnlockMethod.recoveryPlaceholder}'] },
     );
     if (kind === "token" && on) lines.push({ role: "note", text: AU.inherits, wire: [K, "<p>{dialogCopy.addUnlockMethod.inherits}</p>"] });
+    // The first YubiKey of a vault whose switch is off (ruled 2026-12-10).
+    else if (firstKeyAlone(kind, { on, canEnable: true, hasHardware: st.hasHardwareSlot, hasStandalone: st.hasPasswordSlot }))
+      lines.push({ role: "note", text: AU.noPassword, wire: [K, "<p>{dialogCopy.addUnlockMethod.noPassword}</p>"] });
   }
   if (!points) lines.push({ role: "next", text: AU.next(kind, proof), wire: [K, "{#if !addPoints}<p>{dialogCopy.addUnlockMethod.next(addKind, addProof)}</p>{/if}"] });
   lines.push(points ? { role: "button", text: commandCopy.switchToYubiKey, wire: [K, 'openSwitch(""); }}>{commandCopy.switchToYubiKey}</button>'] } : { role: "button", text: AU.primary, wire: [K, "{dialogCopy.addUnlockMethod.primary}</button>"] }, CANCEL);
@@ -631,6 +634,9 @@ export function surfaces(): Seen[] {
     addMethod("YubiKey, with Password with every YubiKey on", R(2), "token", true),
     addMethod("Another recovery key", [Y1, ...R(1)], "recovery", false),
     addMethod("YubiKey on a password vault", [P1, ...R(2)], "token", false),
+    // Ruled 2026-12-10: the note of a first YubiKey with the switch off is
+    // absent where the vault already has a YubiKey.
+    addMethod("YubiKey on a vault with a YubiKey, the password off", [Y1, ...R(1)], "token", false),
   );
 
   // vault-page: the Vault page, rendered.

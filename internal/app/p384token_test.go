@@ -467,10 +467,12 @@ func TestACancelOrALockBeforeTheCommitSendsNothing(t *testing.T) {
 // A cancel or a lock that lands after the commit point, while the GENERATE
 // is on the card (the seam inside the fake's Generate, the key made): it
 // came during the GENERATE, and ends as one does. Exactly one GENERATE
-// reached the card. A cancel keeps the memory, so the act begun again reads
-// the slot rather than make a second key; a lock forgets it, and the next
-// unlock adopts the key under ruling 3 a with nothing asked of the card's
-// management key.
+// reached the card, and nothing more is asked of it: no agreement, so no
+// touch is left pending for nobody (ruled 2026-12-10; it was the proof's
+// agreement, begun after the cancel and left as the pending touch). A
+// cancel keeps the memory, so the act begun again reads the slot rather
+// than make a second key; a lock forgets it, and the next unlock adopts the
+// key under ruling 3 a with nothing asked of the card's management key.
 func TestACancelOrALockAfterTheCommitIsDuringTheGenerate(t *testing.T) {
 	for _, r := range commitRoads() {
 		for _, lock := range []bool{false, true} {
@@ -510,6 +512,12 @@ func TestACancelOrALockAfterTheCommitIsDuringTheGenerate(t *testing.T) {
 				}
 				if in, over := card.generated(); !slices.Equal(in, []Slot{0x82}) || over != 0 || card.keyCount() != 1 {
 					t.Fatalf("GENERATE reached %v, Overwrite %d, %d keys", in, over, card.keyCount())
+				}
+				if n := card.ecdhCount(); n != 0 {
+					t.Fatalf("the act asked the card for %d agreements after the cancel or the lock", n)
+				}
+				if card.closeCount() != card.openedCount() {
+					t.Fatalf("the card was opened %d times and closed %d", card.openedCount(), card.closeCount())
 				}
 
 				// The key is taken, not made again.

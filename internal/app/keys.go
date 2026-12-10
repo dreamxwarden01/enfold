@@ -1161,6 +1161,18 @@ func (cer *ceremony) enrollOn(card Card, label string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A cancel or a lock that came during the GENERATE ends the act here,
+	// before the proof asks the card for its agreement: nothing more is
+	// asked of the card, so it never blinks for a touch nobody will give
+	// (ruled 2026-12-10, the security review of the GENERATE's commit
+	// point). The key made stays remembered by a cancel, or forgotten by
+	// the lock, exactly as generateIn left it; enrollOnce closes the card,
+	// once. A cancel that lands after this check lands during the proof,
+	// whose attempt ends it as the pending touch, as before.
+	if err := cer.check(); err != nil {
+		cer.c.log("ceremony %s: cancelled after the key was found or made: nothing more is asked of the YubiKey", cer.kind)
+		return nil, err
+	}
 	if err := cer.proveKey(card, pub, label); err != nil {
 		return nil, err
 	}

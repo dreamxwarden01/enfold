@@ -15,6 +15,7 @@ import {
   chainFor,
   failedNotes,
   followUp,
+  firstKeyAlone,
   lastProtector,
   pairRows,
   passwordAlone,
@@ -396,6 +397,23 @@ describe("the cautious answer's line agrees with the end's next step (cautiousLi
 });
 
 // ---- The password's row and option A (ruled 2026-11-07) ----------------------
+
+// Ruled 2026-12-10: the first YubiKey of a vault that has none, added with
+// the switch off, is told before the press that it opens with its PIN alone.
+describe("the first YubiKey of a vault that has none (firstKeyAlone)", () => {
+  const f = (o: Partial<{ on: boolean; canEnable: boolean; hasHardware: boolean; hasStandalone: boolean }>) => ({ on: false, canEnable: true, hasHardware: false, hasStandalone: false, ...o });
+  it("is said with YubiKey chosen on recovery keys alone, the switch off and able to turn on", () => {
+    expect(firstKeyAlone("token", f({}))).toBe(true);
+  });
+  it("is absent with the switch on, a YubiKey already there, the switch unable to turn on, beside a standalone password, and for the other kinds", () => {
+    expect(firstKeyAlone("token", f({ on: true }))).toBe(false);
+    expect(firstKeyAlone("token", f({ hasHardware: true }))).toBe(false);
+    expect(firstKeyAlone("token", f({ canEnable: false }))).toBe(false);
+    expect(firstKeyAlone("token", f({ hasStandalone: true }))).toBe(false);
+    expect(firstKeyAlone("recovery", f({}))).toBe(false);
+    expect(firstKeyAlone("password", f({}))).toBe(false);
+  });
+});
 
 describe("the password's row by the vault's ways in (passwordRow, E4)", () => {
   it("says a vault with a standalone password and the switch off is off, and greys Turn on… with the way", () => {

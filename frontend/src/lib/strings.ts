@@ -2153,6 +2153,12 @@ export const dialogCopy = {
     aloneBar: "This password opens the vault by itself: anyone with a copy of the vault file can try to guess it. Choose YubiKey above for a stronger vault.",
     aloneOff: "Password with every YubiKey turns off.",
     inherits: "It will also ask for the vault's password.",
+    // A vault with no YubiKey whose switch is off and can be turned on, YubiKey
+    // chosen (ruled 2026-12-10): the core does not take the switch at an
+    // enrolment, so the first YubiKey opens with its PIN alone; said before the
+    // press, with the way to change it first (a consequence for what opens
+    // the vault: never hidden).
+    noPassword: "This YubiKey and its PIN alone will open the vault. To ask for a password too, turn on Password with every YubiKey first.",
     switchNote: "This vault opens with a password: switch to a YubiKey instead.",
     // The Next line by the kind added and the proof the vault asks for
     // (keys.go acquireUnlocked: a YubiKey wherever there is one, else the

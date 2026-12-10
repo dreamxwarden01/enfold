@@ -203,6 +203,15 @@ var table = []struct {
 	{piv.ErrGeneratedUnusable, app.ErrTokenGeneratedUnusable},
 	{piv.ErrBadAnswer, app.ErrTokenBadAnswer},
 	{piv.ErrEmpty, app.ErrTokenNoKey},
-	{piv.ErrForbiddenSlot, app.ErrTokenUnsupported},
-	{piv.ErrParams, app.ErrTokenUnsupported},
+	// piv.ErrParams (an argument piv refuses before anything reaches the
+	// card: a PIN empty or over 8 bytes, a key not on P-384, a management
+	// key of the wrong length) and piv.ErrForbiddenSlot (a slot outside
+	// 9d and 82 to 95) have no row: each is a programming error of the
+	// core, never the user's to fix, so it passes through as it is and the
+	// core's classify ends it as its internal failure, which the ceremony
+	// logs with its cause (ruled 2026-12-10). Mapped to ErrTokenUnsupported
+	// they were worded as firmware too old. piv.ErrUnsupported stays
+	// mapped (above), a YubiKey older than 5.3 included. The page keeps
+	// every PIN the card would refuse from being sent (frontend
+	// lib/validate.ts secretProblem).
 }

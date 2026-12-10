@@ -37,6 +37,56 @@ describe("secretProblem", () => {
   });
 });
 
+// A PIN that cannot be one (ruled 2026-12-10): nothing over 8 bytes reaches
+// the card, on any road a PIN is typed, and the page says why by the PIN
+// field's own rule, which turns red in place. An existing PIN is never
+// measured for being short (internal/piv checkPIN states no minimum, and
+// the card accepts one to eight bytes: DECISIONS.md, 2026-09). Components
+// are read as source, as the house's component tests read them.
+describe("a PIN that cannot be one", () => {
+  const sources = import.meta.glob("../components/*.svelte", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+  const src = (name: string) => sources[`../components/${name}.svelte`].replace(/\r\n/g, "\n");
+
+  it("is judged in bytes, as the card counts them, at the edge of 8", () => {
+    expect(secretProblem("pin", "12345678")).toBe("");
+    expect(secretProblem("pin", "1")).toBe(""); // never measured for being short
+    expect(secretProblem("pin", "\u00e9\u00e9\u00e9\u00e9")).toBe(""); // 8 bytes
+    expect(secretProblem("pin", "\u00e9\u00e9\u00e9\u00e9a")).toBe(PIN_RULE); // 9 bytes
+    expect(autoSendable("pin", "123456789")).toBe(false);
+  });
+
+  it("is typed only into SecretInput, on the lock screen and in the ceremony dialog", () => {
+    const users = Object.keys(sources)
+      .map((k) => k.slice("../components/".length, -".svelte".length))
+      .filter((n) => /<SecretInput\b/.test(src(n)));
+    expect(users.sort()).toEqual(["CeremonyPanel", "Lock"]);
+    for (const n of users) {
+      // The PIN alone, or the merged card's PIN side: both through the same form.
+      expect(src(n)).toMatch(/kind=\{form\.shows === "pin" \? "pin" : "password"\}/);
+    }
+    // No other component sends a PIN.
+    for (const [k, s] of Object.entries(sources)) {
+      if (k.endsWith("/SecretInput.svelte")) continue;
+      expect(s, k).not.toMatch(/submitSecret\(\s*"pin"/);
+    }
+  });
+
+  it("is refused at the press, Enter and a paste included, before anything is sent", () => {
+    const s = src("SecretInput");
+    // Enter in a field is the form's submit; a paste is the bound value.
+    expect(s).toMatch(/<form class="field" id=\{formId\} onsubmit=\{submit\} novalidate>/);
+    expect(s).toMatch(/const pinProblem = \$derived\(paired \? secretProblem\("pin", pinValue\) : ""\);/);
+    expect(s).toMatch(/const problem = \$derived\(secretProblem\(kind, value, choose\)\);/);
+    expect(s).toMatch(/if \(pinProblem \|\| problem\) return;\n\s*submitSecret\("pin", promptId, pinValue\);/);
+    expect(s).toMatch(/if \(problem \|\| confirmProblem\) return;[\s\S]*?submitSecret\(kind, promptId, v\);/);
+    // The field takes every byte and its own rule turns red: a masked field
+    // that dropped a ninth would send a PIN other than the one typed.
+    expect(s).toMatch(/ruleBroken=\{pinShow && pinProblem === PIN_RULE\}/);
+    expect(s).toMatch(/const ruleBroken = \$derived\(show && problem === rule\);/);
+    expect(src("SecretField")).not.toMatch(/maxlength/i);
+  });
+});
+
 describe("autoSendable", () => {
   // The password prompt an accepted PIN brings is answered from the field
   // as the user left it, with no click — and judged all the same: an

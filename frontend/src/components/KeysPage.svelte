@@ -21,7 +21,7 @@
   import { backupLine } from "../lib/backup";
   import { backupLine as backupDone, checkedLine, renamedLine } from "../lib/foot";
   import type { Answer, FollowUp } from "../lib/rekey";
-  import { backupSavedOnClose, cautiousLineOf, ceremonyTitleOf, lastProtector, passwordAlone, passwordRow, primaryOf, questionOf, removeRule, renameNoSwitch, renameShown, replaceGreyed, replaceMinutes, switchGreyed, switchShown } from "../lib/rekey";
+  import { backupSavedOnClose, cautiousLineOf, ceremonyTitleOf, firstKeyAlone, lastProtector, passwordAlone, passwordRow, primaryOf, questionOf, removeRule, renameNoSwitch, renameShown, replaceGreyed, replaceMinutes, switchGreyed, switchShown } from "../lib/rekey";
   import { addKindFor, addKinds, addOpensOn } from "../lib/lockscreen";
   import { date, dateTime, leaf, minutesLabel } from "../lib/format";
   import { pending } from "../lib/pending";
@@ -213,6 +213,11 @@
   // password will open the vault by itself, so the attention bar says what
   // that costs; with the switch on, that it ends with this password.
   const addAlone = $derived(passwordAlone(addKind, store.slots));
+  // YubiKey chosen on a vault with no YubiKey and the switch off (lib/rekey.ts
+  // firstKeyAlone; ruled 2026-12-10): the note says it will open the vault
+  // with its PIN alone, and the way to change that first. Only once the
+  // switch is known, so a vault whose switch is on never shows it.
+  const addNoPassword = $derived(!!ent && firstKeyAlone(addKind, { on: !!ent.on, canEnable: !!ent.canEnable, hasHardware: !!st?.hasHardwareSlot, hasStandalone: !!st?.hasPasswordSlot }));
   // The proof the vault asks for first, which the Next line names: a
   // YubiKey wherever there is one, else the password, else a recovery key
   // (keys.go acquireUnlocked).
@@ -1002,6 +1007,11 @@
         <!-- The vault's switch is inherited, never chosen per key: the new
              key is wrapped from the kept K_P offline (APP.md §13). -->
         <p>{dialogCopy.addUnlockMethod.inherits}</p>
+      {:else if addNoPassword}
+        <!-- The first YubiKey of a vault whose switch is off (ruled
+             2026-12-10): what will open the vault, and the way to change
+             it first, in the inherited note's place. -->
+        <p>{dialogCopy.addUnlockMethod.noPassword}</p>
       {/if}
     {/if}
     {#if !addPoints}<p>{dialogCopy.addUnlockMethod.next(addKind, addProof)}</p>{/if}

@@ -129,7 +129,11 @@ standing for the panel's password step to ask. Start from first run with POST /m
 {"vault": {"state": "none"}} and a reload. The cards open with the password
 with every YubiKey ticked (ruled 2026-12-06), so a YubiKey chosen asks the
 Choose prompt before its key steps unless the tick was taken off; the vault
-lands with the switch as sent, and the Vault page's row reads it.
+lands with the switch as sent, and the Vault page's row reads it. It lands
+with its own unlock methods, not the staged ones: the first way in and the
+recovery key (a finished setup keeps the vault's recovery keys), a YubiKey
+left unnamed named after its serial, "YubiKey 18270541", as the core names
+it (vaultfile.go firstWayIn, keys.go keyName), and its touch says that name.
 
 A create's or a finish-setup's run past its YubiKey's touch is played as
 events, not posted as a state, since the green holds through what follows
@@ -2869,9 +2873,22 @@ def submit_secret(message):
 ENTANGLE_DEFAULT = True
 
 
-def first_way_in(kind, first, entangle, method=""):
+# The serial of the YubiKey a played first way in finds (the create's, the
+# adopted backup's, the finished setup's): another than the dialogs' new
+# YubiKey (_NEW_KEY), so that one added afterwards is told apart.
+FIRST_SERIAL = 18270541
+
+
+def first_label(label):
+    """The first YubiKey's name as the core gives it: the label typed, else
+    "YubiKey <serial>" (vaultfile.go firstWayIn, keys.go keyName)."""
+    return label or "YubiKey %d" % FIRST_SERIAL
+
+
+def first_way_in(kind, first, entangle, method="", label=""):
     """The core's firstWayIn: the chosen password first, before the key
-    (APP.md 3), then the key's own steps. As the core does (enrollToken,
+    (APP.md 3), then the key's own steps, the touch naming the key as the
+    core does (label, else after its serial: first_label). As the core does (enrollToken,
     then waitForOneReader), the token flow opens at SwapKey with nothing to
     remove and then waits at WaitingForKey - under the method the core
     named before, which for a create is none and for an adopted backup is
@@ -2884,13 +2901,13 @@ def first_way_in(kind, first, entangle, method=""):
         emit_ceremony(kind, "swap_key", method=method, insertLabel="the key to enroll")
         emit_ceremony(kind, "waiting_for_key", method=method, readerCount=0)
         pause(float(state.get("enrolWait", 1.5)))
-        emit_ceremony(kind, "touch", method=method, slotLabel="YubiKey 5C — desk", n=1)
+        emit_ceremony(kind, "touch", method=method, slotLabel=first_label(label), n=1)
         pause(1.5)
     emit_ceremony(kind, "deriving", method=method)
     pause(0.8)
 
 
-def play(kind, first, entangle, after):
+def play(kind, first, entangle, after, label=""):
     """One ceremony of the first way in, on its own thread: the state goes
     to unlocking, the steps play, and `after` lands the ending."""
     if CEREMONY["kind"]:
@@ -2914,7 +2931,7 @@ def play(kind, first, entangle, after):
                 ask(kind, "recovery", "recovery", method=method)
                 emit_ceremony(kind, "deriving", method=method)
                 pause(0.8)
-            first_way_in(kind, first, entangle, method)
+            first_way_in(kind, first, entangle, method, label)
             after()
         except Cancelled:
             back = CEREMONY["before"] or {}
@@ -2930,11 +2947,25 @@ def play(kind, first, entangle, after):
     return None
 
 
-def landed(first, entangle, name=None):
+def landed(first, entangle, name=None, label="", recovery=None):
     """The first way in written: the vault's switch is what the cards sent
     for a YubiKey (the core's CreateOptions.Entangle / AddFirstWayIn), and
     the Vault page's row reads it from Keys.EntangledState, so both carry
-    it - the row read the at-rest default before (ruled 2026-12-06)."""
+    it - the row read the at-rest default before (ruled 2026-12-06). The
+    vault's unlock methods are its own: the first way in, named as the core
+    names it (first_label; a password is "Password"), beside the recovery
+    keys given, else one new recovery key with the core's default name,
+    "Recovery key" (recovery: its recipient ID)."""
+    now = int(time.time())
+    if first == "token":
+        way = {"recipientId": secrets.token_hex(16), "type": "hardware", "label": first_label(label), "createdAt": now, "removable": True}
+    else:
+        way = {"recipientId": secrets.token_hex(16), "type": "password", "label": "Password", "createdAt": now, "removable": True}
+    keys = [s for s in state["slots"] if s["type"] == "recovery"] if recovery is None else []
+    if recovery is not None:
+        keys = [{"recipientId": recovery, "type": "recovery", "label": "Recovery key", "createdAt": now,
+                 "recoveryId": recovery_id(recovery), "removable": True}]
+    state["slots"] = [way] + keys
     v = state["vault"]
     on = first == "token" and bool(entangle)
     v.update({"hasHardwareSlot": first == "token", "hasPasswordSlot": first == "password",
@@ -2942,6 +2973,7 @@ def landed(first, entangle, name=None):
     state["entangled"]["on"] = on
     if name:
         v["displayName"] = name
+    slot_facts()
 
 
 def create_vault(args):
@@ -2951,13 +2983,14 @@ def create_vault(args):
     path, name, first, label, entangle, replace = (list(args) + ["", "", "token", "", ENTANGLE_DEFAULT, False])[:6]
 
     def after():
-        landed(first, entangle, name or "Personal vault")
+        # The recovery key the reveal shows: its ID is the event's.
+        landed(first, entangle, name or "Personal vault", label, recovery="4f2a91c3" + secrets.token_hex(12))
         state["vault"].update({"state": "unlocked", "idleEffectiveMinutes": 10, "absoluteEffectiveMinutes": 60,
                                "lastUnlockedAt": int(time.time()), "path": path or state["vault"]["defaultPath"]})
         emit_ceremony("create", "recovery", slotLabel="/s/" + secrets.token_hex(8), recoveryId="4F2A-91C3")
         emit_status()
 
-    return play("create", first, entangle, after)
+    return play("create", first, entangle, after, label)
 
 
 def import_file(args):
@@ -2967,12 +3000,13 @@ def import_file(args):
     path, name, _method, first, label, entangle, replace = (list(args) + ["", "", "recovery", "token", "", ENTANGLE_DEFAULT, False])[:7]
 
     def after():
-        landed(first, entangle, name)
+        # The backup's own recovery key, which opened it.
+        landed(first, entangle, name, label, recovery=secrets.token_hex(16))
         state["vault"]["state"] = "locked"
         emit_ceremony("import", "done")
         emit_status()
 
-    return play("import", first, entangle, after)
+    return play("import", first, entangle, after, label)
 
 
 def finish_setup(args):
@@ -2988,12 +3022,12 @@ def finish_setup(args):
         return Err("vault.setup_password_on")
 
     def after():
-        landed(first, entangle)
+        landed(first, entangle, label=label)  # the vault's recovery keys stay
         state["vault"].update({"state": "unlocked", "idleEffectiveMinutes": 10, "absoluteEffectiveMinutes": 60})
         emit_ceremony("setup", "done")
         emit_status()
 
-    return play("setup", first, entangle, after)
+    return play("setup", first, entangle, after, label)
 
 
 def cancel_unlock(args):

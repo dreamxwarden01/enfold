@@ -1735,8 +1735,11 @@ sentinel of every package with a catch-all `internal` — and services are regis
   commit point, under the state mutex that a Cancel, a deadline and a lock take to end the act:
   an act cancelled or locked before it (while the management key was fetched, say) sends no
   GENERATE to the YubiKey, remembers nothing and clears `WillGenerate`; one cancelled or locked after it
-  was so during the GENERATE, and the key may exist (the outside audit, 2026-12-07). No lock
-  waits for the YubiKey there. The rule is every enrolment's. A key leaves
+  was so during the GENERATE, and the key may exist (the outside audit, 2026-12-07); it ends
+  there, before the proof, with nothing more asked of the YubiKey — no agreement, so no touch
+  left pending for nobody (ruled 2026-12-10, the security review of the commit point: `enrollOn`
+  looks at the ceremony's cancellation between the key and its proof, on every road, a key
+  adopted included). No lock waits for the YubiKey there. The rule is every enrolment's. A key leaves
   the memory once a commit enrols it — any enrolment's, a first way in's and a creation's
   too — and a lock or Broken empties it, so a YubiKey removed and enrolled again in the same
   unlock meets the rules that follow, never its old key; the stated limit: after a lock, a
@@ -3874,7 +3877,16 @@ gave this state no name field, so no name is carried over). On a vault of recove
 a copy of the vault file can try to guess it. Choose YubiKey above for a stronger vault.", and,
 while the password with every YubiKey is on, the line "Password with every YubiKey turns off."
 (ruled 2026-11-07, option A; the core ends the switch in the same commit, §13). *YubiKey* chosen
-while the switch is on adds the line "It will also ask for the vault's password." *Add an unlock method…* always opens on the list's
+while the switch is on adds the line "It will also ask for the vault's password." On a vault
+with no YubiKey whose switch is off and could be turned on (`canEnable`, and the row's *Turn on…*
+not greyed: `lib/rekey.ts` `firstKeyAlone` by `passwordRow`), *YubiKey* chosen adds in that line's
+place "This YubiKey and its PIN alone will open the vault. To ask for a password too, turn on
+Password with every YubiKey first." — the core takes the switch at a create, an adopted backup
+and a finished setup, never at an enrolment, so this YubiKey would open the vault with its PIN
+alone and the Vault page's row would say so only afterwards; a consequence for what opens the
+vault, it stands open and is in the never-hidden table; no button and no dialog are added, and it
+is absent with the switch on, on a vault that has a YubiKey, and for a password or a recovery key
+(ruled 2026-12-10). *Add an unlock method…* always opens on the list's
 first entry, the YubiKey, never on the kind chosen the last time; a command that presets a kind
 (*Add a recovery key*, an end's next step) opens on that one (ruled 2026-11-29). A YubiKey's name
 is optional in the enrol dialog (the create dialog asks none since 2026-12-10, above), and its empty field says what an
@@ -4258,7 +4270,15 @@ minimum of 8 characters (BitLocker's rule; the core refuses a shorter one at sub
 `vault.password_short` and keeps the prompt), the recovery key's 48 digits with any whitespace or
 dash between them (the set the core ignores), the management key's hex with the whitespace the
 core ignores — and an existing secret is never measured: it is what it is, so a PIN is refused
-only for what the card itself refuses (more than 8 bytes), never for being short. A name inside
+only for what the card itself refuses (more than 8 bytes), never for being short. Nothing that
+cannot be a PIN reaches the card (ruled 2026-12-10): every PIN field — the lock screen's, the
+ceremony dialog's, the merged card's — is judged at the press, Enter and a paste included, and
+its own rule "Up to 8 characters." turns red; the field takes a ninth byte rather than drop it,
+since no masked field limits input and a PIN cut short behind the dots would spend a try on a PIN
+that was not the one typed. What slips past the page is refused by the PIV layer before the card
+(`checkPIN`) and reaches the core as its internal failure, never as "firmware too old", which is
+the one road of a YubiKey older than 5.3 (`pivcards`: `piv.ErrParams` and `piv.ErrForbiddenSlot`
+have no row). A name inside
 an archive — *Rename…*, *Create folder…*, a refused name's *Rename…* — is judged trimmed, as it
 is sent, by R20 itself, the core's own rule mirrored exactly (`fileNameProblem`, ruled
 2026-10-14; it checked only the slash, and the rest came back as the generic "That name cannot

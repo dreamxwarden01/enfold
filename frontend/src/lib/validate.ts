@@ -30,6 +30,9 @@ export function secretProblem(kind: SecretKind, value: string, choose = false): 
     case "pin":
       // An existing secret: only what the card itself refuses (more than
       // 8 bytes) is refused here; a shorter PIN is what the key was given.
+      // Nothing that cannot be a PIN reaches the card (ruled 2026-12-10):
+      // every PIN field submits through this, and the core's adapter calls
+      // what slips past it an internal failure, never old firmware.
       return new TextEncoder().encode(value).length > 8 ? PIN_RULE : "";
     case "recovery": {
       const digits = value.replace(RECOVERY_SEPARATORS, "");

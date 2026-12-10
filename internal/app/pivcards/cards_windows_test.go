@@ -49,3 +49,29 @@ func TestWrapMapsTheRevision3Sentinels(t *testing.T) {
 		}
 	}
 }
+
+// A PIN the card cannot hold and a slot Enfold never uses are the core's
+// programming errors (ruled 2026-12-10): they reach the core unwrapped, so
+// that its classify ends them as its internal failure, and none of them
+// becomes "unsupported", which the screens word as old firmware. Only a
+// YubiKey older than 5.3 is that.
+func TestWrapLeavesTheProgrammingErrorsInternal(t *testing.T) {
+	for _, from := range []error{piv.ErrParams, piv.ErrForbiddenSlot} {
+		in := fmt.Errorf("%w: detail", from)
+		err := wrap(in)
+		if err != in {
+			t.Errorf("%v: wrapped as %v", from, err)
+		}
+		if errors.Is(err, app.ErrTokenUnsupported) {
+			t.Errorf("%v: wrapped as unsupported", from)
+		}
+		for _, m := range table {
+			if errors.Is(err, m.to) {
+				t.Errorf("%v: wrapped as %v", from, m.to)
+			}
+		}
+	}
+	if err := wrap(fmt.Errorf("%w: 5.2.7", piv.ErrUnsupported)); !errors.Is(err, app.ErrTokenUnsupported) {
+		t.Fatalf("old firmware: %v", err)
+	}
+}

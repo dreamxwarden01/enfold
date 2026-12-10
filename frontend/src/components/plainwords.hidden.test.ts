@@ -5,7 +5,9 @@
 // (ruled 2026-12-06) and the 14 of FORMAT Revision 3 (ruled 2026-12-07:
 // the key Enfold makes stays on the YubiKey; a YubiKey with no free slot
 // is told the way out and that nothing is overwritten; a made key that
-// cannot be used still takes a slot), as data: each phrase must stand in an
+// cannot be used still takes a slot), the 2 of a saved recovery key and the
+// 2 of a first YubiKey added with the password off (ruled 2026-12-10), as
+// data: each phrase must stand in an
 // open string of its surface in its state, outside every InfoTip, every
 // title attribute and every Why? (plainwords.kit.ts says what open is).
 //
@@ -105,6 +107,10 @@ const ROWS: [string, string, string][] = [
   ["add-method", "Password chosen, on a vault of recovery keys alone", "try to guess it"],
   ["add-method", "Password chosen, on a vault of recovery keys alone", "Choose YubiKey above"],
   ["add-method", "Password chosen, on a vault of recovery keys alone", "turns off"],
+  // Ruled 2026-12-10: the first YubiKey of a vault whose switch is off opens
+  // it with its PIN alone, said before the press with its way out.
+  ["add-method", "YubiKey (the default)", "its PIN alone will open the vault"],
+  ["add-method", "YubiKey (the default)", "turn on Password with every YubiKey first"],
   ["import-replace", "an older backup, made before a re-key, while the current vault still owes a clearing", "are not in this backup"],
   ["import-replace", "Not before a re-key", "are not in this backup"],
   ["import-replace", "No clearing owed", "are not in this backup"],
@@ -195,9 +201,9 @@ function where(s: Seen, phrase: string): { via: "mounted" } | { via: "picker"; w
   return line?.wire ? { via: "picker", wire: line.wire } : undefined;
 }
 
-describe("never hidden: judge.md's 111 rows and the 18 since, each open in its surface and state", () => {
-  it("holds all 129 rows: judge.md's 111, the 2 of the unticked password (ruled 2026-12-06), the 14 of FORMAT Revision 3 (ruled 2026-12-07) and the 2 of a saved recovery key (ruled 2026-12-10)", () => {
-    expect(ROWS).toHaveLength(129);
+describe("never hidden: judge.md's 111 rows and the 20 since, each open in its surface and state", () => {
+  it("holds all 131 rows: judge.md's 111, the 2 of the unticked password (ruled 2026-12-06), the 14 of FORMAT Revision 3 (ruled 2026-12-07), the 2 of a saved recovery key and the 2 of a first YubiKey with the password off (ruled 2026-12-10)", () => {
+    expect(ROWS).toHaveLength(131);
   });
 
   for (const [surface, state, phrase] of ROWS) {

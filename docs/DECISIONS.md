@@ -7367,3 +7367,39 @@ renames, because mostly it is not needed — so remove it." The page only.
   No spacing and no word was changed for those: the owner said the dialog may scroll.
 - **For the owner's eye.** The cut into and out of the green, in the real window. 2,412
   frontend tests.
+
+## 2026-12-10 — Small things left over: a PIN that is not one, a cancel that is one, a first YubiKey
+
+The owner: "handle those small fixes first". Four, each left by an earlier entry.
+
+- **A PIN that cannot be one is never called old firmware.** The P-384 study found that the
+  adapter mapped two of the card layer's own refusals, a bad argument and a slot outside 9d and
+  82 to 95, to the sentence about firmware older than 5.3. Neither is the user's to fix: both
+  now pass through and end as the core's internal failure, logged; the firmware sentence
+  stays for the one road that is true. The page already stopped a PIN over 8 bytes on every
+  road a PIN is typed — the lock screen and the ceremony's dialog, Enter, a click, a paste, a
+  retry, a second PIN of one act — with the field's rule turning red in place; that is pinned
+  by tests now, 66 tries in the mock with nothing sent. Two things were weighed and not done.
+  The field does not cut a ninth character: a masked field that drops one silently sends a
+  PIN the user did not type and spends a try on it. And no minimum is measured: the card layer
+  states none, and 2026-09 ruled that an existing PIN is never judged for being short.
+- **After a Cancel nothing more is asked of the YubiKey.** Between the key and its proof the
+  enrolment now looks, by the ceremony's own check, whether the act was cancelled or locked:
+  an act ended during the GENERATE used to start the proof's agreement, and the YubiKey
+  blinked for a touch nobody would give. The made key is remembered or forgotten as the commit
+  point's rules say; the tests count the card's agreements, on the three management-key roads
+  and for an adopted key, for a Cancel and for a lock. A Cancel that lands after that look and
+  before the proof starts is a cancel during the proof, as it always was.
+- **A vault with no YubiKey says so before its first.** The password with every YubiKey is on
+  where a vault's first unlock method is chosen, but a vault of recovery keys alone, its
+  switch off, takes its first YubiKey through *Add an unlock method* with the switch as it
+  stands: the core reads the switch at a creation, an adopted backup and a finished setup,
+  never at an enrolment, and that is not changed here. The form now says it, open, where its
+  note on an inherited password goes, only in that state: "This YubiKey and its PIN alone will
+  open the vault. To ask for a password too, turn on Password with every YubiKey first."
+- **The mock** names a new vault's YubiKey by its serial when no name is given, as the core
+  does, and lands the vault with its own unlock methods instead of canned ones.
+- **Not small, so not here.** *Rebuild* and a backup's import still scroll at the window's first
+  size, which spacing cannot cure. The core taking the switch at a first enrolment is a change
+  of the core's contract with its own review. The outside audit of the two core changes
+  found no defect. 2,424 frontend tests.

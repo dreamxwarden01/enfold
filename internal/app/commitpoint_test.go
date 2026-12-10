@@ -61,8 +61,9 @@ func (e *entryCard) GenerateWithFactoryKey(o GenerateOptions) (KeyInfo, error) {
 // closed; the ruling is that the act had marked a GENERATE in flight under
 // the mutex before it, and so the cancel or the lock came during the
 // GENERATE: the mark stands in made when the hook runs, exactly one GENERATE
-// reaches the card, a cancel keeps the memory and a lock forgets it, and the
-// key is taken afterwards, never made twice.
+// reaches the card, a cancel keeps the memory and a lock forgets it, no
+// agreement is asked of the card after it (ruled 2026-12-10), and the key
+// is taken afterwards, never made twice.
 func TestACancelOrALockBetweenTheCommitAndTheCardIsDuringTheGenerate(t *testing.T) {
 	for _, r := range commitRoads() {
 		for _, lock := range []bool{false, true} {
@@ -111,6 +112,14 @@ func TestACancelOrALockBetweenTheCommitAndTheCardIsDuringTheGenerate(t *testing.
 				}
 				if h.logged("came before the key was made: nothing is made") {
 					t.Fatal("the commit point refused an act that had passed it")
+				}
+				// Nothing more is asked of the card after the GENERATE: no
+				// agreement, so no touch is left pending (ruled 2026-12-10).
+				if n := card.ecdhCount(); n != 0 {
+					t.Fatalf("the act asked the card for %d agreements after the cancel or the lock", n)
+				}
+				if card.closeCount() != card.openedCount() {
+					t.Fatalf("the card was opened %d times and closed %d", card.openedCount(), card.closeCount())
 				}
 
 				// The key is taken, not made again.

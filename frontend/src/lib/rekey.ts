@@ -659,6 +659,17 @@ export function passwordRow(f: { on: boolean; hasHardware: boolean; hasStandalon
   return { line: f.on ? vaultCopy.passwordOn : vaultCopy.passwordOffRecommended };
 }
 
+// firstKeyAlone: Add an unlock method… with YubiKey chosen on a vault that
+// has no YubiKey, whose switch is off and could be turned on (the core's
+// canEnable, and passwordRow gives Turn on… no reason to wait). The core takes the switch at a create,
+// an adopted backup and a finished setup, never at an enrolment, so this
+// YubiKey will open the vault with its PIN alone: the form says so before
+// the press, with the way to change it first (ruled 2026-12-10). Beside a
+// standalone password the form points to the switch instead (addPoints).
+export function firstKeyAlone(kind: string, f: { on: boolean; canEnable: boolean; hasHardware: boolean; hasStandalone: boolean }): boolean {
+  return kind === "token" && !f.hasHardware && !f.on && f.canEnable && !passwordRow(f).turnOnWhy;
+}
+
 // passwordAlone: Add an unlock method… with Password chosen on a vault whose
 // unlock methods are recovery keys alone, where the password will open the
 // vault by itself (option A): the attention bar is drawn, and with the

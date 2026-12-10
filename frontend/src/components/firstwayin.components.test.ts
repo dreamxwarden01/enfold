@@ -73,17 +73,24 @@ describe("the tick's wiring (source)", () => {
     }
   });
 
-  // The pair stands side by side, two equal columns 12 apart, in both
-  // cards (one snippet), and each field keeps one reserved line under it,
-  // so an error makes the row no taller (ruled 2026-12-06).
-  it("sets the two password fields side by side, each over one reserved line", () => {
+  // The pair stands on two rows again, each field the card's full width
+  // under its own label, 12 apart, in both cards (one snippet), with no
+  // reserved line under either: the rule under the first field and what is
+  // wrong under each, as the form rule has it (ruled 2026-12-10, in the
+  // real window; they stood side by side from 2026-12-06). Each field
+  // carries the pair's one eye state.
+  it("stacks the two password fields, each the card's width, with no reserved line", () => {
     const pair = s.match(/\{#snippet pair\([^)]*\)\}[\s\S]*?\{\/snippet\}/)?.[0] ?? "";
-    expect(pair.match(/<SecretField\b[^>]*?\/>/g)?.length).toBe(2);
-    for (const f of pair.match(/<SecretField\b[^>]*?\/>/g) ?? []) expect(f).toMatch(/^\s*reserve$/m);
+    const fields = pair.match(/<SecretField\b[\s\S]*?\n\s*\/>/g) ?? [];
+    expect(fields.length).toBe(2);
+    for (const f of fields) {
+      expect(f).not.toMatch(/^\s*reserve$/m);
+      expect(f).toMatch(/^\s*peek$/m);
+      expect(f).toMatch(/^\s*shown=\{peeking\}$/m);
+    }
     expect(s.match(/\{@render pair\(/g)?.length).toBe(2);
-    expect(s).toMatch(/\n  \.pair \{ display: grid; grid-template-columns: 1fr 1fr; gap: var\(--s3\); \}\n/);
-    expect(s).toMatch(/\n  \.pair > \.field \{ min-width: 0; \}\n/);
-    expect(s).not.toMatch(/\.pair\s*\{[^}]*flex-direction/);
+    expect(s).toMatch(/\n  \.pair \{ display: flex; flex-direction: column; gap: var\(--s3\); \}\n/);
+    expect(s).not.toMatch(/\.pair\s*\{[^}]*grid-template-columns/);
   });
 
   it("is mounted anew each time a dialog that shows the cards opens", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ENTANGLE_DEFAULT, asksPassword, begin, keepsPassword, nextLine, problems, refuses, shown, tickHint } from "./firstwayin";
+import { ENTANGLE_DEFAULT, PEEK_DEFAULT, asksPassword, begin, keepsPassword, nextLine, peekAfter, peekName, problems, refuses, shown, tickHint } from "./firstwayin";
 import type { FirstForm } from "./firstwayin";
 import { firstMethodCopy, lockCopy, vaultCopy } from "./strings";
 import { CONFIRM_SECRET, PASSWORD_RULE, REQUIRED } from "./validate";
@@ -189,5 +189,30 @@ describe("the next line's shape", () => {
   // took two, and the create dialog scrolled at the window's first size).
   it("takes one caption line, whatever the choice", () => {
     for (const t of all) expect(t.length, t).toBeLessThanOrEqual(CAPTION_LINE);
+  });
+});
+
+// The eye of a new password's pair (ruled 2026-12-10, in the real window):
+// hidden as every pair opens, turned over by a press, and hidden again by
+// everything else that happens to the pair.
+describe("the pair's eye", () => {
+  it("opens hidden", () => {
+    expect(PEEK_DEFAULT).toBe(false);
+  });
+  it("is turned over by a press, either way", () => {
+    expect(peekAfter(false, "press")).toBe(true);
+    expect(peekAfter(true, "press")).toBe(false);
+  });
+  it("goes back to hidden by itself on every other event, and stays hidden", () => {
+    for (const e of ["sent", "closed", "untick", "away", "locked"] as const) {
+      expect(peekAfter(true, e)).toBe(false);
+      expect(peekAfter(false, e)).toBe(false);
+    }
+  });
+  it("is named by what a press does, from strings.ts", () => {
+    expect(peekName(false)).toBe(firstMethodCopy.showPassword);
+    expect(peekName(true)).toBe(firstMethodCopy.hidePassword);
+    expect(firstMethodCopy.showPassword).toBe("Show password");
+    expect(firstMethodCopy.hidePassword).toBe("Hide password");
   });
 });

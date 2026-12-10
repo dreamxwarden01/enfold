@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CAP_MS, MAX_SHOWN, due, escCloses, lifetime, newestError, noticeIcon, raise, running, settled, shown, spend } from "./infobar";
+import { CAP_MS, MAX_SHOWN, due, escCloses, holds, lifetime, newestError, noticeIcon, raise, release, running, settled, shown, spend } from "./infobar";
 import type { Notice, NoticeKind } from "./infobar";
 import { ESC_OWNERS, ESC_OWNER_ATTR } from "./dialogs";
 
@@ -195,5 +195,34 @@ describe("the page's popovers own their Escape", () => {
     expect(ESC_OWNERS).toContain(`[${ESC_OWNER_ATTR}][aria-expanded="true"]`);
     expect(ESC_OWNERS).toContain('[role="menu"]');
     expect(ESC_OWNERS).toContain(".viewer");
+  });
+});
+
+// The held bars (ruled 2026-12-10, in the real window): nothing else lands
+// on the recovery key's screen. A bar raised while it is up is held, unless
+// the screen's own act raised it, and is shown on the page once it closes.
+describe("the held bars", () => {
+  const held = (b: Notice): Notice => ({ ...b, held: true });
+  it("holds what is raised while a holding screen is up, and never the screen's own", () => {
+    expect(holds(0, false)).toBe(false);
+    expect(holds(1, false)).toBe(true);
+    expect(holds(2, false)).toBe(true);
+    expect(holds(1, true)).toBe(false);
+  });
+  it("shows a held bar nowhere, in a dialog or on the page", () => {
+    const list = [held(bar(1, "error", "warned", true)), bar(2, "error", "own", true)];
+    expect(shown(list, "dialog", true).map((n) => n.id)).toEqual([2]);
+    expect(shown(list, "page", false).map((n) => n.id)).toEqual([2]);
+    expect(newestError(list)?.id).toBe(2);
+  });
+  it("runs no held bar's time", () => {
+    const list = [held(bar(1, "info", "a", true)), bar(2, "info", "b", true)];
+    expect([...running(list, { ...free, dialogUp: true })]).toEqual([2]);
+  });
+  it("releases every held bar in the order it came, the page's once the dialogs are gone", () => {
+    const list = [held(bar(1, "error", "first", true)), bar(2, "info", "between", false), held(bar(3, "info", "second", true))];
+    const out = settled(release(list));
+    expect(out.map((n) => [n.id, !!n.held, n.inDialog])).toEqual([[1, false, false], [2, false, false], [3, false, false]]);
+    expect(shown(out, "page", false).map((n) => n.text)).toEqual(["second", "between", "first"]);
   });
 });

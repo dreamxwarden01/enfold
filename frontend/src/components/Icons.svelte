@@ -69,6 +69,13 @@
     <!-- Edit (the Archives pane's Edit name and description, F2): Windows' Edit, a pencil, which opens two fields behind it rather than renaming in place; i-rename drew a pencil for both until Rename took Explorer's own glyph. Its ferrule, its nib's two corners and its round end's centre on half units, the middles of device pixels; the nib a point. -->
     <symbol id="i-edit" viewBox="0 0 20 20"><path d="M13 4 4.5 12.5 3 17l4.5-1.5L16 7a2.121 2.121 0 0 0-3-3Z"/><path d="m11.5 5.5 3 3"/></symbol>
     <symbol id="i-eye" viewBox="0 0 20 20"><path d="M3 10.5C4.6 7.6 7.4 5.5 10.5 5.5S16.4 7.6 18 10.5c-1.6 2.9-4.4 5-7.5 5S4.6 13.4 3 10.5Z"/><circle cx="10.5" cy="10.5" r="2"/></symbol>
+    <!-- The eye of a new password's field (ruled 2026-12-10, in the real window): an eye while the
+         password is hidden, what Show password does, and the same eye struck through while it is
+         shown, what Hide password does. Not i-eye, the list's Hide, which is a command on rows: these
+         two answer one field. The almond's corners and the pupil's centre on half units, the middles
+         of device pixels at 125 %; the stroke at 45 degrees from corner to corner of the eye. -->
+    <symbol id="i-peek" viewBox="0 0 20 20"><path d="M2.5 10.5C4.5 7 7.3 5.5 10.5 5.5S16.5 7 18.5 10.5C16.5 14 13.7 15.5 10.5 15.5S4.5 14 2.5 10.5Z"/><circle cx="10.5" cy="10.5" r="2.5"/></symbol>
+    <symbol id="i-peek-off" viewBox="0 0 20 20"><path d="M2.5 10.5C4.5 7 7.3 5.5 10.5 5.5S16.5 7 18.5 10.5C16.5 14 13.7 15.5 10.5 15.5S4.5 14 2.5 10.5Z"/><circle cx="10.5" cy="10.5" r="2.5"/><path d="m4.5 4.5 12 12"/></symbol>
     <!-- The compact rail's toggle (direction 6): three lines, NavigationView's own glyph. -->
     <symbol id="i-menu" viewBox="0 0 20 20"><path d="M2.5 5.5h15M2.5 10.5h15M2.5 15.5h15"/></symbol>
     <!-- The mark, the folded sheet: internal/brand's Sheet(20), its sides and top fold on whole device pixels at 125 %; brand's sheet_test.go fails when the two differ, and prints this symbol as Sheet draws it. The wash, then the flap, then the lines over both. -->

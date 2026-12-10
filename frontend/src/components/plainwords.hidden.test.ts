@@ -120,6 +120,10 @@ const ROWS: [string, string, string][] = [
   ["reveal-keep", "before any save", "off this PC"],
   ["reveal-new", "after Print", "off this PC"],
   ["reveal-new", "A vault of recovery keys alone", "off this PC"],
+  // After a save, where the file went and the same caution, in the
+  // caution's place (ruled 2026-12-10).
+  ["reveal-new", "after a save", "off this PC"],
+  ["reveal-new", "after a save", "Saved to"],
   ["lock-rebuild", "YubiKey chosen", "only from a backup or a copy"],
   // Ruled 2026-12-06: the password tick taken off, what is given up stands
   // open in its hint's place (a consequence for what opens the vault).
@@ -191,9 +195,9 @@ function where(s: Seen, phrase: string): { via: "mounted" } | { via: "picker"; w
   return line?.wire ? { via: "picker", wire: line.wire } : undefined;
 }
 
-describe("never hidden: judge.md's 111 rows and the 16 since, each open in its surface and state", () => {
-  it("holds all 127 rows: judge.md's 111, the 2 of the unticked password (ruled 2026-12-06) and the 14 of FORMAT Revision 3 (ruled 2026-12-07)", () => {
-    expect(ROWS).toHaveLength(127);
+describe("never hidden: judge.md's 111 rows and the 18 since, each open in its surface and state", () => {
+  it("holds all 129 rows: judge.md's 111, the 2 of the unticked password (ruled 2026-12-06), the 14 of FORMAT Revision 3 (ruled 2026-12-07) and the 2 of a saved recovery key (ruled 2026-12-10)", () => {
+    expect(ROWS).toHaveLength(129);
   });
 
   for (const [surface, state, phrase] of ROWS) {

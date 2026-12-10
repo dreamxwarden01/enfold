@@ -44,10 +44,12 @@ Last, in light, the password stage: from the first-run lock stage (the mock's va
 `none`) it opens *Create a vault*, chooses the YubiKey's card with a real press, takes the
 password tick off with a second press and opens the dialog again, and fails unless the tick
 starts ticked, comes off with nothing asked, the line under it reads `entangleHint` and then
-`entangleOff`, and the second opening starts ticked; and unless the dialog fits the window's
-first size: no scroll ticked or not, at least 16 px to spare ticked, the tick's label, the line
-under it and the Next line each on one line, and the two password fields side by side (ruled
-2026-12-06). It writes `create-ticked-light.png` and `create-unticked-light.png`, and the
+`entangleOff`, and the second opening starts ticked; and unless, at the window's first size, the
+dialog does not scroll with the tick off, the tick's label, the line under it and the Next line
+each stand on one line, and the two password fields stand on two rows, each the card's full width,
+12 apart, both wholly above the fold, each with its 24 x 24 eye 4 px inside its right end (ruled
+2026-12-10, in the real window: ticked, the dialog may scroll again; from 2026-12-06 the fields
+stood side by side and the dialog fitted with 16 px to spare). It writes `create-ticked-light.png` and `create-unticked-light.png`, and the
 `password` entry of `tour.json`.
 
 A copy of `cdp.mjs` outside the repository, such as the one each of the workflow's agents keeps

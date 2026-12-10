@@ -2732,6 +2732,11 @@ export const firstMethodCopy = {
   entangleOff: "Without it, a YubiKey and its PIN alone open this vault.",
   passwordField: "Password",
   again: "Type it again",
+  // The eye inside a new password's field (ruled 2026-12-10, in the real
+  // window): its name, and its tooltip, by what a press does. Pressed,
+  // both fields of the pair show what was typed.
+  showPassword: "Show password",
+  hidePassword: "Hide password",
   // The radio group's refusal when Continue is pressed with no card chosen.
   chooseOne: "Choose a YubiKey or a password.",
   next: {
@@ -2974,9 +2979,11 @@ export const revealCopy = {
   wroteDown: "I have written it down",
   done: "Done",
   saveTitle: "Save the recovery key",
-  savedTo: (path: string): string => `Saved to ${path}.`,
-  sentToPrint: (title: string): string => `Sent to print as “${title}”.`,
-  writtenDown: "Written down.",
+  // After a save, in the text file's caution's place (ruled 2026-12-10, in
+  // the real window: the three accent bars went, and the band's button
+  // carries that a way was taken; where the file went is the one fact a
+  // bar said that the user needs). A print and written down add no line.
+  savedHint: (path: string): string => `Saved to ${path}. Keep it off this PC and out of synced folders.`,
   gone: "The recovery key could not be shown here: its one-time link was already used.",
   goneHow: "Show it again from the Vault page: unlock, then prove a YubiKey or a password once more.",
   notHeld: "The recovery key is no longer held. Show it again from the Vault page.",

@@ -18,6 +18,8 @@
 // own confirmation before its commit pairs every new key with the one it
 // replaces. Its band goes on to the next key rather than closing, and
 // Cancel is its one way out, which cancels the replacement.
+import { FAST, GAP, LEAVE, SETTLE } from "./motion";
+import { middlePath } from "./paths";
 import { dialogCopy, footCopy, revealCopy } from "./strings";
 
 export interface Kept {
@@ -57,9 +59,108 @@ export function ways(k: Kept): BandButton[] {
 // standard, until any way is taken — a print, a save the core
 // acknowledged, or its own press — and *Done*, the accent, from then on,
 // which closes with one click. One accent at a time: the row's until a way
-// is taken, the band's after.
+// is taken, the band's after. The button itself says that a way was taken
+// (ruled 2026-12-10, in the real window, the owner's own idea: the three
+// accent bars in the body went), by the play below; band is what it ends
+// as.
 export function band(k: Kept): BandButton {
   return keptSomehow(k) ? { act: "done", label: revealCopy.done, accent: true } : { act: "wrote", label: revealCopy.wroteDown, accent: false };
+}
+
+// ---- The band's play (ruled 2026-12-10, in the real window) ---------------
+//
+// No bars on this screen: when a way is taken the band's one button carries
+// the confirmation. Its label fades out (LEAVE), a tick in a circle fades in
+// at its centre in the accent's ink (FAST), stands for the one deliberate
+// pause (SETTLE), and goes (FAST) as the next state arrives a GAP later
+// (FAST): Done, the accent button, which closes with one click as before.
+// Keep mode's act button plays the same, into Next recovery key or
+// Continue. While it plays the button takes no press, so a double click on
+// I have written it down never closes the dialog; its width and height
+// never change and the focus stays on it. A way taken when the next state
+// already stands plays nothing. Under reduced motion the label changes at
+// once.
+//
+//   from   trigger                                   plays   ends as
+//   ask    I have written it down pressed            yes     done
+//   ask    a save the core acknowledged              yes     done
+//   ask    Print… pressed (its dialog gone)          yes     done
+//   done   any way taken again                       no      done
+//   any    reduced motion                            no      done, at once
+export type BandStage = "ask" | "leave" | "tick" | "hold" | "clear" | "arrive" | "done";
+
+// BAND_STEPS: each stage of the play and how long it stands, in order; the
+// stage after the last is done. 760 ms in all.
+export const BAND_STEPS: readonly (readonly [BandStage, number])[] = [
+  ["leave", LEAVE], // the label fades out
+  ["tick", FAST], // the tick fades in
+  ["hold", SETTLE], // the one deliberate pause
+  ["clear", GAP], // the tick starts to go; what arrives waits for it
+  ["arrive", FAST], // the next state fades in
+];
+
+export const BAND_PLAY_MS = BAND_STEPS.reduce((t, [, ms]) => t + ms, 0);
+
+// bandPlays: a way taken plays the band once, from ask; never once the
+// next state stands, and never under reduced motion, where the stage is
+// done at once.
+export function bandPlays(stage: BandStage, kept: boolean, reduced: boolean): "play" | "jump" | "stay" {
+  if (!kept || stage !== "ask") return "stay";
+  return reduced ? "jump" : "play";
+}
+
+// bandStageAt is the stage `ms` after a play began.
+export function bandStageAt(ms: number): BandStage {
+  let t = 0;
+  for (const [stage, len] of BAND_STEPS) {
+    t += len;
+    if (ms < t) return stage;
+  }
+  return "done";
+}
+
+// bandTakes: whether a press counts. The button stands as it was before the
+// play or as it ends, and takes no press in between. `clicks` is the
+// press's click count (a MouseEvent's detail: 1 for a click, 2 for the
+// second click of a double click, 0 for a key): the second click of a
+// double click never counts, whatever the stage. Under reduced motion
+// there is no play to take it, the next state standing at once, so without
+// this a double click on I have written it down would close the dialog
+// (found by review 2026-12-10; the ruling of that day says it must not).
+export function bandTakes(stage: BandStage, clicks = 0): boolean {
+  return (stage === "ask" || stage === "done") && clicks <= 1;
+}
+
+// bandShows: which of the button's three faces is drawn at a stage (the
+// label, the tick, the next state), and whether it wears the accent, which
+// arrives with the next state. Narrator hears the name, once: the label's
+// until the next state arrives, then the next state's.
+export interface BandFace {
+  label: boolean;
+  tick: boolean;
+  next: boolean;
+  accent: boolean;
+  named: "label" | "next";
+}
+
+export function bandShows(stage: BandStage): BandFace {
+  const next = stage === "arrive" || stage === "done";
+  return { label: stage === "ask", tick: stage === "tick" || stage === "hold", next, accent: next, named: next ? "next" : "label" };
+}
+
+// The quiet line under the ways (ruled 2026-12-10): the text file's caution
+// before a save, and after one where the file went with the same caution,
+// in its place; a print and written down change nothing there. A long path
+// is cut in the middle, as the house cuts a path (lib/paths middlePath),
+// so the line keeps to two lines at the dialog's measure; the whole path is
+// its title.
+export const SAVED_PATH_MAX = 60;
+
+export function quietLine(savedTo: string): { text: string; title: string } {
+  const p = savedTo.trim();
+  if (!p) return { text: revealCopy.textFileHint, title: "" };
+  const shown = middlePath(p, SAVED_PATH_MAX);
+  return { text: revealCopy.savedHint(shown), title: shown === p ? "" : p };
 }
 
 // ---- Keep mode ------------------------------------------------------------

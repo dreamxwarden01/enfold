@@ -34,7 +34,7 @@ import { droppedArchives } from "./archlist";
 import { toLeave } from "./leave";
 import { tamperedShown, tier } from "./notices";
 import { dialogIsUp } from "./dialogs";
-import { due, lifetime, raise, running, settled, spend } from "./infobar";
+import { due, holds, lifetime, raise, release, running, settled, spend } from "./infobar";
 import type { Notice, NoticeKind, Pause } from "./infobar";
 
 // How long a done line holds in the foot (direction 4).
@@ -2583,9 +2583,29 @@ class Store {
   // success go by themselves after their lifetime, an error stays until it
   // is dismissed (lib/infobar.ts). One raised while a dialog is up is shown
   // in the dialog, since the page's slot is under its dim.
-  notice(text: string, kind: NoticeKind = "info"): void {
+  // own: the bar is the act of a screen that holds the others (the
+  // recovery key's; lib/infobar.ts holds), shown there all the same.
+  notice(text: string, kind: NoticeKind = "info", own = false): void {
     this.changeNotices(() => {
-      this.notices = raise(this.notices, { id: ++this.noticeId, text, kind, inDialog: dialogIsUp(), left: lifetime(text, kind) });
+      this.notices = raise(this.notices, { id: ++this.noticeId, text, kind, inDialog: dialogIsUp(), held: holds(this.noticeHolds, own), left: lifetime(text, kind) });
+    });
+  }
+
+  // holdNotices counts a screen that holds the bars in (1) or out (-1):
+  // the recovery key's (ruled 2026-12-10; Dialog holdNotices). The held
+  // bars are released only once the count is still zero after the flush
+  // that brought it there, as noticeHost settles: keep mode mounts one key's
+  // screen as the last one's goes, in one flush, and a release between the
+  // two would land the bars on the next key's screen.
+  noticeHolds = 0;
+  holdNotices(delta: 1 | -1): void {
+    this.noticeHolds = Math.max(0, this.noticeHolds + delta);
+    if (this.noticeHolds > 0) return;
+    queueMicrotask(() => {
+      if (this.noticeHolds > 0) return;
+      this.changeNotices(() => {
+        this.notices = release(this.notices);
+      });
     });
   }
 

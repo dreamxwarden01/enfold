@@ -16,7 +16,11 @@
   //    across a refused PIN and goes out on its own prompt, unpressed.
   import { untrack } from "svelte";
   import { submitSecret } from "../lib/api";
+  import { PEEK_DEFAULT, peekAfter } from "../lib/firstwayin";
+  import type { PeekEvent } from "../lib/firstwayin";
   import { nextMark, onLeave } from "../lib/forms";
+  import { store } from "../lib/state.svelte";
+  import { firstMethodCopy } from "../lib/strings";
   import { PIN_RULE, RECOVERY_SEPARATORS, autoSendable, confirmSecretProblem, secretProblem, secretRule } from "../lib/validate";
   import type { SecretKind } from "../lib/validate";
   import SecretField from "./SecretField.svelte";
@@ -80,6 +84,22 @@
   const confirmProblem = $derived(twice ? confirmSecretProblem(value, confirm) : "");
   const confirmSaid = $derived(confirmMark && confirmProblem ? confirmProblem : "");
 
+  // The pair's eye (ruled 2026-12-10, in the real window; lib/firstwayin
+  // peekAfter): only where a new password is typed twice, one state for
+  // both fields, hidden as the form opens and by every event but the
+  // press — the form sent, a new prompt, the window losing the focus, the
+  // vault locking — and with the form when it goes.
+  let peeking = $state(PEEK_DEFAULT);
+  function peekOn(e: PeekEvent) {
+    peeking = peekAfter(peeking, e);
+  }
+  let wasUnlocked = untrack(() => store.unlocked);
+  $effect(() => {
+    const now = store.unlocked;
+    if (wasUnlocked && !now) untrack(() => peekOn("locked"));
+    wasUnlocked = now;
+  });
+
   // The merged card's own field, above this one.
   const paired = $derived(!!pin);
   let pinValue = $state("");
@@ -116,6 +136,7 @@
     void promptId;
     void send;
     untrack(() => {
+      peekOn("closed");
       if (send && promptId) {
         // The prompt an accepted PIN brought: the field goes as it stands,
         // in whatever state it was left in, with no further click — but
@@ -202,11 +223,16 @@
     }
     if (problem || confirmProblem) return;
     const v = kind === "recovery" ? value.replace(RECOVERY_SEPARATORS, "") : value;
+    peekOn("sent");
     submitSecret(kind, promptId, v);
     value = "";
     confirm = "";
   }
 </script>
+
+<!-- The window losing the focus, or hidden, hides what the eye showed. -->
+<svelte:window onblur={() => peekOn("away")} />
+<svelte:document onvisibilitychange={() => document.hidden && peekOn("away")} />
 
 <form class="field" id={formId} onsubmit={submit} novalidate>
   {#if pin}
@@ -242,6 +268,9 @@
       said={said}
       text={kind === "mgmtkey"}
       {numeric}
+      peek={twice}
+      shown={peeking}
+      onpeek={() => peekOn("press")}
       invalid={show || refused}
       bind:value
       bind:el
@@ -251,7 +280,7 @@
   {/if}
   {#if twice}
     <div class="pairfield">
-      <SecretField id="secret-{promptId}-again" label="Type it again" {reserve} said={confirmSaid} invalid={!!confirmSaid} bind:value={confirm} onblur={leftConfirm} oninput={typedConfirm} />
+      <SecretField id="secret-{promptId}-again" label={firstMethodCopy.again} {reserve} said={confirmSaid} invalid={!!confirmSaid} peek shown={peeking} onpeek={() => peekOn("press")} bind:value={confirm} onblur={leftConfirm} oninput={typedConfirm} />
     </div>
   {/if}
   {#if note}<div class="pin-note">{note}</div>{/if}

@@ -7278,3 +7278,57 @@ values), with two vaults in data folders of their own. Every item came out as ex
   two rows again, with a way to show what was typed, even where the dialog then scrolls. The
   recovery key's screen stacks its confirmations and the factory notice with no transition,
   and they push one another. The touch step's panel is shorter at a creation than at an unlock.
+
+## 2026-12-10 — From the pass's window: two rows and an eye, and a button that says it is kept
+
+The owner, in the real window during the pass above: "even if it needs scrolling, the two
+passwords should be on two rows: two boxes in one row is too cramped; and it had better have a
+button that shows the password, which can be small"; on the recovery key's screen "the two green
+bars appear with no transition, and the three bars push one another: perhaps written down should
+not be a bar at all but a button animation — a circle with a green tick, then the state that can
+be clicked to leave; after a print or a save the same; no bars"; and "the page that waits for
+the touch while a vault is created is a little short, not like the one at an unlock". The page
+only; the core is untouched.
+
+- **The password pair stands on two rows again.** This overturns the side-by-side pair of
+  2026-12-06, which was made so that *Create a vault* fits the window's first size: each field
+  has the card's width under its own label, 12 px apart, the rule under the first and what is
+  wrong under each. The other four things of that day stay (the tick's one-line label, the one
+  line under it, the YubiKey card's line folded while open, the one-line Next). So the dialog
+  scrolls again at 1100 by 700: with the YubiKey's card open and the tick on, 632 px in a 579
+  px body, the Password card's head and the Next line below the fold; *Finish setting up* 592,
+  only its bottom inset below; *Rebuild* 755 and a backup's import 796, as they scrolled before.
+- **An eye shows what was typed.** A 16 px glyph in a 24 px target inside the field's right end,
+  the second ink, the accent's while shown; a real button after its field in the Tab order,
+  which leaves the caret where it was. One state for the pair: either eye shows or hides both
+  fields, so the two can be compared. It opens hidden every time and goes back by itself when
+  the form is sent, the card or the dialog closes, the tick comes off, the window loses the
+  focus or the vault locks. Only where a new password is typed twice: the first-unlock-method
+  cards and the chosen pair of a ceremony (*Turn on…*, *Change…*, a password added, the switch's
+  new password). A PIN, a management key, an unlock's password and the recovery key's cells get
+  nothing, and were measured unchanged, box and pixel.
+- **The recovery key's screen has no bars.** The owner's own idea, and the better one: being kept
+  is a state of that screen's one button, not a message beside it. When a way is taken — *I
+  have written it down* pressed, a save completed, *Print…* pressed — the button's label fades
+  out, a tick in a circle fades in at its centre, stands for the house's one deliberate pause
+  and fades into *Done*, the accent button, which closes with one click: 760 ms on the motion
+  tokens (100, 140, 320, 60, 140), at a fixed size, the focus kept. It takes no press while it
+  plays, and the second click of a double click counts nowhere: the review found that under
+  reduced motion, where nothing plays, a double click on *I have written it down* closed the
+  screen. The series of keys that replaces recovery keys plays the same into *Next recovery
+  key* or *Continue*. The one fact a bar carried that is needed stands in the quiet line under
+  the buttons, in place: "Saved to {path}. Keep it off this PC and out of synced folders.", a
+  long path cut in the middle. A print and *written down* leave no line.
+- **Nothing else lands on that screen.** The warning about the factory management key arrives
+  exactly when a new vault's recovery key is shown, and stood over the foot band among the
+  bars. A notice raised while the recovery key's screen is up is now held and shown on the page
+  when the screen closes, in the order it came; an error of the screen's own acts still shows.
+- **Left: the touch step.** Measured, the panel is the same 342 px at an unlock and at a
+  creation. Two things differ above it: an unlock draws its step line with three discs, a
+  creation keeps that line empty (2026-10-17: only an unlock has fixed steps); and a creation
+  begun at the first run stands under the 128 px mark's room, 56 px lower than an unlock under
+  the 96 (ruled 2026-11-02 with "if the effect is bad we will see"). Which of the two the owner
+  saw is asked before anything is moved.
+- **For the owner's ear and eye.** The eye is named by what a press does and is also a toggle
+  button, which Narrator may say twice over. Headless Edge cannot lose the window's focus, so
+  the eye going back on Alt+Tab was shown only with the event. 2,402 frontend tests.

@@ -18,6 +18,12 @@
 // - where: a bar raised while a dialog is up is that dialog's, shown in the
 //   dialog over its foot band (the page's slot is under the dialog's dim);
 //   once the last dialog closes it is the page's like any other.
+// - held: the one exception (ruled 2026-12-10, in the real window), the
+//   recovery key's screen, on which nothing else lands. A bar raised while
+//   it is up, other than one its own acts raise, is held: shown nowhere,
+//   its time not running, until the screen closes, and then shown on the
+//   page in the order it came (holds, release). The factory management
+//   key's warning arrives exactly then, at the end of a new vault.
 import { tierIcon } from "./notices";
 
 export type NoticeKind = "info" | "success" | "error";
@@ -29,6 +35,9 @@ export interface Notice {
   // inDialog: raised while a dialog was up; shown in the dialog until the
   // last one closes.
   inDialog: boolean;
+  // held: raised while a screen that holds the bars was up (holds); shown
+  // nowhere until it closes (release).
+  held?: boolean;
   // left: the milliseconds of its life still to run; Infinity for an error.
   left: number;
 }
@@ -67,7 +76,7 @@ export type Host = "page" | "dialog";
 // slot draws every bar while no dialog is up, and only the page's own
 // while one is; a dialog draws the bars raised under a dialog.
 export function shown(list: readonly Notice[], host: Host, dialogUp: boolean): Notice[] {
-  const mine = list.filter((n) => (host === "dialog" ? dialogUp && n.inDialog : !dialogUp || !n.inDialog));
+  const mine = list.filter((n) => !n.held && (host === "dialog" ? dialogUp && n.inDialog : !dialogUp || !n.inDialog));
   return mine.slice(-MAX_SHOWN).reverse();
 }
 
@@ -131,6 +140,22 @@ export interface EscState {
 export function escCloses(list: readonly Notice[], s: EscState): Notice | null {
   if (s.dialogUp || s.ownerUp || s.inField) return null;
   return newestError(list);
+}
+
+// holds is the one rule of the held bars (ruled 2026-12-10): a bar raised
+// while a screen that holds them is up (holding, the count of such
+// screens; the recovery key's is the only one, Dialog holdNotices) is
+// held, unless the screen's own act raised it (own) — a save that failed
+// still says so where it always did.
+export function holds(holding: number, own: boolean): boolean {
+  return holding > 0 && !own;
+}
+
+// release is the list once the last holding screen has closed: every held
+// bar is shown, in the order it came, where an unheld one raised then
+// would be — the page's once the last dialog has closed (settled).
+export function release(list: readonly Notice[]): Notice[] {
+  return list.some((n) => n.held) ? list.map((n) => (n.held ? { ...n, held: false } : n)) : [...list];
 }
 
 // settled is the list once the last dialog has closed: every bar is the

@@ -35,7 +35,7 @@ import { store } from "../lib/state.svelte";
 import type { FollowUp } from "../lib/rekey";
 import { backupPossible, cautiousLineOf, lastProtector, passwordAlone, primaryOf, questionOf, retireBar } from "../lib/rekey";
 import { addKinds, addOpensOn, madeKeyShown } from "../lib/lockscreen";
-import { band, keepBand, keepTitle, ways } from "../lib/reveal";
+import { band, keepBand, keepTitle, quietLine, ways } from "../lib/reveal";
 import { ENTANGLE_DEFAULT, nextLine as firstNext, tickHint } from "../lib/firstwayin";
 import { PASSWORD_RULE } from "../lib/validate";
 import { date, dateTime } from "../lib/format";
@@ -802,13 +802,22 @@ export function surfaces(): Seen[] {
         { role: "fact", text: "123456 234567 345678 456789 567890 678901 789012 890123", wire: [RR, "{#each groups as g, i (i)}<span>{g}</span>{/each}"] },
         ...row.map((b) => ({ role: "button" as Role, text: b.label, wire: [RR, "{b.label}</button>"] as [string, string] })),
         { role: "button", text: revealCopy.check, wire: [RR, "{revealCopy.check}</button>"] },
-        { role: "hint", text: revealCopy.textFileHint, wire: [RR, '<p class="t-quiet">{revealCopy.textFileHint}</p>'] },
-        ...band.map((b) => ({ role: "button" as Role, text: b.label, wire: [RR, "{b.label}</button>"] as [string, string] })),
+        // The quiet line under the ways, the caution before a save
+        // (lib/reveal.ts quietLine; ruled 2026-12-10).
+        { role: "hint", text: quietLine("").text, wire: [RR, "{quiet.text}</p>"] },
+        // The act is the band's played button, its label the face drawn
+        // before a way is taken (ruled 2026-12-10); Cancel is plain.
+        ...band.map((b) => ({ role: "button" as Role, text: b.label, wire: [RR, b.act === "wrote" ? '<span class="face" class:on={face.label}>{label}</span>' : "{b.label}</button>"] as [string, string] })),
       ];
       return seen({ surface: "reveal-keep", state: "before any save", kind: "dialog", counted: true, groups: 1, lines });
     };
-    const fresh = (state: string, alone: boolean, counted = false) => {
-      const row = ways({ savedTo: "", printed: true, wroteDown: false });
+    // After Print, and after a save (ruled 2026-12-10, in the real window):
+    // no bar says which way was taken — the band's button plays it and
+    // ends as Done — and a save says where the file went in the quiet
+    // line, in the caution's place; a print adds no line.
+    const fresh = (state: string, alone: boolean, counted = false, savedTo = "") => {
+      const k = { savedTo, printed: !savedTo, wroteDown: false };
+      const row = ways(k);
       const lines: Line[] = [
         { role: "title", text: revealCopy.titleNew, wire: [RR, "revealCopy.title : revealCopy.titleNew"] },
         { role: "fact", text: "4F2A-91C0", wire: [RR, '<span class="kid"'] },
@@ -817,14 +826,13 @@ export function surfaces(): Seen[] {
         { role: "fact", text: "123456 234567 345678 456789 567890 678901 789012 890123", wire: [RR, "{#each groups as g, i (i)}<span>{g}</span>{/each}"] },
         ...row.map((b) => ({ role: "button" as Role, text: b.label, wire: [RR, "{b.label}</button>"] as [string, string] })),
         { role: "button", text: revealCopy.check, wire: [RR, "{revealCopy.check}</button>"] },
-        { role: "hint", text: revealCopy.textFileHint, wire: [RR, '<p class="t-quiet">{revealCopy.textFileHint}</p>'] },
+        { role: "hint", text: quietLine(savedTo).text, wire: [RR, "{quiet.text}</p>"] },
         { role: "note", text: alone ? revealCopy.againOnce : revealCopy.againAfter, wire: [RR, '{#if !keep}<p class="t-quiet">{againNote}</p>{/if}'] },
-        { role: "bar", text: revealCopy.sentToPrint("Personal vault recovery key 4F2A-91C0"), wire: [RR, "<span>{revealCopy.sentToPrint(title)}</span>"] },
-        { role: "button", text: band({ savedTo: "", printed: true, wroteDown: false }).label, wire: [RR, "{foot.label}</button>"] },
+        { role: "button", text: band(k).label, wire: [RR, '<span class="face" class:on={face.next}>{next}</span>'] },
       ];
       return seen({ surface: "reveal-new", state, kind: "dialog", counted, groups: 1, lines });
     };
-    out.push(keep(), fresh("after Print", false, true), fresh("A vault of recovery keys alone", true));
+    out.push(keep(), fresh("after Print", false, true), fresh("A vault of recovery keys alone", true), fresh("after a save", false, false, "E:\\Keys\\Enfold Keystore Recovery Key 4F2A-91C0.txt"));
   }
 
   // lock-recovery (pickers: the lock screen's step is drawn by its own

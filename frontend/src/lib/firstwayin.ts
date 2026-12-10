@@ -131,3 +131,30 @@ export function begin(f: FirstForm, label: string): Begin | null {
     password: asksPassword(f.method, f.entangle) ? f.password : "",
   };
 }
+
+// ---- The eye of a new password's pair (ruled 2026-12-10, in the real window)
+//
+// Wherever a new password is chosen and typed twice (these cards, and the
+// ceremony's chosen password: SecretInput's pair), a small eye inside each
+// field's right end shows what was typed. One state for the pair: pressing
+// either eye shows or hides both fields, so the two copies can be compared
+// at a glance. It opens hidden every time, and goes back to hidden by
+// itself whenever the secret might be left on screen for someone else or
+// carried into a later moment: the form sent, the card or the dialog
+// closed, the tick taken off, the window losing the focus, the vault
+// locking. Only the press itself shows it.
+export type PeekEvent = "press" | "sent" | "closed" | "untick" | "away" | "locked";
+
+// PEEK_DEFAULT: hidden, as every pair opens.
+export const PEEK_DEFAULT = false;
+
+// peekAfter is the pair's state after an event: a press turns it over,
+// every other event hides it.
+export function peekAfter(shown: boolean, e: PeekEvent): boolean {
+  return e === "press" ? !shown : false;
+}
+
+// peekName is the eye's name and its tooltip, by what a press does.
+export function peekName(shown: boolean): string {
+  return shown ? firstMethodCopy.hidePassword : firstMethodCopy.showPassword;
+}

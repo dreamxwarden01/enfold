@@ -2582,6 +2582,48 @@ describe("the InfoBars", () => {
   // A dialog covered by another unmounts its host as the covering one
   // mounts its own, in one flush: the count touches zero between them,
   // and the lower dialog's bars stay the dialogs'.
+  // The recovery key's screen holds the bars (ruled 2026-12-10, in the
+  // real window; lib/infobar.ts holds): the factory management key's
+  // warning, raised as a new vault ends, waits for the screen to close and
+  // is then shown on the page, in the order it came; the screen's own
+  // error is shown where it always was.
+  it("holds a bar raised while the recovery key's screen is up, and shows it once the screen closes", async () => {
+    store.holdNotices(1);
+    store.notice("This YubiKey still has its factory management key.", "error");
+    store.notice("Second", "info");
+    store.notice("The save failed.", "error", true);
+    expect(store.notices.map((n) => [n.text, !!n.held])).toEqual([
+      ["This YubiKey still has its factory management key.", true],
+      ["Second", true],
+      ["The save failed.", false],
+    ]);
+    store.holdNotices(-1);
+    expect(store.notices.filter((n) => n.held)).toHaveLength(2);
+    await Promise.resolve();
+    expect(store.notices.map((n) => [n.text, !!n.held])).toEqual([
+      ["This YubiKey still has its factory management key.", false],
+      ["Second", false],
+      ["The save failed.", false],
+    ]);
+  });
+
+  it("keeps the bars held from one key's screen to the next, as keep mode mounts them in one flush", async () => {
+    store.holdNotices(1);
+    store.notice("Held", "error");
+    store.holdNotices(-1);
+    store.holdNotices(1);
+    await Promise.resolve();
+    expect(store.notices[0].held).toBe(true);
+    store.holdNotices(-1);
+    await Promise.resolve();
+    expect(store.notices[0].held).toBe(false);
+  });
+
+  it("holds nothing when no such screen is up", () => {
+    store.notice("Saved", "success");
+    expect(store.notices[0].held).toBe(false);
+  });
+
   it("keeps a dialog's bars in the dialogs when one covers another", async () => {
     store.noticeHost(1);
     store.notices = [{ id: 99, text: "In the dialog", kind: "error", inDialog: true, left: Infinity }];

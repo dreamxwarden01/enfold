@@ -25,7 +25,14 @@
   // ways that leave the machine stand in a row under the digits, at their
   // own width; the band holds the one statement, *I have written it down*,
   // which is *Done* after any of the three and then closes with one click
-  // (lib/reveal.ts ways, band; ruled 2026-10-18, the user's).
+  // (lib/reveal.ts ways, band; ruled 2026-10-18, the user's). No bar says
+  // which way was taken (ruled 2026-12-10, in the real window, the owner's
+  // own idea): the band's button plays it — its label out, a tick in a
+  // circle in, the one deliberate pause, then Done (lib/reveal.ts
+  // BAND_STEPS) — and where a saved file went is said in the quiet line
+  // under the ways, in the caution's place. Nothing else lands on this
+  // screen: a notice raised while it is up is held, and shown on the page
+  // once it closes (Dialog holdNotices; lib/infobar.ts holds).
   //
   // The readback, *Check what I wrote*, is optional and never a gate: two
   // groups drawn once per dialog, each ticked when its six digits match.
@@ -47,13 +54,16 @@
   // replacement, and Escape and the backdrop do nothing here as in every
   // showing. A key that cannot be shown leaves Cancel alone: any other
   // button would answer that a key the user never saw was kept.
-  import { tick } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
+  import { prefersReducedMotion } from "svelte/motion";
+  import { fade } from "svelte/transition";
   import Dialog from "./Dialog.svelte";
   import { Keys, Shell, Vault, errorOf, submitSecret } from "../lib/api";
   import { codeText, revealCopy } from "../lib/strings";
   import { recoveryKeyFileName, recoveryKeyTitle } from "../lib/print";
-  import { band, digitsOnly, keepBand, keepTitle, keptSomehow, pickGroups, readbackMark, ways } from "../lib/reveal";
-  import type { Act, KeepAct } from "../lib/reveal";
+  import { BAND_STEPS, band, bandPlays, bandShows, bandTakes, digitsOnly, keepBand, keepTitle, keptSomehow, pickGroups, quietLine, readbackMark, ways } from "../lib/reveal";
+  import type { Act, BandStage, KeepAct } from "../lib/reveal";
+  import { FAST, GAP, delay, motion } from "../lib/motion";
   import { staysUnlocked } from "../lib/foot";
   import { store } from "../lib/state.svelte";
 
@@ -133,7 +143,9 @@
       // In keep mode the ordinary words ("show it again from the Vault
       // page") are false before the commit: the dialog says keepGone.
       if (keep && code === "ceremony.stale_prompt") stale = true;
-      else store.notice(code === "ceremony.stale_prompt" ? revealCopy.notHeld : codeText(code), "error");
+      // The screen's own act: its error shows in the dialog, as before;
+      // only what other things raise is held (lib/infobar.ts holds).
+      else store.notice(code === "ceremony.stale_prompt" ? revealCopy.notHeld : codeText(code), "error", true);
     }
   }
 
@@ -179,6 +191,33 @@
   const row = $derived(ways({ savedTo, printed, wroteDown }));
   const foot = $derived(band({ savedTo, printed, wroteDown }));
   const kept = $derived(keptSomehow({ savedTo, printed, wroteDown }));
+  const quiet = $derived(quietLine(savedTo));
+
+  // The band's play (lib/reveal.ts BAND_STEPS): the first way taken plays
+  // the band's button once, from its label to its next state; a way taken
+  // after that plays nothing. The stage is this component's, and goes with
+  // it (keep mode mounts one per key).
+  let stage = $state<BandStage>("ask");
+  let timers: ReturnType<typeof setTimeout>[] = [];
+  $effect(() => {
+    const k = kept;
+    untrack(() => {
+      const how = bandPlays(stage, k, prefersReducedMotion.current);
+      if (how === "jump") stage = "done";
+      else if (how === "play") play();
+    });
+  });
+  function play() {
+    let at = 0;
+    stage = BAND_STEPS[0][0];
+    BAND_STEPS.forEach(([, ms], i) => {
+      at += delay(ms);
+      const next: BandStage = i + 1 < BAND_STEPS.length ? BAND_STEPS[i + 1][0] : "done";
+      timers.push(setTimeout(() => (stage = next), at));
+    });
+  }
+  onDestroy(() => timers.forEach(clearTimeout));
+  const face = $derived(bandShows(stage));
 
   const dialogTitle = $derived(keep ? keepTitle(keep.index, keep.count) : kind === "reveal" ? revealCopy.title : revealCopy.titleNew);
   // How the key is shown again (the plain-words ruling, 2026-11-29: the
@@ -210,10 +249,18 @@
     void Keys.DropRecoveryKey(handle).catch(() => {});
   }
 
+  // A press on the band's button counts only while it stands as it was
+  // before the play or as it ends, and never for the second click of a
+  // double click, which under reduced motion finds the next state already
+  // standing (lib/reveal.ts bandTakes; a key press counts 0 clicks).
+  function bandPress(run: () => void, clicks: number) {
+    if (bandTakes(stage, clicks)) run();
+  }
+
   function keepAct(a: KeepAct) {
     if (a === "wrote") wroteDown = true;
     else if (a === "next") keepNext();
-    else if (a === "stay") void Vault.Activity().catch((e) => store.notice(codeText(errorOf(e).code), "error"));
+    else if (a === "stay") void Vault.Activity().catch((e) => store.notice(codeText(errorOf(e).code), "error", true));
     else if (a === "cancel") oncancel?.();
   }
 
@@ -226,7 +273,7 @@
   }
 </script>
 
-<Dialog title={dialogTitle} onclose={() => {}} medium>
+<Dialog title={dialogTitle} onclose={() => {}} medium holdNotices>
   {#snippet heading()}
     {#if recoveryId && !failed}<span class="kid" title={revealCopy.idLabel} aria-label="{revealCopy.idLabel} {recoveryId}">{recoveryId}</span>{/if}
   {/snippet}
@@ -266,8 +313,14 @@
         {#if !checking}<button type="button" class="btn subtle sm" onclick={() => (checking = true)}>{revealCopy.check}</button>{/if}
       </div>
       <!-- The text file's caution beside Save as a text file…, before the
-           folder is chosen (the plain-words ruling, 2026-11-29). -->
-      <p class="t-quiet">{revealCopy.textFileHint}</p>
+           folder is chosen (the plain-words ruling, 2026-11-29); after a
+           save, where the file went with the same caution, cross-fading in
+           its place (ruled 2026-12-10: the bar that said it went). -->
+      <div class="quiet">
+        {#key quiet.text}
+          <p class="t-quiet" title={quiet.title || undefined} in:fade={motion(FAST, { delay: delay(GAP) })} out:fade={motion(FAST)}>{quiet.text}</p>
+        {/key}
+      </div>
       <!-- The readback (direction 9; ruled 2026-09-09, nothing asked
            twice): offered by a quiet button, never required, and nothing
            in the band waits on it. -->
@@ -303,35 +356,46 @@
       <!-- How to show it again, with its condition; keep mode has none, the
          key not being the vault's until the confirmation. -->
       {#if !keep}<p class="t-quiet">{againNote}</p>{/if}
-      {#if savedTo}
-        <div class="bar accent"><svg class="i"><use href="#i-check" /></svg><span>{revealCopy.savedTo(savedTo)}</span></div>
-      {/if}
-      {#if printed}
-        <div class="bar accent"><svg class="i"><use href="#i-check" /></svg><span>{revealCopy.sentToPrint(title)}</span></div>
-      {/if}
-      {#if wroteDown}
-        <div class="bar accent"><svg class="i"><use href="#i-check" /></svg><span>{revealCopy.writtenDown}</span></div>
-      {/if}
     {/if}
   {/if}
   {#snippet actions()}
     {#if keep}
       <!-- Keep mode's band: the act, any other way on, the way out
            (lib/reveal.ts keepBand). The act waits for the digits, and is
-           pressed once. -->
-      {#each keepFoot as b (b.act)}
-        <button type="button" class="btn" class:accent={b.accent} class:subtle={b.subtle} disabled={b.act !== "cancel" && b.act !== "stay" && (!digits || answered)} onclick={() => keepAct(b.act)}>{b.label}</button>
+           pressed once. It is one button from its label to its next state,
+           keyed as the act's, so the play runs on it and the focus stays. -->
+      {#each keepFoot as b, i (i === 0 && (b.act === "wrote" || b.act === "next") ? "act" : b.act)}
+        {#if b.act === "wrote" || b.act === "next"}
+          {@render played(keep.index >= keep.count ? revealCopy.continue : revealCopy.next, revealCopy.wroteDown, !digits || answered, () => keepAct(b.act))}
+        {:else}
+          <button type="button" class="btn" class:accent={b.accent} class:subtle={b.subtle} disabled={b.act !== "cancel" && b.act !== "stay" && (!digits || answered)} onclick={() => keepAct(b.act)}>{b.label}</button>
+        {/if}
       {/each}
     {:else if failed}
       <button type="button" class="btn accent" onclick={finish}>{revealCopy.done}</button>
     {:else}
       <!-- One button, lib/reveal.ts band: *I have written it down* until a
-           way is taken, *Done* after. Never greyed by the readback (ruled
-           2026-09-09). -->
-      <button type="button" class="btn" class:accent={foot.accent} disabled={!digits} onclick={acts[foot.act]}>{foot.label}</button>
+           way is taken, *Done* after, the play between. Never greyed by the
+           readback (ruled 2026-09-09). -->
+      {@render played(revealCopy.done, revealCopy.wroteDown, !digits, () => acts[foot.act]())}
     {/if}
   {/snippet}
 </Dialog>
+
+<!-- The band's played button (lib/reveal.ts bandShows): its three faces
+     stacked in one cell, so its width and height are the widest face's and
+     never change; only their opacity moves, over the motion tokens. Its
+     name is the label's until the next state arrives, then the next
+     state's: Narrator hears the change once, never the play. -->
+{#snippet played(next: string, label: string, disabled: boolean, run: () => void)}
+  <button type="button" class="btn played" class:accent={face.accent} {disabled} aria-label={face.named === "next" ? next || label : label} onclick={(e) => bandPress(run, e.detail)}>
+    <span class="faces" aria-hidden="true">
+      <span class="face" class:on={face.label}>{label}</span>
+      <span class="face tick" class:on={face.tick}><svg class="i"><use href="#i-check" /></svg></span>
+      <span class="face" class:on={face.next}>{next}</span>
+    </span>
+  </button>
+{/snippet}
 
 {#if digits}
   <!-- The print sheet: the only thing a print shows (app.css @media print).
@@ -365,4 +429,20 @@
   .field-error { margin-top: 0; }
   /* The ways wrap on a narrow dialog rather than spill. */
   .ways { flex-wrap: wrap; }
+  /* The quiet line under the ways: its two sentences share one cell, so the
+     saved path's arrives where the caution leaves; a path with no place to
+     break still wraps rather than spill. */
+  .quiet { display: grid; }
+  .quiet > :global(*) { grid-area: 1 / 1; overflow-wrap: anywhere; }
+  /* The band's played button (ruled 2026-12-10): the faces in one cell;
+     the label leaves over the leave duration, the tick and the next state
+     arrive and go over the fast one (the stage's own timing is
+     lib/reveal.ts BAND_STEPS). Every duration is zero under reduced
+     motion. The tick is the accent's ink; a forced-colours theme keeps the
+     system's ink, which forces the colour the glyph is drawn in. */
+  .faces { display: grid; place-items: center; }
+  .face { grid-area: 1 / 1; opacity: 0; transition: opacity var(--dur-fast) var(--ease-enter); }
+  .face.on { opacity: 1; }
+  .face:first-child:not(.on) { transition-duration: var(--dur-leave); }
+  .face.tick { display: flex; color: var(--accent-ink); }
 </style>

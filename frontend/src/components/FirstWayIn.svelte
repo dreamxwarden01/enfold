@@ -24,9 +24,10 @@
   import { prefersReducedMotion } from "svelte/motion";
   import { fade } from "svelte/transition";
   import { nextMark, onLeave } from "../lib/forms";
-  import { ENTANGLE_DEFAULT, begin, keepsPassword, nextLine, problems, tickHint } from "../lib/firstwayin";
-  import type { Begin, FirstContext, FirstMethod } from "../lib/firstwayin";
+  import { ENTANGLE_DEFAULT, PEEK_DEFAULT, begin, keepsPassword, nextLine, peekAfter, problems, tickHint } from "../lib/firstwayin";
+  import type { Begin, FirstContext, FirstMethod, PeekEvent } from "../lib/firstwayin";
   import { MOVE, motion } from "../lib/motion";
+  import { store } from "../lib/state.svelte";
   import { dialogCopy, firstMethodCopy, lockCopy } from "../lib/strings";
   import { PASSWORD_RULE } from "../lib/validate";
   import SecretField from "./SecretField.svelte";
@@ -51,6 +52,21 @@
   let label = $state("");
   let password = $state("");
   let again = $state("");
+  // The pair's eye (ruled 2026-12-10, in the real window; lib/firstwayin
+  // peekAfter): one state for both fields, hidden as the cards mount, and
+  // hidden again by every event but the press.
+  let peeking = $state(PEEK_DEFAULT);
+  function peekOn(e: PeekEvent) {
+    peeking = peekAfter(peeking, e);
+  }
+  // The vault locking hides it too: a lock screen's dialog that outlives
+  // the lock keeps nothing shown.
+  let wasUnlocked = untrack(() => store.unlocked);
+  $effect(() => {
+    const now = store.unlocked;
+    if (wasUnlocked && !now) untrack(() => peekOn("locked"));
+    wasUnlocked = now;
+  });
 
   const p = $derived(problems({ method, entangle, password, again }));
   const next = $derived(nextLine(method, context));
@@ -94,6 +110,7 @@
   // carried into the other card (lib/firstwayin keepsPassword).
   function settle(from: { method: FirstMethod; entangle: boolean }) {
     if (keepsPassword(from, { method, entangle })) return;
+    peekOn(from.method === method && method === "token" && !entangle ? "untick" : "closed");
     password = "";
     again = "";
     pwMark = false;
@@ -135,6 +152,7 @@
     const b = begin({ method, entangle, password, again }, label);
     if (!b) return null;
     taken = true;
+    peekOn("sent");
     password = "";
     again = "";
     return b;
@@ -153,6 +171,7 @@
   // The dialog closed without Continue: nothing was taken, and the fields
   // are emptied with the component.
   onDestroy(() => {
+    peeking = PEEK_DEFAULT;
     password = "";
     again = "";
   });
@@ -165,6 +184,10 @@
   }
 </script>
 
+<!-- The window losing the focus, or hidden, hides what the eye showed. -->
+<svelte:window onblur={() => peekOn("away")} />
+<svelte:document onvisibilitychange={() => document.hidden && peekOn("away")} />
+
 {#snippet pair(where: string, on: boolean)}
   {#if on}
     <div class="pair" out:hold>
@@ -176,7 +199,9 @@
           ruleBroken={pwShow && p.password === PASSWORD_RULE}
           said={pwShow && p.password !== PASSWORD_RULE ? p.password : ""}
           invalid={pwShow}
-          reserve
+          peek
+          shown={peeking}
+          onpeek={() => peekOn("press")}
           bind:value={password}
           onblur={leftPassword}
           oninput={typedPassword}
@@ -188,7 +213,9 @@
           label={firstMethodCopy.again}
           said={againShow ? p.again : ""}
           invalid={againShow}
-          reserve
+          peek
+          shown={peeking}
+          onpeek={() => peekOn("press")}
           bind:value={again}
           onblur={leftAgain}
           oninput={typedAgain}
@@ -212,8 +239,9 @@
         <!-- The card's line ranks the cards while they are closed; open, it
              folds away as the Password card's does, and the tick inside
              carries the card's one "recommended" (ruled 2026-12-06: the
-             word never stands twice in one card, and the fold keeps the
-             create dialog inside the window's first size). -->
+             word never stands twice in one card, and the fold saves the
+             open card a line; it stays with the pair on two rows, ruled
+             2026-12-10). -->
         <span class="mtext">
           <span class="mtitle">{firstMethodCopy.token.title}</span>
           <span class="mgrow" class:on={method !== "token"} aria-hidden={method === "token" || undefined}><span class="minner"><span id="{idPrefix}-token-line" class="mline">{firstMethodCopy.token.line}</span></span></span>
@@ -319,15 +347,14 @@
   /* The fields stand under the card's icon, past the radio. */
   /* 8 between the YubiKey's name, its tick and the fields the tick opens. */
   .mbody { display: flex; flex-direction: column; gap: var(--s2); padding: 0 var(--s3) var(--s3) calc(var(--s3) + 20px + var(--s3)); }
-  /* The two password fields side by side, two equal columns 12 apart,
-     one layout in both cards (ruled 2026-12-06: stacked, they made the
-     create dialog scroll at the window's first size). Each field keeps
-     one reserved 16 px line under it (SecretField reserve), the rule
-     under the first and what is wrong in its place, so an error moves
-     nothing below the row; min-width 0 lets a column narrow to its
-     half. */
-  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
-  .pair > .field { min-width: 0; }
+  /* The two password fields on two rows, each the card's full width
+     under its own label, 12 apart, one layout in both cards (ruled
+     2026-12-10, in the real window: two boxes in one row were too
+     cramped, even if the dialog scrolls at the window's first size; they
+     stood side by side from 2026-12-06). The rule stands under the first
+     field and what is wrong under each, as the form rule has it: the
+     reserved line the side-by-side row kept went with it. */
+  .pair { display: flex; flex-direction: column; gap: var(--s3); }
   /* The tick's hint is the option's description: the caption in the
      second ink, under the label's words, past the 20 px box and its 8. */
   .tick { display: flex; flex-direction: column; }

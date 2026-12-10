@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { band, digitsOnly, keepBand, keepTitle, keptSomehow, pickGroups, readbackMark, ways } from "./reveal";
+import { BAND_PLAY_MS, BAND_STEPS, SAVED_PATH_MAX, band, bandPlays, bandShows, bandStageAt, bandTakes, digitsOnly, keepBand, keepTitle, keptSomehow, pickGroups, quietLine, readbackMark, ways } from "./reveal";
+import { FAST, GAP, LEAVE, SETTLE } from "./motion";
+import { revealCopy } from "./strings";
 import { staysUnlocked } from "./foot";
 
 const none = { savedTo: "", printed: false, wroteDown: false };
@@ -141,5 +143,88 @@ describe("a readback field", () => {
   it("ticks six digits that match, and marks six that do not", () => {
     expect(readbackMark("123456", "123456")).toBe("tick");
     expect(readbackMark("123465", "123456")).toBe("bad");
+  });
+});
+
+// The band's play (ruled 2026-12-10, in the real window, the owner's own
+// idea): no bars on the screen; the band's one button says a way was taken.
+describe("the band's play", () => {
+  it("runs the label out, the tick in, the one pause, then the next state, on the motion tokens alone", () => {
+    expect(BAND_STEPS).toEqual([["leave", LEAVE], ["tick", FAST], ["hold", SETTLE], ["clear", GAP], ["arrive", FAST]]);
+    expect(BAND_PLAY_MS).toBe(LEAVE + FAST + SETTLE + GAP + FAST);
+    expect(BAND_PLAY_MS).toBe(760);
+  });
+  it("names the stage at each moment of the play", () => {
+    expect(bandStageAt(0)).toBe("leave");
+    expect(bandStageAt(LEAVE - 1)).toBe("leave");
+    expect(bandStageAt(LEAVE)).toBe("tick");
+    expect(bandStageAt(LEAVE + FAST)).toBe("hold");
+    expect(bandStageAt(LEAVE + FAST + SETTLE)).toBe("clear");
+    expect(bandStageAt(LEAVE + FAST + SETTLE + GAP)).toBe("arrive");
+    expect(bandStageAt(BAND_PLAY_MS)).toBe("done");
+  });
+  it("plays once, from the label, for each of the three ways", () => {
+    expect(bandPlays("ask", keptSomehow({ ...none, wroteDown: true }), false)).toBe("play");
+    expect(bandPlays("ask", keptSomehow({ ...none, savedTo: "E:\\key.txt" }), false)).toBe("play");
+    expect(bandPlays("ask", keptSomehow({ ...none, printed: true }), false)).toBe("play");
+  });
+  it("plays nothing before a way is taken, mid-play, or once the next state stands", () => {
+    expect(bandPlays("ask", false, false)).toBe("stay");
+    for (const s of ["leave", "tick", "hold", "clear", "arrive", "done"] as const) expect(bandPlays(s, true, false)).toBe("stay");
+  });
+  it("changes the label at once under reduced motion", () => {
+    expect(bandPlays("ask", true, true)).toBe("jump");
+  });
+  it("takes a press only before the play and once it has ended", () => {
+    expect(bandTakes("ask")).toBe(true);
+    expect(bandTakes("done")).toBe(true);
+    for (const s of ["leave", "tick", "hold", "clear", "arrive"] as const) expect(bandTakes(s)).toBe(false);
+  });
+  it("never takes the second click of a double click, so one under reduced motion closes nothing", () => {
+    // Under reduced motion the first click jumps the stage to done at once;
+    // the second click (detail 2) finds Done standing and must not press it.
+    expect(bandPlays("ask", true, true)).toBe("jump");
+    expect(bandTakes("ask", 1)).toBe(true);
+    expect(bandTakes("done", 2)).toBe(false);
+    expect(bandTakes("done", 3)).toBe(false);
+    expect(bandTakes("ask", 2)).toBe(false);
+    // A later single click, and a key press (detail 0), still close.
+    expect(bandTakes("done", 1)).toBe(true);
+    expect(bandTakes("done", 0)).toBe(true);
+  });
+  it("draws one face at a time, the accent arriving with the next state, the name changing once", () => {
+    expect(bandShows("ask")).toEqual({ label: true, tick: false, next: false, accent: false, named: "label" });
+    expect(bandShows("leave")).toEqual({ label: false, tick: false, next: false, accent: false, named: "label" });
+    expect(bandShows("tick")).toEqual({ label: false, tick: true, next: false, accent: false, named: "label" });
+    expect(bandShows("hold")).toEqual({ label: false, tick: true, next: false, accent: false, named: "label" });
+    expect(bandShows("clear")).toEqual({ label: false, tick: false, next: false, accent: false, named: "label" });
+    expect(bandShows("arrive")).toEqual({ label: false, tick: false, next: true, accent: true, named: "next" });
+    expect(bandShows("done")).toEqual({ label: false, tick: false, next: true, accent: true, named: "next" });
+  });
+  it("ends where band and keepBand end", () => {
+    expect(band({ ...none, wroteDown: true }).label).toBe(revealCopy.done);
+    expect(keepBand({ ...none, wroteDown: true }, { last: false, gone: false, stay: false })[0].label).toBe(revealCopy.next);
+    expect(keepBand({ ...none, wroteDown: true }, { last: true, gone: false, stay: false })[0].label).toBe(revealCopy.continue);
+  });
+});
+
+// Where a saved file went (ruled 2026-12-10): the quiet line under the ways
+// says it in the caution's place; a print and written down add nothing.
+describe("the quiet line", () => {
+  it("is the text file's caution before a save, whatever else was done", () => {
+    expect(quietLine("")).toEqual({ text: revealCopy.textFileHint, title: "" });
+    expect(quietLine("   ")).toEqual({ text: revealCopy.textFileHint, title: "" });
+  });
+  it("says where the file went, with the same caution, after a save", () => {
+    expect(quietLine("E:\\Keys\\key.txt")).toEqual({ text: "Saved to E:\\Keys\\key.txt. Keep it off this PC and out of synced folders.", title: "" });
+  });
+  it("cuts a long path in the middle, keeping its drive and its file, the whole path its title", () => {
+    const long = "D:\\Users\\someone\\OneDrive - Contoso Corporation Limited\\Documents\\Keys and sheets\\2026\\Enfold Keystore Recovery Key 4F2A-91C0.txt";
+    const q = quietLine(long);
+    expect(q.title).toBe(long);
+    expect(q.text.startsWith("Saved to D:\\")).toBe(true);
+    expect(q.text).toContain("…");
+    expect(q.text).toContain("Enfold Keystore Recovery Key 4F2A-91C0.txt. Keep it off this PC");
+    expect(q.text.length).toBeLessThanOrEqual(revealCopy.savedHint("").length + SAVED_PATH_MAX);
   });
 });

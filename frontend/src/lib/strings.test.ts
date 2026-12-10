@@ -423,7 +423,7 @@ describe("the receipts' words", () => {
     const said = [
       tamperedCopy(), vaultCopy.changesOff, vaultCopy.backupsInfo, vaultCopy.backupCaveat, vaultCopy.backupNeverHead, vaultCopy.backupNever(3), vaultCopy.backupLacks(2, 1),
       lockCopy.openWhileLocked(["Photos 2024"]), lockCopy.openWhileLocked(["A", "B"]), lockedOpenText(["Photos 2024"]), lockedOpenText(["A", "B"]),
-      ...Object.values(revealCopy).filter((v): v is string => typeof v === "string"), revealCopy.savedTo("E:\\key.txt"),
+      ...Object.values(revealCopy).filter((v): v is string => typeof v === "string"), revealCopy.savedHint("E:\\key.txt"),
       bootCopy.title, bootCopy.openFolder, bootCopy.copied, extractCopy.ordinaryFiles, dialogCopy.passwordOff.body, archivesCopy.fingerprint({ kind: "behind", behind: 2 }), archivesCopy.fingerprint({ kind: "none", behind: 0 }), archivesCopy.fingerprint({ kind: "owed", behind: 0 }),
       technicalCopy.fingerprintNote, lockCopy.tamperedWhyTitle,
       // One Extract… and its questions (direction 7).

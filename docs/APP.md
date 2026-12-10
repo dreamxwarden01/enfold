@@ -3635,12 +3635,38 @@ accent and the document icon in the row, and the band holds one button, *I have 
 down*, standard.
 *Save as a text file…* opens the native Save dialog at once (ruled 2026-10-18; a dialog of its
 own, *Where to keep it*, came first, its caution now the caption above), and the core still
-refuses Enfold's folder and the vault's (`vault.recovery_place`). Each way taken is said in the
-body by an accent bar with its check — "Saved to <path>.", "Sent to print as “<title>”.",
-"Written down." — and none asks a second time (ruled 2026-09-09): after a save the core
-acknowledged, a print, or *I have written it down*, the band's one button is *Done* (accent; one
-click closes) and the row's two are standard, each worded *Print again…* or *Save again…* only
-once that way was actually taken (`lib/reveal.ts` `ways`, `band`). The saved file and the print's
+refuses Enfold's folder and the vault's (`vault.recovery_place`). None asks a second time (ruled
+2026-09-09): after a save the core acknowledged, a print, or *I have written it down*, the band's
+one button is *Done* (accent; one click closes) and the row's two are standard, each worded
+*Print again…* or *Save again…* only once that way was actually taken (`lib/reveal.ts` `ways`,
+`band`). **No bars on this screen** (ruled 2026-12-10, in the real window, the owner's own idea:
+the two green bars arrived with no transition and the three pushed one another; they read
+"Saved to <path>.", "Sent to print as “<title>”." and "Written down.", accent bars with their
+check in the body since 2026-10-18). The band's one button carries the confirmation: when a way is
+taken — *I have written it down* pressed, a save completed, *Print…* pressed and its dialog gone —
+its label fades out (*leave*), a tick in a circle fades in at its centre in the accent's ink
+(*fast*), stands for the one deliberate pause (*settle*), and goes (*fast*) as *Done*, the accent
+button, arrives a *gap* later (*fast*): 760 ms in all (`lib/reveal.ts` `BAND_STEPS`). While it plays
+the button takes no press, and the second click of a double click never counts at any stage
+(`bandTakes`, the click's count; review 2026-12-10: under reduced motion no play stands between
+the two clicks), so a double click on *I have written it down* never closes the dialog; its
+width and height never change, its three faces standing in one cell; the focus stays on it, and
+Enter presses *Done* once it stands; its name is the label's until *Done* arrives, then "Done", so
+Narrator hears the change once and never the play. A way taken when *Done* already stands plays
+nothing. Under reduced motion the label changes at once; under forced colours the tick is the
+system's ink. The one fact a bar carried that the user needs, where the file went, is said after a
+save by the quiet line under the ways, in the caution's place, cross-fading with it: "Saved to
+<path>. Keep it off this PC and out of synced folders." — the path cut in the middle past 60
+characters as the house cuts a path (`lib/paths.ts` `middlePath`: its drive and its file kept), the
+whole path its title, so the line keeps to two lines at the dialog's measure (one line more than
+the caution's whenever the path does not fit beside the words; measured 2026-12-10, 16 px then 32
+px). A print gets no line, its own dialog having just stood in front of the user, and *I have
+written it down* none. **Nothing else lands on this screen**: an InfoBar raised while it is up —
+the factory management key's warning arrives exactly then, at the end of a new vault — is held,
+shown nowhere and its time not running, and shown on the page once the screen closes, in the order
+it came (*InfoBars*, below; `lib/infobar.ts` `holds`, `release`; `Dialog` `holdNotices`, the one
+dialog that says so); an error of the screen's own acts, a save that failed, still shows in the
+dialog over its foot band. The saved file and the print's
 suggested name are both `Enfold Keystore Recovery Key <ID>.txt` — BitLocker's own shape,
 "BitLocker Recovery Key <id>", with the key's ID (FORMAT §18.4) and never the vault's name, which
 says nothing about which sheet this is; the same string heads the text file and the sheet, and
@@ -3665,10 +3691,11 @@ each new recovery key before it is the vault's, in keep mode: titled "New recove
 its lead "Once you confirm, it opens this vault by itself. Keep it from others." alone (that it
 opens nothing without the vault file was said at the first key the user was shown, and is not
 said again at each new one; the plain-words ruling, 2026-11-29), and no caption under the
-digits; the three ways, the text file's caution, the readback and the bars as above. Its band holds *I have written it down* and *Cancel* until a way is taken; each way
+digits; the three ways, the quiet line under them, the readback and the held bars as above. Its band holds *I have written it down* and *Cancel* until a way is taken; each way
 counts at once, *I have written it down* included, with no second confirmation, as above (ruled
 2026-09-09, and held for the replacement on 2026-10-27). Once a way is taken the band holds
-*Next recovery key* (accent) — *Continue* for the last — and *Cancel*, and *Print…* gives up the
+*Next recovery key* (accent) — *Continue* for the last — and *Cancel*, its act button playing the
+same tick into it as the one button does above (ruled 2026-12-10), and *Print…* gives up the
 accent; the press answers the ceremony's `kept` prompt, clears the readback and drops the
 handle. A new recovery key that cannot be shown (its one-time link failed, or its handle is no
 longer held) keeps its caption and its lead, and says in a danger bar, in the digits' place,
@@ -3694,11 +3721,29 @@ a card (ruled 2026-10-17; it was a third card, and with a card open the dialog o
 window), and it has no caption of its own under the cards either: the Next line says it (the
 plain-words ruling, 2026-11-29, cut "Recovery key — always made…"). The
 cards are compact (ruled 2026-10-17): 4 px apart, their inset 12, a strip's, and 8 between the
-parts of an open card. Its two password fields stand side by side, two equal columns 12 apart,
-each with its own label and over one reserved 16 px line, the rule under the first and what is
-wrong under each in that line, so an error moves nothing below them; one layout in both cards
-(ruled 2026-12-06, so the dialog fits the window's first size; they stood one under the other,
-12 apart). The two choices are
+parts of an open card. Its two password fields stand on two rows, each the card's full width under
+its own label, 12 apart, the rule "At least 8 characters." under the first as the form rule has it
+and what is wrong under each; one layout in both cards (ruled 2026-12-10, in the real window: "two
+password boxes in one row is too cramped", even if the dialog scrolls; from 2026-12-06 they stood
+side by side, two equal columns 12 apart, each over one reserved 16 px line, which went with that
+layout). **The eye** (ruled 2026-12-10, in the real window): a small button inside each field at
+its right end — a 16 px glyph in a 24 × 24 target, 4 px inside the 32 px field, the field's right
+padding keeping that room so typed text never runs under it — in the second ink, the accent's
+while the password is shown; an eye while it is hidden, the same eye struck through while it is
+shown (`Icons.svelte` `i-peek`, `i-peek-off`). It is a real toggle (`aria-pressed`), named "Show
+password" or "Hide password" by what a press does, with the app's own tooltip and never a native
+title, reached by Tab after its field; pressed with the mouse it never takes the focus from the
+field, and the caret stays where it was. One state for the pair: either eye shows or hides both
+fields, so the two copies can be compared at a glance. Shown is the same input as `type="text"`
+with everything else as it is (`data-secret`, autocomplete and spellcheck off, no menu); the value
+is never copied anywhere. It opens hidden every time, and goes back to hidden by itself when the
+form is sent, when the card or the dialog closes, when the tick comes off, when the window loses
+the focus or is hidden and when the vault locks (`lib/firstwayin.ts` `peekAfter`). It belongs
+wherever a new password is chosen and typed twice — these cards, and the ceremony's chosen password
+(*Turn on…*, *Change…*, an enrolled password, the switch to a YubiKey's new password, in a dialog
+or on the lock screen) — through SecretField's opt-in `peek`, so that no other secret field
+changes: a PIN, a management key, an unlock's password and the recovery key's cells have none
+(measured 2026-12-10: every other use of SecretField the same box, padding and pixels as before). The two choices are
 a radio group whose cards are labels round real radios: the arrow keys move the choice and the
 card follows, the card's whole head is the click target, and the focus ring is the card's. Until
 one is chosen — nothing is, as the dialog opens — every card shows only its icon, title and line;
@@ -3754,7 +3799,13 @@ by about 50 px (measured 2026-10-17, when the import dialog was 460 px wide; it 
 700, a 1086 × 694 viewport, which leaves the body 579 px) the create dialog with the YubiKey's
 card open and ticked takes 551 px and *Finish setting up* 511, an error showing or not; the
 rebuild (673) and the import's backup (715) still scroll there (measured 2026-12-06 at 100, 125
-and 150 %). *Finish setting up* uses
+and 150 %). With the pair on two rows again (ruled 2026-12-10) the body there is 580 px (579 at
+100 %): the create dialog ticked takes 631 and scrolls by 51, an error under each field 659 (by
+79), what stands below the fold being the Password card's head, cut, and the Next line, both
+password fields standing in view as it opens; the tick off (467) and the Password card (519) still
+fit; *Finish setting up* ticked takes 591, its body's last 11 px below the fold, and with the
+Password card 479; the rebuild ticked takes 754, from *Type it again* down below the fold
+(measured 2026-12-10 at 100, 125 and 150 %, within 2 px). *Finish setting up* uses
 the same cards, its recovery line and its next line those of an adopted backup (the import
 dialog, above). The enrol dialog names the YubiKey, never the secret: a YubiKey gets "Name this
 YubiKey" (the label shown in the list of unlock methods; it read "Name this key" until
@@ -3998,7 +4049,11 @@ foot*). They replace the toasts (§6, *Controls*): wherever an older ruling in t
 toast, it is now an InfoBar of the kind its words take. The store raises one by
 `store.notice(text, kind)`, a kind of three: *info*, *success* (a copy that worked) and *error*
 (a failure); a warning's arrival takes its tier's — *info* for the info tier, *error* for every
-other. A bar is a card on the surface with the stroke, 12 px in: the kind's icon from the tiers'
+other. A bar raised while a dialog is up is that dialog's, over its foot band, and the page's once
+the last dialog closes; the one exception is the recovery key's screen (ruled 2026-12-10, in the
+real window), on which nothing else lands: a bar raised while it is up, other than one its own acts
+raise, is held — shown nowhere, its time not running — and shown on the page once it closes, in
+the order it came (`lib/infobar.ts` `holds`, `release`; *The recovery key's dialog*, above). A bar is a card on the surface with the stroke, 12 px in: the kind's icon from the tiers'
 set (`noticeIcon`: the info circle in the second ink, the accent check for a success, the error
 circle in the danger ink on the danger wash and line for an error), its sentence left-aligned in
 the body type (the unknown code's fallback with its code in muted mono, §7), and a 28 px subtle
@@ -4201,6 +4256,11 @@ rail's spinner while anything runs (*Rail*, below; ruled 2026-11-04), and the Yu
 2026-10-17: there the motion is the state), each standing still under reduced motion.
 `prefers-reduced-motion` zeroes every duration — the script reads the media query when a
 transition starts, the tokens collapse to 0 — and the settle with them.
+- *The recovery key's band* (ruled 2026-12-10, in the real window): a way taken plays on the
+  band's one button, the label out over *leave*, a tick in a circle in over *fast*, the *settle*,
+  the tick out over *fast* as *Done* arrives a *gap* later over *fast* — 760 ms, the button's size
+  fixed and the focus on it, no press taken meanwhile; at once under reduced motion, where the
+  second click of a double click is still refused.
 - *Unlock.* One panel changing in place (ruled 2026-10-17, in place of the three cards' motion;
   every duration is a token of the vocabulary above, and reduced motion zeroes it):
   - *Listening for the YubiKey*: the LED on the key art breathes, its opacity 0.35 to 1 and back,

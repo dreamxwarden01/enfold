@@ -41,10 +41,14 @@
 // asked, the line under the tick reads strings.ts entangleHint and then
 // entangleOff, and a second opening starts ticked again (the password on
 // by default, ruled 2026-12-06); and unless, at the window's first size,
-// the dialog with the YubiKey's card open does not scroll, ticked or not,
-// and keeps at least 16 px to spare ticked, its tick's label, the line
-// under the tick and the Next line each stand on one line, and the two
-// password fields stand side by side (the fit, ruled 2026-12-06).
+// the dialog with the YubiKey's card open and the tick off does not
+// scroll, its tick's label, the line under the tick and the Next line each
+// stand on one line ticked, and the two password fields stand on two rows,
+// each the card's full width, 12 apart, each with its eye inside its right
+// end, and both wholly above the fold ticked (ruled 2026-12-10, in the real
+// window: the dialog may scroll ticked again, so the fit asked of it is
+// that both fields are in view as it opens; they stood side by side, and
+// the dialog fitted with 16 px to spare, from 2026-12-06).
 //
 // Usage, after npm run build in frontend/ (the mock serves frontend/dist):
 //
@@ -430,11 +434,17 @@ try {
         return mids.size; };
       const room = parseFloat(getComputedStyle(dlg).maxHeight) - (dlg.getBoundingClientRect().height - body.clientHeight);
       const tops = (sel) => [...document.querySelectorAll(sel)].map((e) => Math.round(e.getBoundingClientRect().top));
-      const ins = tops(".dialog .pair input"), labs = tops(".dialog .pair label");
+      const fold = body.getBoundingClientRect().top + body.clientHeight;
+      const ins = [...document.querySelectorAll(".dialog .pair input")].map((e) => e.getBoundingClientRect());
+      const blocks = [...document.querySelectorAll(".dialog .pair > .field")].map((e) => e.getBoundingClientRect());
+      const card = document.querySelector(".dialog .mcard.open .mbody");
+      const cw = card ? card.getBoundingClientRect().width - parseFloat(getComputedStyle(card).paddingLeft) - parseFloat(getComputedStyle(card).paddingRight) : 0;
+      const eyes = [...document.querySelectorAll(".dialog .pair .peek")].map((e, i) => { const r = e.getBoundingClientRect(), q = ins[i]; return q ? { w: r.width, h: r.height, right: Math.round((q.right - r.right) * 100) / 100, top: Math.round((r.top - q.top) * 100) / 100 } : null; });
       return { sh: body.scrollHeight, ch: body.clientHeight, spare: Math.floor(room - body.scrollHeight),
         tick: lines(document.querySelector(".dialog .tick label")), hint: lines(document.querySelector(".dialog .tickhint")),
         next: lines(document.querySelector(".dialog .next")),
-        sideBySide: ins.length === 2 ? ins[0] === ins[1] && labs.length === 2 && labs[0] === labs[1] : null };
+        stacked: ins.length === 2 && blocks.length === 2 ? { rows: ins[1].top >= ins[0].bottom, left: Math.abs(ins[0].left - ins[1].left) < 0.5, width: ins.map((r) => Math.round(r.width * 100) / 100), card: Math.round(cw * 100) / 100,
+          apart: Math.round((blocks[1].top - blocks[0].bottom) * 100) / 100, inView: ins.every((r) => r.bottom <= fold + 0.5), eyes } : null };
     })()`);
     const openCreate = async () => {
       // A dialog closed by Escape leaves the document once its fade ends;
@@ -482,10 +492,18 @@ try {
     const ft = r.fitTicked, fu = r.fitUnticked;
     if (!ft) problems.push("create: the ticked dialog could not be measured");
     else {
-      if (ft.sh > ft.ch) problems.push(`create: the dialog scrolls with the YubiKey's card open and ticked (${ft.sh} in ${ft.ch})`);
-      if (ft.spare < 16) problems.push(`create: the ticked dialog keeps ${ft.spare} px to spare, not 16`);
+      // Ticked, the dialog may scroll at the first size (ruled 2026-12-10);
+      // both fields stand in view as it opens, on two rows.
       for (const k of ["tick", "hint", "next"]) if (ft[k] !== 1) problems.push(`create: the ${k === "tick" ? "tick's label" : k === "hint" ? "line under the tick" : "Next line"} takes ${ft[k]} lines, not 1`);
-      if (ft.sideBySide !== true) problems.push(`create: the two password fields do not stand side by side (${JSON.stringify(ft.sideBySide)})`);
+      const st = ft.stacked;
+      if (!st) problems.push("create: the two password fields could not be measured");
+      else {
+        if (!st.rows || !st.left) problems.push(`create: the two password fields do not stand on two rows (${JSON.stringify(st)})`);
+        if (st.width.some((w) => Math.abs(w - st.card) > 0.5)) problems.push(`create: a password field is not the card's full width (${st.width.join(", ")} in ${st.card})`);
+        if (Math.abs(st.apart - 12) > 0.5) problems.push(`create: the two password fields stand ${st.apart} px apart, not 12`);
+        if (!st.inView) problems.push(`create: a password field stands below the fold as the ticked dialog opens (${ft.sh} in ${ft.ch})`);
+        if (st.eyes.length !== 2 || st.eyes.some((e) => !e || e.w !== 24 || e.h !== 24 || e.right !== 4 || e.top !== 4)) problems.push(`create: the eyes are not 24 x 24, 4 px inside each field's right end (${JSON.stringify(st.eyes)})`);
+      }
     }
     if (!fu) problems.push("create: the unticked dialog could not be measured");
     else {

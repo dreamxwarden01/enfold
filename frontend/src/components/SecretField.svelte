@@ -4,8 +4,11 @@
   // policy of its own — SecretInput decides when a field is marked and
   // what it says (APP.md §6, Forms) — so that a form carrying more than
   // one field says it the same way in each.
+  import { tick } from "svelte";
   import { fade } from "svelte/transition";
+  import { peekName } from "../lib/firstwayin";
   import { FAST, GAP, delay, motion } from "../lib/motion";
+  import { tip } from "../lib/tip";
 
   interface Props {
     id: string;
@@ -26,6 +29,15 @@
     // 2026-10-17): an error arriving moves nothing below it.
     reserve?: boolean;
     text?: boolean; // a management key is typed in the clear
+    // peek: the eye at the field's right end, for a new password typed
+    // twice (ruled 2026-12-10, in the real window). Opt-in, so that no
+    // other secret field changes: a PIN, a management key, an unlock's
+    // password and the recovery key's cells have none. The state is the
+    // pair's, held by the form (lib/firstwayin peekAfter): shown is what it
+    // is, onpeek the press, which turns both fields of the pair over.
+    peek?: boolean;
+    shown?: boolean;
+    onpeek?: () => void;
     numeric?: boolean;
     invalid?: boolean;
     value: string;
@@ -44,6 +56,9 @@
     hintTone = "",
     reserve = false,
     text = false,
+    peek = false,
+    shown = false,
+    onpeek,
     numeric = false,
     invalid = false,
     value = $bindable(""),
@@ -51,6 +66,17 @@
     onblur,
     oninput,
   }: Props = $props();
+
+  // The eye's press keeps the caret where it was (ruled 2026-12-10): the
+  // button takes no focus from a mouse (mousedown, below), and the field's
+  // type changing from password to text is not let move the caret or the
+  // selection either, so typing goes on where it stopped.
+  async function press() {
+    const held = el && document.activeElement === el ? [el.selectionStart, el.selectionEnd] : null;
+    onpeek?.();
+    await tick();
+    if (held && el && held[0] !== null && held[1] !== null) el.setSelectionRange(held[0], held[1]);
+  }
 </script>
 
 <div class="field-top">
@@ -59,25 +85,42 @@
 </div>
 <!-- data-secret: no menu of the page's own reaches this field
      (lib/fieldmenu.ts; direction 7) — a secret never passes through the
-     page's menu code, and the WebView's own menu is off (2026-09-06). -->
-<input
-  {id}
-  bind:this={el}
-  bind:value
-  data-secret=""
-  class="input secret"
-  class:invalid
-  type={text ? "text" : "password"}
-  inputmode={numeric ? "numeric" : "text"}
-  autocomplete="off"
-  autocapitalize="off"
-  spellcheck="false"
-  aria-label={label}
-  aria-invalid={invalid}
-  aria-describedby={[rule ? `${id}-rule` : "", said ? `${id}-said` : ""].filter(Boolean).join(" ") || undefined}
-  onblur={(e) => onblur?.(e)}
-  oninput={() => oninput?.()}
-/>
+     page's menu code, and the WebView's own menu is off (2026-09-06).
+     Shown by its eye, the field is the same input as type="text" with
+     everything else as it is: the value is never copied anywhere. -->
+{#snippet field()}
+  <input
+    {id}
+    bind:this={el}
+    bind:value
+    data-secret=""
+    class="input secret"
+    class:peeked={peek}
+    class:invalid
+    type={text || (peek && shown) ? "text" : "password"}
+    inputmode={numeric ? "numeric" : "text"}
+    autocomplete="off"
+    autocapitalize="off"
+    spellcheck="false"
+    aria-label={label}
+    aria-invalid={invalid}
+    aria-describedby={[rule ? `${id}-rule` : "", said ? `${id}-said` : ""].filter(Boolean).join(" ") || undefined}
+    onblur={(e) => onblur?.(e)}
+    oninput={() => oninput?.()}
+  />
+{/snippet}
+{#if peek}
+  <!-- The eye (ruled 2026-12-10, in the real window): a real toggle button
+       inside the field's right end, reached by Tab after its field, named
+       by what a press does, with the app's own tooltip; the mouse's press
+       never takes the focus from the field. -->
+  <span class="peekbox">
+    {@render field()}
+    <button type="button" class="peek" aria-pressed={shown} aria-label={peekName(shown)} use:tip={peekName(shown)} onmousedown={(e) => e.preventDefault()} onclick={press}><svg class="i" aria-hidden="true"><use href={shown ? "#i-peek-off" : "#i-peek"} /></svg></button>
+  </span>
+{:else}
+  {@render field()}
+{/if}
 {#if reserve}
   <!-- One 16 px line: what is wrong replaces the rule in it, 140 ms, and
        the rule comes back when it is right. -->
@@ -99,4 +142,25 @@
   .fieldline > :global(*) { grid-area: 1 / 1; margin-top: 0; }
   .hint.attention { color: var(--attention); }
   .hint.danger { color: var(--danger); font-weight: 600; }
+  /* The eye (ruled 2026-12-10): a 16 px glyph in a 24 x 24 target, 4 px
+     inside the 32 px field's right end and centred on its height; the
+     field's right padding keeps that room and 4 more, so typed text never
+     runs under it. The second ink, the accent's while the password is
+     shown; a forced-colours theme keeps the system's ink (the glyph is
+     drawn in currentColor). */
+  .peekbox { position: relative; display: block; min-width: 0; }
+  .peekbox .input.peeked { padding-right: calc(var(--s1) + 24px + var(--s1)); }
+  .peek {
+    position: absolute; top: var(--s1); right: var(--s1);
+    display: flex; align-items: center; justify-content: center;
+    width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--r-sm);
+    background: transparent; color: var(--ink-2);
+    transition: background var(--dur-out) var(--ease-enter), color var(--dur-hover) var(--ease-enter);
+  }
+  .peek:hover { background: var(--fill-1); transition-duration: var(--dur-hover); }
+  .peek:active { background: var(--fill-2); transition-duration: 0s; }
+  .peek[aria-pressed="true"] { color: var(--accent-ink); }
+  @media (forced-colors: active) {
+    .peek, .peek[aria-pressed="true"] { color: ButtonText; }
+  }
 </style>

@@ -93,6 +93,7 @@
   import { FAST, LEAVE, motion } from "../lib/motion";
   import { DIALOG_HOST, inPopover, isTopDialog, registerDialog } from "../lib/dialogs";
   import type { DialogHost } from "../lib/dialogs";
+  import { store } from "../lib/state.svelte";
   import { dialogCopy } from "../lib/strings";
   import InfoBars from "./InfoBars.svelte";
 
@@ -157,8 +158,20 @@
     // whose cards open — so its title stays put while the box grows
     // downward; every other dialog is centred.
     anchored?: boolean;
+    // holdNotices: nothing else lands on this dialog (ruled 2026-12-10, in
+    // the real window): a bar raised while it is up, other than one its
+    // own acts raise, is held and shown on the page once it closes
+    // (lib/infobar.ts holds). The recovery key's screen alone says so.
+    holdNotices?: boolean;
   }
-  let { title, names = [], onclose, dismissable = false, children, actions, wide = false, medium = false, heading, covered = false, onsubmit, select, closeButton = false, closeTitle, anchored = false }: Props = $props();
+  let { title, names = [], onclose, dismissable = false, children, actions, wide = false, medium = false, heading, covered = false, onsubmit, select, closeButton = false, closeTitle, anchored = false, holdNotices = false }: Props = $props();
+
+  // The holding screen counts itself in for as long as it stands.
+  $effect(() => {
+    if (!untrack(() => holdNotices)) return;
+    untrack(() => store.holdNotices(1));
+    return () => untrack(() => store.holdNotices(-1));
+  });
 
   // What the body lends a ceremony panel (lib/dialogs DialogHost): the
   // foot band while it is mounted, and the touch's green over the box

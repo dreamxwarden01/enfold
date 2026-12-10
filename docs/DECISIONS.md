@@ -7403,3 +7403,39 @@ The owner: "handle those small fixes first". Four, each left by an earlier entry
   size, which spacing cannot cure. The core taking the switch at a first enrolment is a change
   of the core's contract with its own review. The outside audit of the two core changes
   found no defect. 2,424 frontend tests.
+
+## 2026-12-10 — The second hardware pass: an occupied 9d is left alone
+
+The owner ran the second pass on the test YubiKey (5C NFC, serial 35678166, firmware 5.7.4;
+PIN, PUK and management key all factory), with a P-256 key of their own making in slot 9d
+(made with Yubico Authenticator after the first pass's key was deleted there) and a new
+data folder. This is the case the main YubiKey is in.
+
+- Before: `pivtool info` shows 9d P-256, pin=once, touch=never, generated, sha256
+  449d33a8...a1bf, "not usable: the key is P-256, not P-384"; first empty slot 82.
+- Create a vault (YubiKey with the password): the log reads "token holds 9d P-256 ...
+  usable=false adoptable=false (the key is P-256, not P-384)", "generating in 82", "no
+  PIN-protected management key; trying the factory one", "generated in 82 in 738ms", "the
+  YubiKey accepted the factory management key", "the key proved itself". Then a lock, an
+  unlock and a lock by hand.
+- After: 9d's digest is unchanged (449d33a8...a1bf). Slot 82 holds a P-384 key, pin=once,
+  touch=always, generated, sha256 f6d6a418...bfb0, attested by Yubico for this serial; first
+  empty slot 83.
+- `pivtool selftest -slot 82 -rounds 2`: two rounds and the forced round (a shared X that
+  begins with 00, found after 378 draws), 48 bytes each, each equal to the software's
+  agreement; the shortest 622 ms with the touch.
+- Yubico Authenticator lists slot 82 as "Retired Key Management", ECCP384, "Key without
+  certificate loaded", with Move key and Delete key; 9d still reads ECCP256. So the
+  sentence for a full YubiKey ("free slot 9d or one of 82 to 95 with Yubico Authenticator")
+  names something the user can do there.
+
+Both passes are clean. The condition of 2026-12-07 on the main YubiKey (not enrolled before
+the second pass is clean) is met: on it Enfold will make its key in slot 82 and leave 9d as
+it is. The test folder is removed.
+
+From the same window, three things of the page, taken up in the next page change: the eye
+turns over both rows of a password pair where the owner expects the row it sits on; the eye
+takes a Tab stop between the two fields; and the lock screen after a creation's first lock
+says "Created, but it did not open on its own", which is false there (the creation had
+opened): the page kept the creation as its last outcome because the creation's last steps
+arrive after the status that says unlocked.

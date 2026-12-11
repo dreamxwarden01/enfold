@@ -60,6 +60,7 @@
   import Dialog from "./Dialog.svelte";
   import { Keys, Shell, Vault, errorOf, submitSecret } from "../lib/api";
   import { codeText, revealCopy } from "../lib/strings";
+  import { peekKeyOf } from "../lib/firstwayin";
   import { recoveryKeyFileName, recoveryKeyTitle } from "../lib/print";
   import { BAND_STEPS, band, bandPlays, bandShows, bandTakes, digitsOnly, keepBand, keepTitle, keptSomehow, pickGroups, quietLine, readbackMark, ways } from "../lib/reveal";
   import type { Act, BandStage, KeepAct } from "../lib/reveal";
@@ -331,7 +332,9 @@
               <div class="field-top"><label for="rb-{g}">{revealCopy.group(g + 1)}</label></div>
               <span class="cellbox">
                 <!-- data-secret: the readback is the key's digits, and gets
-                     no menu of the page's own (lib/fieldmenu.ts). -->
+                     no menu of the page's own (lib/fieldmenu.ts); Alt+F8,
+                     the eye's key, is swallowed here as on every secret
+                     field (ruled 2026-12-10; lib/firstwayin peekKey). -->
                 <input
                   id="rb-{g}"
                   data-secret=""
@@ -344,6 +347,7 @@
                   aria-describedby={marks[i] === "bad" ? `rb-${g}-said` : undefined}
                   value={typed[i]}
                   oninput={(e) => onInput(i, e)}
+                  onkeydown={(e) => { if (peekKeyOf(e)) e.preventDefault(); }}
                 />
                 {#if marks[i] === "tick"}<svg class="ok" viewBox="0 0 10 10" aria-hidden="true"><path d="m2 5.2 2 2 4-4.4" /></svg>{/if}
               </span>

@@ -17,7 +17,7 @@
   import { untrack } from "svelte";
   import { submitSecret } from "../lib/api";
   import { PEEK_DEFAULT, peekAfter } from "../lib/firstwayin";
-  import type { PeekEvent } from "../lib/firstwayin";
+  import type { PeekEvent, PeekPair, PeekRow } from "../lib/firstwayin";
   import { nextMark, onLeave } from "../lib/forms";
   import { store } from "../lib/state.svelte";
   import { firstMethodCopy } from "../lib/strings";
@@ -84,14 +84,15 @@
   const confirmProblem = $derived(twice ? confirmSecretProblem(value, confirm) : "");
   const confirmSaid = $derived(confirmMark && confirmProblem ? confirmProblem : "");
 
-  // The pair's eye (ruled 2026-12-10, in the real window; lib/firstwayin
-  // peekAfter): only where a new password is typed twice, one state for
-  // both fields, hidden as the form opens and by every event but the
-  // press — the form sent, a new prompt, the window losing the focus, the
-  // vault locking — and with the form when it goes.
-  let peeking = $state(PEEK_DEFAULT);
-  function peekOn(e: PeekEvent) {
-    peeking = peekAfter(peeking, e);
+  // The pair's eyes (ruled 2026-12-10, in the real window; lib/firstwayin
+  // peekAfter): only where a new password is typed twice, each field its
+  // own state (ruled 2026-12-10, the second hardware pass; one state for
+  // both until then), both hidden as the form opens and each by every
+  // event but its own press — the form sent, a new prompt, the window
+  // losing the focus, the vault locking — and with the form when it goes.
+  let peeking = $state<PeekPair>({ ...PEEK_DEFAULT });
+  function peekOn(e: PeekEvent, row?: PeekRow) {
+    peeking = peekAfter(peeking, e, row);
   }
   let wasUnlocked = untrack(() => store.unlocked);
   $effect(() => {
@@ -230,7 +231,7 @@
   }
 </script>
 
-<!-- The window losing the focus, or hidden, hides what the eye showed. -->
+<!-- The window losing the focus, or hidden, hides what each eye showed. -->
 <svelte:window onblur={() => peekOn("away")} />
 <svelte:document onvisibilitychange={() => document.hidden && peekOn("away")} />
 
@@ -269,8 +270,8 @@
       text={kind === "mgmtkey"}
       {numeric}
       peek={twice}
-      shown={peeking}
-      onpeek={() => peekOn("press")}
+      shown={peeking.first}
+      onpeek={() => peekOn("press", "first")}
       invalid={show || refused}
       bind:value
       bind:el
@@ -280,7 +281,7 @@
   {/if}
   {#if twice}
     <div class="pairfield">
-      <SecretField id="secret-{promptId}-again" label={firstMethodCopy.again} {reserve} said={confirmSaid} invalid={!!confirmSaid} peek shown={peeking} onpeek={() => peekOn("press")} bind:value={confirm} onblur={leftConfirm} oninput={typedConfirm} />
+      <SecretField id="secret-{promptId}-again" label={firstMethodCopy.again} {reserve} said={confirmSaid} invalid={!!confirmSaid} peek shown={peeking.again} onpeek={() => peekOn("press", "again")} bind:value={confirm} onblur={leftConfirm} oninput={typedConfirm} />
     </div>
   {/if}
   {#if note}<div class="pin-note">{note}</div>{/if}

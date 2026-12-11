@@ -25,7 +25,7 @@
   import { fade } from "svelte/transition";
   import { nextMark, onLeave } from "../lib/forms";
   import { ENTANGLE_DEFAULT, PEEK_DEFAULT, begin, keepsPassword, nextLine, peekAfter, problems, tickHint } from "../lib/firstwayin";
-  import type { Begin, FirstContext, FirstMethod, PeekEvent } from "../lib/firstwayin";
+  import type { Begin, FirstContext, FirstMethod, PeekEvent, PeekPair, PeekRow } from "../lib/firstwayin";
   import { MOVE, motion } from "../lib/motion";
   import { store } from "../lib/state.svelte";
   import { firstMethodCopy, lockCopy } from "../lib/strings";
@@ -50,12 +50,13 @@
   let entangle = $state(ENTANGLE_DEFAULT);
   let password = $state("");
   let again = $state("");
-  // The pair's eye (ruled 2026-12-10, in the real window; lib/firstwayin
-  // peekAfter): one state for both fields, hidden as the cards mount, and
-  // hidden again by every event but the press.
-  let peeking = $state(PEEK_DEFAULT);
-  function peekOn(e: PeekEvent) {
-    peeking = peekAfter(peeking, e);
+  // The pair's eyes (ruled 2026-12-10, in the real window; lib/firstwayin
+  // peekAfter): each field its own state (ruled 2026-12-10, the second
+  // hardware pass; one state for both until then), both hidden as the
+  // cards mount, and each hidden again by every event but its own press.
+  let peeking = $state<PeekPair>({ ...PEEK_DEFAULT });
+  function peekOn(e: PeekEvent, row?: PeekRow) {
+    peeking = peekAfter(peeking, e, row);
   }
   // The vault locking hides it too: a lock screen's dialog that outlives
   // the lock keeps nothing shown.
@@ -169,7 +170,7 @@
   // The dialog closed without Continue: nothing was taken, and the fields
   // are emptied with the component.
   onDestroy(() => {
-    peeking = PEEK_DEFAULT;
+    peeking = { ...PEEK_DEFAULT };
     password = "";
     again = "";
   });
@@ -182,7 +183,7 @@
   }
 </script>
 
-<!-- The window losing the focus, or hidden, hides what the eye showed. -->
+<!-- The window losing the focus, or hidden, hides what each eye showed. -->
 <svelte:window onblur={() => peekOn("away")} />
 <svelte:document onvisibilitychange={() => document.hidden && peekOn("away")} />
 
@@ -198,8 +199,8 @@
           said={pwShow && p.password !== PASSWORD_RULE ? p.password : ""}
           invalid={pwShow}
           peek
-          shown={peeking}
-          onpeek={() => peekOn("press")}
+          shown={peeking.first}
+          onpeek={() => peekOn("press", "first")}
           bind:value={password}
           onblur={leftPassword}
           oninput={typedPassword}
@@ -212,8 +213,8 @@
           said={againShow ? p.again : ""}
           invalid={againShow}
           peek
-          shown={peeking}
-          onpeek={() => peekOn("press")}
+          shown={peeking.again}
+          onpeek={() => peekOn("press", "again")}
           bind:value={again}
           onblur={leftAgain}
           oninput={typedAgain}

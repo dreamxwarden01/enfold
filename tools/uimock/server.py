@@ -134,6 +134,12 @@ with its own unlock methods, not the staged ones: the first way in and the
 recovery key (a finished setup keeps the vault's recovery keys), a YubiKey
 left unnamed named after its serial, "YubiKey 18270541", as the core names
 it (vaultfile.go firstWayIn, keys.go keyName), and its touch says that name.
+A create that lands sends its end in the core's order (ruled 2026-12-10,
+the line after a creation): the status that says Unlocked first (keys.go
+enterCreated), then the recovery key's event, then that step again as the
+ceremony's final event and a last status with no ceremony on it
+(ceremony.go finish); so the lock screen at the first lock after it shows
+what the app would.
 
 A create's or a finish-setup's run past its YubiKey's touch is played as
 events, not posted as a state, since the green holds through what follows
@@ -2987,7 +2993,20 @@ def create_vault(args):
         landed(first, entangle, name or "Personal vault", label, recovery="4f2a91c3" + secrets.token_hex(12))
         state["vault"].update({"state": "unlocked", "idleEffectiveMinutes": 10, "absoluteEffectiveMinutes": 60,
                                "lastUnlockedAt": int(time.time()), "path": path or state["vault"]["defaultPath"]})
-        emit_ceremony("create", "recovery", slotLabel="/s/" + secrets.token_hex(8), recoveryId="4F2A-91C3")
+        # In the core's order (ruled 2026-12-10, the line after a creation):
+        # the status that says Unlocked first, its ceremony still the
+        # Deriving step (keys.go enterCreated, its emitState), then the
+        # recovery key's event (keys.go, StepRecovery with the reveal's URL),
+        # then the same step again as the ceremony's final event and the
+        # status after it, no ceremony on it (ceremony.go finish). The mock
+        # sent the recovery key's event before the Unlocked status until
+        # then, so the store's drop at the transition hid the line the
+        # core's order left standing at the first lock.
+        emit_status()
+        url, rid = "/s/" + secrets.token_hex(8), "4F2A-91C3"
+        emit_ceremony("create", "recovery", slotLabel=url, recoveryId=rid)
+        emit_ceremony("create", "recovery", slotLabel=url, recoveryId=rid)
+        state["vault"]["ceremony"] = None
         emit_status()
 
     return play("create", first, entangle, after, label)

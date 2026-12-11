@@ -1010,6 +1010,9 @@
           {:else if outcome?.kind === "verify"}
             <div class="bar accent"><svg class="i"><use href="#i-check" /></svg><span>{ceremonyCopy.verified(outcome.archives)}</span></div>
           {:else if outcome?.kind === "create"}
+            <!-- Only a creation that ended with the vault never opened reaches
+                 here: the store keeps no outcome while the vault is unlocked
+                 (ruled 2026-12-10; lib/outcome outcomeAfter). -->
             <div class="bar accent"><svg class="i"><use href="#i-check" /></svg><span>{lockCopy.created}</span></div>
           {/if}
           {@render pendingOpen()}

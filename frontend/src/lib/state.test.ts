@@ -2936,3 +2936,127 @@ describe("the recovery key's proof asked around an act's begin (api asRecoveryPr
     expect(last().slice(1)).toEqual(["ab", false]);
   });
 });
+
+// The lock screen's outcome line (ruled 2026-12-10, from the owner's
+// window: "Created, but it did not open on its own" stood at the first
+// lock after a creation that HAD opened). No outcome is kept while the
+// vault is unlocked, in either order of the status and the ceremony's
+// events, for every kind the outcome holds. The orders are the core's,
+// read from internal/app: a creation's status Unlocked (keys.go:2976,
+// enterCreated) comes BEFORE its recovery key's event (keys.go:2918) and
+// the final event the ceremony's end repeats (ceremony.go:404), and the
+// last status after them (ceremony.go:408) is Unlocked again, no
+// transition at all.
+describe("the lock screen's outcome, kept only while the vault is not open (ruled 2026-12-10)", () => {
+  const ev = (seq: number, kind: string, step: string, extra: Record<string, unknown> = {}) =>
+    m.handlers["vault.ceremony"]({ data: { seq, kind, step, method: "", promptId: "", choose: false, error: "", archives: 0, ...extra } });
+  const st = (seq: number, state: string) => m.handlers["vault.state"]({ data: status(seq, state) });
+
+  beforeEach(() => {
+    m.Status.mockReturnValue(new Promise(() => {}));
+    store.boot();
+  });
+
+  // The first run to the creation's last ceremony event: the status
+  // Unlocking (keys.go:2862), the chosen password's prompt (firstWayIn),
+  // Deriving (keys.go:2882), the status Unlocked (keys.go:2976), the
+  // recovery key's screen (keys.go:2918), the final event (ceremony.go:404)
+  // and the status after it (ceremony.go:408).
+  function createdAndOpened() {
+    st(1, "none");
+    st(2, "unlocking");
+    ev(3, "create", "waiting_for_key");
+    ev(4, "create", "password", { promptId: "p-1", choose: true });
+    ev(5, "create", "deriving");
+    st(6, "unlocked");
+    ev(7, "create", "recovery", { slotLabel: "/s/x", recoveryId: "4F2A-91C3" });
+    ev(8, "create", "recovery", { slotLabel: "/s/x", recoveryId: "4F2A-91C3" });
+    st(9, "unlocked");
+  }
+
+  it("keeps nothing after a creation that opened, in the core's order, and draws nothing at the first lock", () => {
+    createdAndOpened();
+    expect(store.unlocked).toBe(true);
+    expect(store.outcome).toBeNull();
+    st(10, "locked");
+    expect(store.outcome).toBeNull();
+  });
+
+  it("keeps nothing either when the recovery key's events come before the status says Unlocked", () => {
+    st(1, "none");
+    st(2, "unlocking");
+    ev(3, "create", "deriving");
+    ev(4, "create", "recovery", { slotLabel: "/s/x" });
+    st(5, "unlocked");
+    ev(6, "create", "recovery", { slotLabel: "/s/x" });
+    expect(store.outcome).toBeNull();
+    st(7, "locked");
+    expect(store.outcome).toBeNull();
+  });
+
+  it("keeps the creation's line for a creation that ended with the vault never opened", () => {
+    // A lock that landed before the key was shown (keys.go:2909-2913):
+    // Done, the vault Locked.
+    st(1, "none");
+    st(2, "unlocking");
+    ev(3, "create", "deriving");
+    ev(4, "create", "done");
+    ev(5, "create", "done");
+    st(6, "locked");
+    expect(store.outcome).toEqual({ kind: "create", archives: 0 });
+  });
+
+  it("keeps it too when the key was shown and the vault did not open (enterCreated returned early)", () => {
+    // keys.go:2952-2969: the recovery key's screen over a Locked vault.
+    st(1, "none");
+    st(2, "unlocking");
+    ev(3, "create", "deriving");
+    ev(4, "create", "recovery", { slotLabel: "/s/x" });
+    ev(5, "create", "recovery", { slotLabel: "/s/x" });
+    st(6, "locked");
+    expect(store.outcome).toEqual({ kind: "create", archives: 0 });
+    // And the unlock that follows drops it.
+    st(7, "unlocked");
+    expect(store.outcome).toBeNull();
+  });
+
+  it("keeps a backup's test, which runs only while Locked, and drops it at the next unlock", () => {
+    // The Vault page's Test locks first (askTestBackup); the core checks a
+    // backup only while Locked (vaultfile.go VerifyBackup's gate).
+    st(1, "locked");
+    st(2, "unlocking");
+    ev(3, "verify", "recovery", { promptId: "vrk-1", method: "recovery" });
+    ev(4, "verify", "done", { archives: 3 });
+    st(5, "locked");
+    expect(store.outcome).toEqual({ kind: "verify", archives: 3 });
+    st(6, "unlocked");
+    expect(store.outcome).toBeNull();
+  });
+
+  for (const kind of ["create", "import", "verify"]) {
+    it(`never takes ${kind === "import" ? "an" : "a"} ${kind}'s end while the vault is unlocked, nor keeps it for the next lock`, () => {
+      st(1, "locked");
+      st(2, "unlocked");
+      ev(3, kind, "done", { archives: 2 });
+      ev(4, kind, "recovery", { slotLabel: "/s/x" });
+      expect(store.outcome).toBeNull();
+      st(5, "locked");
+      expect(store.outcome).toBeNull();
+    });
+  }
+
+  it("keeps an import's end, which lands the vault Locked", () => {
+    st(1, "none");
+    st(2, "unlocking");
+    ev(3, "import", "recovery", { promptId: "rk-1", method: "recovery" });
+    ev(4, "import", "done");
+    st(5, "locked");
+    expect(store.outcome).toEqual({ kind: "import", archives: 0 });
+  });
+
+  it("drops it with a status that carries the end and says Unlocked at once", () => {
+    st(1, "none");
+    m.handlers["vault.state"]({ data: { ...status(2, "unlocked"), ceremony: { seq: 2, kind: "create", step: "recovery", method: "", promptId: "", choose: false, error: "", archives: 0 } } });
+    expect(store.outcome).toBeNull();
+  });
+});

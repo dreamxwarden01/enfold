@@ -322,7 +322,14 @@ screen — the one screen a ceremony runs on while the vault is locked, first ru
 page's *Inspect a backup…* reads a backup's label and points there. The outcome of an
 import, a check or a create is kept by the page apart from the ceremony (`store.outcome`), so it
 stays on the lock screen after the reveal is dismissed and on the first-run card when nothing is
-kept.
+kept. It is never kept while the vault is unlocked, in either order of the status and the
+ceremony's events (ruled 2026-12-10, from the owner's window; `lib/outcome.ts` `outcomeAfter`):
+a creation's recovery key and its final event arrive after the status that says Unlocked
+(keys.go `enterCreated`'s status, then the `StepRecovery` event, then `finish`'s), and the drop
+at the Unlocked transition alone, the rule until then, let the creation's line stand at the
+first lock of a vault that had opened. An import and a check run only while the vault is not
+unlocked (`importGateLocked`), so their lines are drawn Locked as before and go at the next
+unlock.
 
 ### 2.2 Ceremony
 
@@ -2534,7 +2541,7 @@ save that its height applies at once rather than easing from the old view's (rev
 A creation still draws no step line (only an unlock has fixed steps, ruled 2026-10-17). The
 mark becomes the stage's 96 px one on the grey, the panel rising 56 px with it, only when the
 stage next shows a view that is neither that ceremony's nor the first run's: the rest view
-of the vault a restore has landed, or of a created vault that did not open on its own (a
+of the vault a restore has landed, or of a created vault that never opened (a
 create otherwise ends in the unlocked app, and the stage gives way to it as after an
 unlock), or the card of a vault installed but not reopened (§2.1) — a restore given a
 YubiKey ends on the green, so its rest view arrives with the panel at 172 already and nothing
@@ -3604,11 +3611,18 @@ form (§2.1) the place is pinned to the damaged file's — no button — and the
 the damaged file and start a new vault" is the one consent (cleared each time the dialog opens);
 over a file that is simply absent it shows no replacement bar and no tick, since nothing is
 retired; over some other file already at a chosen place it names the dated copy that keeps it.
-A create ends in the vault with the recovery key's dialog over it; only when the created vault
-did not open on its own does the lock screen say "Created, but it did not open on its own.
-Unlock it with the unlock method you chose." (ruled 2026-10-17: the screen's word for a way in
-is *unlock method*); a ceremony that fails without parking is shown on the
-first-run card as well. The
+A create ends in the vault with the recovery key's dialog over it, and the lock screen at rest
+draws no line for it at any later lock, the first included (ruled 2026-12-10, from the owner's
+window: "Created, but it did not open on its own. …" stood at the first lock after a creation
+that had opened, since the creation's last events came after the status that said Unlocked; no
+outcome is kept while the vault is unlocked now, §2.1). Only a creation that ended with the vault
+never opened — a lock that landed before the vault opened, or its opening failing (keys.go
+`CreateVault` and `enterCreated`) — leaves the lock screen at rest saying "Vault created. Unlock
+it with the unlock method you chose." (ruled 2026-12-10; it read "Created, but it did not open
+on its own. Unlock it with the unlock method you chose.", ruled 2026-10-17, *unlock method*
+being the screen's word for a way in), and a reopen after the install that failed says its own
+"Created, but the file could not be opened afterwards. Try again." on the first-run card; a
+ceremony that fails without parking is shown on the first-run card as well. The
 first-run
 screen says to have the recovery key ready before importing a backup, because a backup opens
 with nothing else; when a configured vault could not be opened it names the file and offers
@@ -3781,15 +3795,32 @@ layout). **The eye** (ruled 2026-12-10, in the real window): a small button insi
 its right end — a 16 px glyph in a 24 × 24 target, 4 px inside the 32 px field, the field's right
 padding keeping that room so typed text never runs under it — in the second ink, the accent's
 while the password is shown; an eye while it is hidden, the same eye struck through while it is
-shown (`Icons.svelte` `i-peek`, `i-peek-off`). It is a real toggle (`aria-pressed`), named "Show
-password" or "Hide password" by what a press does, with the app's own tooltip and never a native
-title, reached by Tab after its field; pressed with the mouse it never takes the focus from the
-field, and the caret stays where it was. One state for the pair: either eye shows or hides both
-fields, so the two copies can be compared at a glance. Shown is the same input as `type="text"`
+shown (`Icons.svelte` `i-peek`, `i-peek-off`). It is a real toggle (`aria-pressed`), named by what
+a press does to its own row, with the key that does the same: "Show password (Alt+F8)" or "Hide
+password (Alt+F8)", the app's own tooltip saying the same and never a native title; pressed with
+the mouse it never takes the focus from the field, and the caret stays where it was. **Each field
+has its own state** (ruled 2026-12-10, the second hardware pass: "the eye should show the row it
+is clicked on"; one state for the pair, either eye showing or hiding both, was ruled earlier the
+same day): a press on a row's eye turns that row and no other. **The eye takes no Tab stop**
+(ruled 2026-12-10, the second hardware pass: "Tab in one field should go straight to the next";
+it was reached by Tab after its field until then): `tabindex="-1"`, still in the accessibility
+tree with its name and its pressed state. **Alt+F8 is the keyboard's way** (ruled the same
+day): with the caret in a field that has an eye, it turns that field's eye, as a press does (the
+field carries `aria-keyshortcuts="Alt+F8"`). It is Microsoft Edge's own key for its password
+reveal (learn.microsoft.com, *microsoft-edge/web-platform/password-reveal*), so there is one
+state, ours: Edge's own reveal button is hidden on every secret field (`::-ms-reveal`, none),
+and Alt+F8 is taken by the page on every secret field — on one without an eye (a PIN, an
+unlock's password, a management key, the recovery key's cells and its readback) it is swallowed
+and shows nothing, so a PIN is never shown by a shortcut, whatever the WebView would do with the
+key (`lib/firstwayin.ts` `peekKey`; measured 2026-12-10 in headless Edge: its own reveal drew
+nothing and the key reached the page unprevented before this; what WebView2's own Alt+F8 does is
+for the real window to show). Alt+F8 does nothing else anywhere; the dialog's Escape and Enter
+and the app's keys are as they were. Shown is the same input as `type="text"`
 with everything else as it is (`data-secret`, autocomplete and spellcheck off, no menu); the value
-is never copied anywhere. It opens hidden every time, and goes back to hidden by itself when the
-form is sent, when the card or the dialog closes, when the tick comes off, when the window loses
-the focus or is hidden and when the vault locks (`lib/firstwayin.ts` `peekAfter`). It belongs
+is never copied anywhere. Each row opens hidden every time, and goes back to hidden by itself when
+the form is sent, when the card or the dialog closes, when the tick comes off, when the window
+loses the focus or is hidden and when the vault locks: each such event hides each row
+(`lib/firstwayin.ts` `peekAfter`). It belongs
 wherever a new password is chosen and typed twice — these cards, and the ceremony's chosen password
 (*Turn on…*, *Change…*, an enrolled password, the switch to a YubiKey's new password, in a dialog
 or on the lock screen) — through SecretField's opt-in `peek`, so that no other secret field
@@ -3805,8 +3836,11 @@ is mostly never; *Name this YubiKey*, optional, stood above the tick until then)
 names the YubiKey by its serial, "YubiKey 12345678" (keys.go `keyName`, taken for the empty
 label the dialog sends), and *Rename…* on the Vault page gives it another, while the Vault
 page's own *Add an unlock method* keeps its name field, where a second YubiKey is told apart by
-it. After the YubiKey's radio the Tab order is the tick, *Password*, its eye, *Type it again*,
-its eye. The card holds the tick "Password with every YubiKey (recommended)", the setting's own name as
+it. After the YubiKey's radio the Tab order is the tick, *Password*, *Type it again*, then the
+dialog's foot (ruled 2026-12-10, the second hardware pass: the eyes take no Tab stop; each eye
+stood after its field until then); after the Password card's radio, *Password*, *Type it again*;
+in a ceremony's chosen password (SecretInput), the first field, the second, then what followed.
+The card holds the tick "Password with every YubiKey (recommended)", the setting's own name as
 the Vault page's row says it, on one line, **ticked as every dialog that shows the cards opens**
 (the owner's ruling, ruled 2026-12-06; it was unticked and read "Also require a password with
 every YubiKey in this vault", then "Also require a password with every YubiKey (recommended)"),
@@ -6003,7 +6037,8 @@ third argument of `Keys.BeginEnroll(kind, label, withRecoveryKey)` (the standalo
 first way in are the only `Choose` prompts, each typed twice on the page and sent once under the
 one prompt — the first way in's in two fields of the create, restore or finish-setup dialog,
 which answer the ceremony's first `Choose` prompt from there, the rest in a second field under
-the one prompt; ruled 2026-10-17), `Vault.LastExportAt() int64` (seconds, zero for *never*), and since 2026-10-18
+the one prompt; ruled 2026-10-17; each of the two fields with its own eye, out of the Tab order,
+Alt+F8 turning it from the field, ruled 2026-12-10, §6), `Vault.LastExportAt() int64` (seconds, zero for *never*), and since 2026-10-18
 `Vault.BackupStatus()` (§3). Codes this adds:
 `archive.forgotten`, `archive.delete_failed`, `archive.file_unreachable`,
 `archive.not_this_archive` (the proven mismatch: nothing removed, the page asks once more before

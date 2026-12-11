@@ -7556,3 +7556,57 @@ that only a power cut shows, one equivalent). The outside audit (Codex, gpt-6-as
 confirmed the five gaps closed and named the warning's order and the archive's close; its
 second pass found the order right and asked for the status. 45 tests in four files; the
 selection's own 44 ran 50 times each under the race detector, the warning's 30.
+
+## 2026-12-10 — From the second pass's window: an eye for each row, and a line that was false
+
+Three things the owner saw while running the second hardware pass, ruled the same day.
+
+- **The eye turns its own row.** "The eye should show the row it is clicked on." The entry
+  above ("two rows and an eye") gave the pair one state; that is replaced. Each field has its
+  own (`lib/firstwayin.ts` `PeekPair`, `peekAfter(pair, event, row)`): a press turns that row
+  and no other, and everything that hid the pair hides each row — sent, closed, the tick
+  taken off, the other card, the window's blur, the document hidden, a lock, a remount. In
+  the four dialogs with the cards, the Vault page's twice-typed prompts and the lock screen's
+  own.
+- **The eye takes no Tab stop; Alt+F8 is the keyboard's way.** "It should not be reached by
+  Tab: Tab in one field should go straight to the next." Asked whether the keyboard should
+  keep a way to it: "add the keyboard path." The eye is out of the Tab order (`tabindex -1`),
+  still answers the pointer without moving focus or caret, and stays in the accessibility
+  tree with its name and pressed state. Alt+F8 with the caret in a field turns that field's
+  eye. It is Microsoft Edge's own shortcut for its password reveal (learn.microsoft.com,
+  *Customize the password reveal button*: "a user can click the password reveal button or
+  press Alt+F8"), so it is the one a Windows user may already know. The eye's name and
+  tooltip say it — "Show password (Alt+F8)", "Hide password (Alt+F8)" — and the field carries
+  `aria-keyshortcuts`.
+- **One state, ours.** On every secret field without an eye — a PIN, an unlock's password,
+  the management key, a recovery key's cells — Alt+F8 is swallowed and shows nothing, and
+  Edge's own reveal button is hidden on every secret field (`::-ms-reveal`; no rule hid it
+  before). In headless Edge no reveal of Edge's own was drawn before or after, and a
+  synthetic Alt+F8 reached the page and did nothing; what the real WebView2 does with the key
+  cannot be shown there, and the handler is built so that the answer does not matter. It is
+  the owner's to press in the real window, in a PIN field.
+- **A creation that opened says nothing at its lock.** "At the first lock the unlock screen's
+  'Created, but it did not open on its own...' looks odd; do we really need it?" — and it
+  showed at the first lock only. A bug, not only wording: the page drops the last ceremony's
+  outcome when a status says Unlocked, but a creation's last events — the recovery key's
+  screen and the end — arrive after that status and set it again, so the first lock found
+  "created" still standing and said the vault had not opened, which it had; the next unlock
+  cleared it. Now no outcome is kept while the vault is unlocked, in either order, for a
+  creation, an import and a test of a backup alike (`lib/outcome.ts`).
+- **Do we need the line: yes, for the one case it is true.** A creation can end without the
+  vault ever opening (the core, read for this: a lock that lands before it opens, its opening
+  failing or finding the file busy). There the lock screen would otherwise show a plain
+  unlock after *Create vault* with no word that the vault exists. The line stays for that
+  case, without "on its own": **"Vault created. Unlock it with the unlock method you
+  chose."** It also shows when a lock lands while the recovery key's screen is still up, and
+  is true there too.
+- **Why the tour never saw it.** The mock sent a creation's events in the wrong order — the
+  key's event before the status — which is the one order in which the bug cannot show. It now
+  sends the core's order, and the tour runs the owner's sequence (create, close the recovery
+  key's screen, lock: no line at rest); with the fix undone by hand the tour fails.
+
+The layout of the four dialogs is unchanged to the pixel. 2,452 frontend tests. Left: the mock
+has no way to end a creation with the vault never opened, so the reworded line is held by the
+store's and the component's tests and not by a tour scene. For the owner's eye in the real
+window: Alt+F8 in a PIN field and in an unlock's password (nothing shows), the tooltip's
+wording, a screen reader on the eye, both rows hidden when another window takes the focus.

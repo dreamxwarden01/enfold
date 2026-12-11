@@ -86,8 +86,11 @@ describe("the tick's wiring (source)", () => {
     for (const f of fields) {
       expect(f).not.toMatch(/^\s*reserve$/m);
       expect(f).toMatch(/^\s*peek$/m);
-      expect(f).toMatch(/^\s*shown=\{peeking\}$/m);
     }
+    // Each field its own eye's state (ruled 2026-12-10, the second
+    // hardware pass; the pair shared one until then).
+    expect(fields[0]).toMatch(/^\s*shown=\{peeking\.first\}$/m);
+    expect(fields[1]).toMatch(/^\s*shown=\{peeking\.again\}$/m);
     expect(s.match(/\{@render pair\(/g)?.length).toBe(2);
     expect(s).toMatch(/\n  \.pair \{ display: flex; flex-direction: column; gap: var\(--s3\); \}\n/);
     expect(s).not.toMatch(/\.pair\s*\{[^}]*grid-template-columns/);

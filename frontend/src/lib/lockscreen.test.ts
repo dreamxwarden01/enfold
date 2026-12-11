@@ -41,6 +41,18 @@ describe("outcomeAfter", () => {
     expect(outcomeAfter(null, ev("create", CeremonyStep.StepRecovery, "p2"))).toBeNull();
     expect(outcomeAfter(null, ev("enroll", CeremonyStep.StepDone))).toBeNull();
   });
+  it("keeps nothing while the vault is unlocked, for every kind and whatever was kept (ruled 2026-12-10)", () => {
+    const kept = { kind: "create", archives: 0 };
+    for (const kind of ["create", "import", "verify"]) {
+      for (const step of [CeremonyStep.StepDone, CeremonyStep.StepRecovery]) {
+        expect(outcomeAfter(null, ev(kind, step, "", 2), true)).toBeNull();
+        expect(outcomeAfter(kept, ev(kind, step, "", 2), true)).toBeNull();
+        // Not unlocked, the same event is kept as before.
+        expect(outcomeAfter(null, ev(kind, step, "", 2), false)).toEqual({ kind, archives: 2 });
+      }
+    }
+    expect(outcomeAfter(kept, ev("enroll", CeremonyStep.StepDone), true)).toBeNull();
+  });
 });
 
 describe("tokenWording", () => {

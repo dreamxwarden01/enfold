@@ -10,7 +10,7 @@
 // Pure: which card is open, which fields it shows, what Continue refuses,
 // what the line under the cards says and what the dialog starts the
 // ceremony with. FirstWayIn renders from it.
-import { firstMethodCopy } from "./strings";
+import { firstMethodCopy, keyHint, keyNames } from "./strings";
 import { confirmSecretProblem, secretProblem } from "./validate";
 
 // FirstMethod is the card chosen; "" until one is.
@@ -143,25 +143,75 @@ export function begin(f: FirstForm): Begin | null {
 //
 // Wherever a new password is chosen and typed twice (these cards, and the
 // ceremony's chosen password: SecretInput's pair), a small eye inside each
-// field's right end shows what was typed. One state for the pair: pressing
-// either eye shows or hides both fields, so the two copies can be compared
-// at a glance. It opens hidden every time, and goes back to hidden by
-// itself whenever the secret might be left on screen for someone else or
-// carried into a later moment: the form sent, the card or the dialog
-// closed, the tick taken off, the window losing the focus, the vault
-// locking. Only the press itself shows it.
+// field's right end shows what was typed. EACH FIELD HAS ITS OWN STATE
+// (ruled 2026-12-10, the second hardware pass: "the eye should show the
+// row it is clicked on"; it was one state for the pair, a press on either
+// eye showing both, ruled earlier the same day): a press on a row's eye
+// turns that row and no other. Each row opens hidden every time, and goes
+// back to hidden by itself whenever the secret might be left on screen for
+// someone else or carried into a later moment: the form sent, the card or
+// the dialog closed, the tick taken off, the window losing the focus, the
+// vault locking. Every such event hides each row; only a press shows one.
 export type PeekEvent = "press" | "sent" | "closed" | "untick" | "away" | "locked";
 
-// PEEK_DEFAULT: hidden, as every pair opens.
-export const PEEK_DEFAULT = false;
+// PeekRow names a row of the pair: the first copy, and Type it again.
+export type PeekRow = "first" | "again";
 
-// peekAfter is the pair's state after an event: a press turns it over,
-// every other event hides it.
-export function peekAfter(shown: boolean, e: PeekEvent): boolean {
-  return e === "press" ? !shown : false;
+// PeekPair is the two rows' states, each shown or not.
+export interface PeekPair {
+  first: boolean;
+  again: boolean;
 }
 
-// peekName is the eye's name and its tooltip, by what a press does.
+// PEEK_DEFAULT: both rows hidden, as every pair opens.
+export const PEEK_DEFAULT: Readonly<PeekPair> = Object.freeze({ first: false, again: false });
+
+// peekAfter is the pair's state after an event: a press turns the row it
+// was made on and leaves the other as it stands; every other event hides
+// each row.
+export function peekAfter(p: PeekPair, e: PeekEvent, row: PeekRow = "first"): PeekPair {
+  if (e === "press") return { ...p, [row]: !p[row] };
+  return { first: false, again: false };
+}
+
+// PEEK_KEY is the keyboard's way to the eye (ruled 2026-12-10, the second
+// hardware pass): the eye takes no Tab stop, so Tab goes from one field
+// straight to the next, and Alt+F8 with the caret in a field turns that
+// field's eye. It is Microsoft Edge's own key for its password reveal
+// (learn.microsoft.com, microsoft-edge/web-platform/password-reveal), so a
+// hand that knows Edge finds it; Edge's own reveal is hidden on every
+// secret field (SecretField, ::-ms-reveal), so one state shows, ours. The
+// value is the ARIA form, for aria-keyshortcuts, and the words the name
+// and the tooltip say.
+export const PEEK_KEY = keyNames.peek;
+
+// KeyFacts is what peekKey reads of a keydown.
+export interface KeyFacts {
+  key: string;
+  alt: boolean;
+  ctrl: boolean;
+  shift: boolean;
+  meta: boolean;
+  composing?: boolean;
+}
+
+// peekKey says whether a keydown is Alt+F8, with no other modifier. On a
+// field with an eye it turns that row; on every other secret field (a
+// PIN, an unlock's password, a management key, the recovery key's cells
+// and their readback) it is swallowed and shows nothing: a PIN is never
+// shown by a shortcut, whatever the WebView would do with the key.
+export function peekKey(k: KeyFacts): boolean {
+  return !k.composing && k.alt && !k.ctrl && !k.shift && !k.meta && k.key === "F8";
+}
+
+// peekKeyOf is peekKey of a keyboard event, as every secret field's
+// keydown asks it.
+export function peekKeyOf(e: Pick<KeyboardEvent, "key" | "altKey" | "ctrlKey" | "shiftKey" | "metaKey" | "isComposing">): boolean {
+  return peekKey({ key: e.key, alt: e.altKey, ctrl: e.ctrlKey, shift: e.shiftKey, meta: e.metaKey, composing: e.isComposing });
+}
+
+// peekName is a row's eye's name and its tooltip, by what a press on it
+// does to its own row, with the key that does the same from the field.
 export function peekName(shown: boolean): string {
-  return shown ? firstMethodCopy.hidePassword : firstMethodCopy.showPassword;
+  return keyHint(shown ? firstMethodCopy.hidePassword : firstMethodCopy.showPassword, PEEK_KEY);
 }

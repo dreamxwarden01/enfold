@@ -50,6 +50,14 @@
 // window, which let the ticked dialog scroll by 51 px with the YubiKey's
 // name field above the tick; then the name field left the cards, and the
 // dialog fits again: "it may scroll; of course not scrolling is better").
+// Opened once more, the pair opens masked with both eyes out of the Tab
+// order, and a real press on the first row's eye shows that row alone
+// (ruled 2026-12-10, the second hardware pass).
+//
+// Then the owner's sequence (ruled 2026-12-10, the line after a creation):
+// from the first run it creates a vault, closes the recovery key's screen,
+// locks with Ctrl+L, and exits with 1 unless the lock screen at rest draws
+// no bar at all; the mock sends a creation's end in the core's order.
 //
 // Usage, after npm run build in frontend/ (the mock serves frontend/dist):
 //
@@ -102,7 +110,7 @@ const copy = (key) => {
 };
 const TIP = { name: copy("passwordInfoName"), text: copy("passwordInfo") };
 // The first unlock method's password tick, as strings.ts words it.
-const PW = { createVault: copy("createVault"), entangleHint: copy("entangleHint"), entangleOff: copy("entangleOff") };
+const PW = { createVault: copy("createVault"), entangleHint: copy("entangleHint"), entangleOff: copy("entangleOff"), createPrimary: copy("createPrimary") };
 // The least the ticked Create a vault keeps to spare at the window's first
 // size, as this tour measured it once the name field left the cards
 // (ruled 2026-12-10); from 2026-12-06 to the pair's two rows it was 16.
@@ -522,6 +530,77 @@ try {
       if (fu.sh > fu.ch) problems.push(`create: the dialog scrolls with the tick off (${fu.sh} in ${fu.ch})`);
       if (fu.hint !== 1) problems.push(`create: the unticked line takes ${fu.hint} lines, not 1`);
     }
+    // Each eye turns its own row and takes no Tab stop (ruled 2026-12-10,
+    // the second hardware pass: one state for the pair, and the eye a Tab
+    // stop after its field, until then). Pressed by a real mouse on the
+    // first row's eye: that row shows, the second stays masked, the focus
+    // stays where it was; both eyes carry tabindex -1.
+    await openCreate();
+    const h2 = await p.measure(".dialog .mcard:first-child .mhead");
+    await p.click(h2.css.x + 24, h2.css.y + h2.css.height / 2);
+    await sleep(600);
+    const rows = async () => p.ev(`[...document.querySelectorAll(".dialog .pair input")].map((i) => i.type + "/" + (i.parentElement.querySelector(".peek") || {}).getAttribute?.("aria-pressed") + "/" + (i.parentElement.querySelector(".peek") || {}).getAttribute?.("tabindex"))`);
+    r.eyesAtRest = await rows();
+    const e1 = await p.measure(".dialog .pair .field:first-child .peek");
+    await p.click(e1.css.x + e1.css.width / 2, e1.css.y + e1.css.height / 2);
+    await sleep(300);
+    r.eyesAfterFirst = await rows();
+    await p.screenshot(path.join(OUT, `create-eye-first-row-light.png`));
+    if (JSON.stringify(r.eyesAtRest) !== JSON.stringify(["password/false/-1", "password/false/-1"])) problems.push(`create: the pair does not open masked with both eyes out of the Tab order (${JSON.stringify(r.eyesAtRest)})`);
+    if (JSON.stringify(r.eyesAfterFirst) !== JSON.stringify(["text/true/-1", "password/false/-1"])) problems.push(`create: the first row's eye did not turn its own row alone (${JSON.stringify(r.eyesAfterFirst)})`);
+    await p.key("Escape", "Escape", 27);
+    await sleep(400);
+  }
+
+  // The line after a creation (ruled 2026-12-10, from the owner's window):
+  // the sequence the owner ran. From the first run, create a vault with a
+  // password, close the recovery key's screen, lock: the lock screen at
+  // rest draws no outcome bar, since the creation opened the vault and no
+  // outcome is kept while it is open. Meaningful only because the mock
+  // sends the creation's events in the core's order (server.py
+  // create_vault: the Unlocked status, then the recovery key's event and
+  // its final repeat, as internal/app keys.go and ceremony.go send them);
+  // in the mock's old order the store dropped the line by itself.
+  {
+    const r = (tour.afterCreate = {});
+    await mock.state({ vault: { state: "none" } });
+    await p.goto(mock.url, { waitFor: "button.btn.accent.wide" });
+    await sleep(300);
+    for (let i = 0; i < 60 && (await p.ev(`!!document.querySelector(".dialog")`)); i++) await sleep(50);
+    await p.ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(PW.createVault)}).click()`);
+    await p.waitFor(".dialog .mcard");
+    await sleep(400);
+    const hd = await p.measure(".dialog .mcard:nth-child(2) .mhead");
+    await p.click(hd.css.x + 24, hd.css.y + hd.css.height / 2);
+    await sleep(600);
+    for (const sel of [".dialog .pair .field:nth-child(1) input", ".dialog .pair .field:nth-child(2) input"]) {
+      const f = await p.measure(sel);
+      await p.click(f.css.x + 12, f.css.y + f.css.height / 2);
+      await p.type("tour password 1");
+    }
+    await p.ev(`[...document.querySelectorAll(".dialog button")].find((b) => b.textContent.trim() === ${JSON.stringify(PW.createPrimary)}).click()`);
+    for (let i = 0; i < 100 && !(await p.ev(`!!document.querySelector(".dialog .btn.played")`)); i++) await sleep(100);
+    r.revealed = await p.ev(`!!document.querySelector(".dialog .btn.played")`);
+    await sleep(600);
+    // The band's button: its first press plays it to Done, the second closes.
+    for (let i = 0; i < 4 && (await p.ev(`!!document.querySelector(".dialog .btn.played")`)); i++) {
+      const b = await p.measure(".dialog .btn.played");
+      await p.click(b.css.x + b.css.width / 2, b.css.y + b.css.height / 2);
+      await sleep(1200);
+    }
+    r.closed = !(await p.ev(`!!document.querySelector(".dialog")`));
+    r.unlockedBefore = await p.ev(`!document.querySelector(".unlock")`);
+    await p.key("l", "KeyL", 76, 2); // Ctrl+L, Lock now
+    for (let i = 0; i < 40 && !(await p.ev(`!!document.querySelector(".unlock .lead")`)); i++) await sleep(100);
+    await sleep(800);
+    r.lead = await p.ev(`(document.querySelector(".unlock .lead h2") || {}).textContent || null`);
+    r.bars = await p.ev(`[...document.querySelectorAll(".unlock .bar")].filter((b) => b.offsetParent).map((b) => b.className.replace(/svelte-\\w+/g, "").trim() + ": " + b.textContent.trim())`);
+    await p.screenshot(path.join(OUT, `locked-after-create-light.png`));
+    if (!r.revealed) problems.push("after a creation: the recovery key's screen never came");
+    if (!r.closed) problems.push("after a creation: the recovery key's screen did not close");
+    if (!r.unlockedBefore) problems.push("after a creation: the vault was not open once the recovery key's screen closed");
+    if (!r.lead) problems.push("after a creation: Ctrl+L did not bring the lock screen at rest");
+    if (r.bars.length) problems.push(`after a creation and a lock: the lock screen at rest draws ${JSON.stringify(r.bars)}, not nothing`);
   }
 } catch (e) {
   problems.push(String((e && e.stack) || e) + (e && e.cause ? ` (cause: ${String(e.cause.code || e.cause.message || e.cause)})` : ""));

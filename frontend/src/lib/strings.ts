@@ -1708,6 +1708,10 @@ export const keyNames = {
   details: "Alt+Enter",
   filter: "Ctrl+F",
   lockNow: "Ctrl+L",
+  // The eye of a new password's field, from the field itself (ruled
+  // 2026-12-10: the eye takes no Tab stop; Alt+F8 is Microsoft Edge's own
+  // key for its password reveal). Said in the eye's name and tooltip.
+  peek: "Alt+F8",
   previewPane: "Alt+P",
   cut: "Ctrl+X",
   copy: "Ctrl+C",
@@ -2631,7 +2635,13 @@ export const lockCopy = {
   testPicker: "Test that a backup opens",
   createPrimary: "Create vault",
   rebuildPrimary: "Rebuild vault",
-  created: "Created, but it did not open on its own. Unlock it with the unlock method you chose.",
+  // The lock screen at rest after a creation that ended with the vault never
+  // opened: a lock that landed before the vault opened, or its opening
+  // failing (internal/app keys.go:2909-2913, 2952-2969). Ruled 2026-12-10: it
+  // read "Created, but it did not open on its own. ..." and stood at the
+  // first lock after a creation that had opened; no outcome is kept while
+  // the vault is unlocked now (lib/outcome outcomeAfter).
+  created: "Vault created. Unlock it with the unlock method you chose.",
   createTitle: "Create a vault",
   rebuildTitle: "Rebuild the vault",
   keptInLabel: "Kept in",
@@ -2738,8 +2748,11 @@ export const firstMethodCopy = {
   passwordField: "Password",
   again: "Type it again",
   // The eye inside a new password's field (ruled 2026-12-10, in the real
-  // window): its name, and its tooltip, by what a press does. Pressed,
-  // both fields of the pair show what was typed.
+  // window): its name, and its tooltip, by what a press does to its own
+  // row, each with the key, "Show password (Alt+F8)" (lib/firstwayin
+  // peekName; ruled 2026-12-10, the second hardware pass: each eye turns
+  // its own row, and Alt+F8 is the keyboard's way; a press showed both
+  // fields until then).
   showPassword: "Show password",
   hidePassword: "Hide password",
   // The radio group's refusal when Continue is pressed with no card chosen.

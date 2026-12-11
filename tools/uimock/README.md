@@ -52,7 +52,17 @@ the two password fields stand on two rows, each the card's full width, 12 apart,
 above the fold, each with its 24 x 24 eye 4 px inside its right end (ruled 2026-12-10, in the
 real window; with the name field above the tick the ticked dialog scrolled by 51 px, and from
 2026-12-06, the fields side by side, it fitted with 16 px to spare). It writes `create-ticked-light.png` and `create-unticked-light.png`, and the
-`password` entry of `tour.json`.
+`password` entry of `tour.json`. Opened once more, the pair must open masked with both eyes out of
+the Tab order (`tabindex="-1"`), and a real press on the first row's eye must show that row alone
+(ruled 2026-12-10, the second hardware pass: each eye turns its own row and takes no Tab stop;
+`create-eye-first-row-light.png`).
+
+Then the sequence the owner ran (ruled 2026-12-10, the line after a creation): from the first
+run it creates a vault with a password, closes the recovery key's screen with real presses on its
+button, locks with Ctrl+L, and fails unless the vault was open once the screen closed and the lock
+screen at rest draws no bar at all (`locked-after-create-light.png`, the `afterCreate` entry of
+`tour.json`). It means something only because `server.py` sends a creation's end in the core's
+order: the Unlocked status before the recovery key's events, as keys.go and ceremony.go send them.
 
 A copy of `cdp.mjs` outside the repository, such as the one each of the workflow's agents keeps
 in its own folder, cannot tell where the repository is. Pass `--repo <root>` to a copied

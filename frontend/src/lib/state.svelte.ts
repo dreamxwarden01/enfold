@@ -352,7 +352,9 @@ class Store {
   fresh = $state<ReadonlySet<string>>(new Set());
   // The last ceremony that ended with something to say on the lock screen
   // (an import, a check of a backup, a create): it outlives the ceremony
-  // object, which the reveal dismisses.
+  // object, which the reveal dismisses. Never kept while the vault is
+  // unlocked (ruled 2026-12-10): dropped at the Unlocked transition and
+  // refused for every event that lands while it stands.
   outcome = $state<Outcome | null>(null);
   // The way in the running ceremony took — token | password | recovery:
   // the lock screen's wording follows it for the rest of the ceremony,
@@ -1330,7 +1332,9 @@ class Store {
   }
 
   private noteOutcome(c: CeremonyState): void {
-    this.outcome = outcomeAfter(this.outcome, c);
+    // Nothing is kept while the vault is open, in either order of the
+    // status and the events (lib/outcome outcomeAfter; ruled 2026-12-10).
+    this.outcome = outcomeAfter(this.outcome, c, this.unlocked);
     this.unlockMethod = methodAfter(this.unlockMethod, c);
     this.ceremonyPassed = passedAfter(this.ceremonyPassed, c);
   }

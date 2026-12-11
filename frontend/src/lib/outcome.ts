@@ -15,9 +15,16 @@ export function opening(c: CeremonyState): boolean {
 }
 
 // outcomeAfter is the outcome to show after event c, given the one shown
-// before it.
-export function outcomeAfter(prev: Outcome | null, c: CeremonyState): Outcome | null {
-  if (opening(c)) return null;
+// before it. unlocked is whether the vault is open as the event lands:
+// then nothing is kept, whatever the event (ruled 2026-12-10, from the
+// owner's window). A creation's recovery key and its final event arrive
+// after the status that says Unlocked (internal/app keys.go:2976, then
+// keys.go:2918 and ceremony.go:404), so the drop at the Unlocked
+// transition alone let "Created" stand for the first lock of a vault that
+// had opened; the line is for a vault that is not open, and only a vault
+// never opened can be.
+export function outcomeAfter(prev: Outcome | null, c: CeremonyState, unlocked = false): Outcome | null {
+  if (unlocked || opening(c)) return null;
   const final = c.step === CeremonyStep.StepDone || (c.step === CeremonyStep.StepRecovery && !c.promptId);
   if (final && (c.kind === "import" || c.kind === "verify" || c.kind === "create")) {
     return { kind: c.kind, archives: c.archives };

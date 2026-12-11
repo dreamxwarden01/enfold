@@ -6,7 +6,7 @@
   // one field says it the same way in each.
   import { tick } from "svelte";
   import { fade } from "svelte/transition";
-  import { peekName } from "../lib/firstwayin";
+  import { PEEK_KEY, peekKeyOf, peekName } from "../lib/firstwayin";
   import { FAST, GAP, delay, motion } from "../lib/motion";
   import { tip } from "../lib/tip";
 
@@ -32,9 +32,11 @@
     // peek: the eye at the field's right end, for a new password typed
     // twice (ruled 2026-12-10, in the real window). Opt-in, so that no
     // other secret field changes: a PIN, a management key, an unlock's
-    // password and the recovery key's cells have none. The state is the
-    // pair's, held by the form (lib/firstwayin peekAfter): shown is what it
-    // is, onpeek the press, which turns both fields of the pair over.
+    // password and the recovery key's cells have none. The state is this
+    // row's own, held by the form (lib/firstwayin peekAfter; ruled
+    // 2026-12-10, the second hardware pass: each eye turns its own row):
+    // shown is what it is, onpeek the press or Alt+F8, which turns this
+    // field and no other.
     peek?: boolean;
     shown?: boolean;
     onpeek?: () => void;
@@ -70,12 +72,24 @@
   // The eye's press keeps the caret where it was (ruled 2026-12-10): the
   // button takes no focus from a mouse (mousedown, below), and the field's
   // type changing from password to text is not let move the caret or the
-  // selection either, so typing goes on where it stopped.
+  // selection either, so typing goes on where it stopped. Alt+F8 in the
+  // field runs the same turn.
   async function press() {
     const held = el && document.activeElement === el ? [el.selectionStart, el.selectionEnd] : null;
     onpeek?.();
     await tick();
     if (held && el && held[0] !== null && held[1] !== null) el.setSelectionRange(held[0], held[1]);
+  }
+
+  // Alt+F8 (ruled 2026-12-10, the second hardware pass) is ours on every
+  // secret field: with an eye it turns this row, as a press does; without
+  // one (a PIN, an unlock's password, a management key) it is swallowed
+  // and shows nothing, so the WebView's own reveal is never reached by it.
+  // A held key's repeats are swallowed too and turn nothing.
+  function key(e: KeyboardEvent) {
+    if (!peekKeyOf(e)) return;
+    e.preventDefault();
+    if (peek && !e.repeat) void press();
   }
 </script>
 
@@ -105,18 +119,24 @@
     aria-label={label}
     aria-invalid={invalid}
     aria-describedby={[rule ? `${id}-rule` : "", said ? `${id}-said` : ""].filter(Boolean).join(" ") || undefined}
+    aria-keyshortcuts={peek ? PEEK_KEY : undefined}
     onblur={(e) => onblur?.(e)}
     oninput={() => oninput?.()}
+    onkeydown={key}
   />
 {/snippet}
 {#if peek}
   <!-- The eye (ruled 2026-12-10, in the real window): a real toggle button
-       inside the field's right end, reached by Tab after its field, named
-       by what a press does, with the app's own tooltip; the mouse's press
-       never takes the focus from the field. -->
+       inside the field's right end, named by what a press does to its own
+       row with the key that does the same, with the app's own tooltip; the
+       mouse's press never takes the focus from the field. No Tab stop
+       (ruled 2026-12-10, the second hardware pass: Tab goes from one field
+       straight to the next; it was reached by Tab after its field until
+       then): the keyboard's way is Alt+F8 in the field, and the button
+       stays in the accessibility tree with its name and its pressed state. -->
   <span class="peekbox">
     {@render field()}
-    <button type="button" class="peek" aria-pressed={shown} aria-label={peekName(shown)} use:tip={peekName(shown)} onmousedown={(e) => e.preventDefault()} onclick={press}><svg class="i" aria-hidden="true"><use href={shown ? "#i-peek-off" : "#i-peek"} /></svg></button>
+    <button type="button" class="peek" tabindex="-1" aria-pressed={shown} aria-label={peekName(shown)} use:tip={peekName(shown)} onmousedown={(e) => e.preventDefault()} onclick={press}><svg class="i" aria-hidden="true"><use href={shown ? "#i-peek-off" : "#i-peek"} /></svg></button>
   </span>
 {:else}
   {@render field()}
@@ -142,6 +162,11 @@
   .fieldline > :global(*) { grid-area: 1 / 1; margin-top: 0; }
   .hint.attention { color: var(--attention); }
   .hint.danger { color: var(--danger); font-weight: 600; }
+  /* Edge's own reveal button is hidden on every secret field (ruled
+     2026-12-10, the second hardware pass): the eye, where there is one, is
+     the one state, and a PIN or an unlock's password shows by no button
+     at all. */
+  .input.secret::-ms-reveal { display: none; }
   /* The eye (ruled 2026-12-10): a 16 px glyph in a 24 x 24 target, 4 px
      inside the 32 px field's right end and centred on its height; the
      field's right padding keeps that room and 4 more, so typed text never

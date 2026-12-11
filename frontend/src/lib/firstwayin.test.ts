@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { ENTANGLE_DEFAULT, PEEK_DEFAULT, asksPassword, begin, keepsPassword, nextLine, peekAfter, peekName, problems, refuses, shown, tickHint } from "./firstwayin";
+import { ENTANGLE_DEFAULT, PEEK_DEFAULT, PEEK_KEY, asksPassword, begin, keepsPassword, nextLine, peekAfter, peekKey, peekKeyOf, peekName, problems, refuses, shown, tickHint } from "./firstwayin";
 import type { FirstForm } from "./firstwayin";
-import { firstMethodCopy, lockCopy, vaultCopy } from "./strings";
+import { firstMethodCopy, keyHint, keyNames, lockCopy, vaultCopy } from "./strings";
 import { CONFIRM_SECRET, PASSWORD_RULE, REQUIRED } from "./validate";
 
 // The first unlock method's cards (APP.md §6, ruled 2026-10-17): which card
@@ -205,27 +205,53 @@ describe("the next line's shape", () => {
   });
 });
 
-// The eye of a new password's pair (ruled 2026-12-10, in the real window):
-// hidden as every pair opens, turned over by a press, and hidden again by
-// everything else that happens to the pair.
-describe("the pair's eye", () => {
-  it("opens hidden", () => {
-    expect(PEEK_DEFAULT).toBe(false);
+// The eyes of a new password's pair (ruled 2026-12-10, in the real window;
+// each row its own state, ruled 2026-12-10 in the second hardware pass,
+// where one state for the pair stood until then): both hidden as every
+// pair opens, a press turning its own row alone, and each row hidden
+// again by everything else that happens to the pair.
+describe("the pair's eyes", () => {
+  const both = (first: boolean, again: boolean) => ({ first, again });
+  it("opens with both rows hidden", () => {
+    expect(PEEK_DEFAULT).toEqual(both(false, false));
+    expect(Object.isFrozen(PEEK_DEFAULT)).toBe(true);
   });
-  it("is turned over by a press, either way", () => {
-    expect(peekAfter(false, "press")).toBe(true);
-    expect(peekAfter(true, "press")).toBe(false);
+  it("turns the row pressed, either way, and never the other", () => {
+    expect(peekAfter(both(false, false), "press", "first")).toEqual(both(true, false));
+    expect(peekAfter(both(false, false), "press", "again")).toEqual(both(false, true));
+    expect(peekAfter(both(true, false), "press", "again")).toEqual(both(true, true));
+    expect(peekAfter(both(true, true), "press", "first")).toEqual(both(false, true));
+    expect(peekAfter(both(false, true), "press", "again")).toEqual(both(false, false));
+    // The state given is not changed in place.
+    const p = both(false, false);
+    peekAfter(p, "press", "first");
+    expect(p).toEqual(both(false, false));
   });
-  it("goes back to hidden by itself on every other event, and stays hidden", () => {
+  it("hides each row by itself on every other event, and keeps both hidden", () => {
     for (const e of ["sent", "closed", "untick", "away", "locked"] as const) {
-      expect(peekAfter(true, e)).toBe(false);
-      expect(peekAfter(false, e)).toBe(false);
+      for (const p of [both(true, true), both(true, false), both(false, true), both(false, false)]) {
+        expect(peekAfter(p, e)).toEqual(both(false, false));
+        expect(peekAfter(p, e, "again")).toEqual(both(false, false));
+      }
     }
   });
-  it("is named by what a press does, from strings.ts", () => {
-    expect(peekName(false)).toBe(firstMethodCopy.showPassword);
-    expect(peekName(true)).toBe(firstMethodCopy.hidePassword);
-    expect(firstMethodCopy.showPassword).toBe("Show password");
-    expect(firstMethodCopy.hidePassword).toBe("Hide password");
+  it("is named by what a press does to its own row, with the key, from strings.ts", () => {
+    expect(peekName(false)).toBe(keyHint(firstMethodCopy.showPassword, keyNames.peek));
+    expect(peekName(true)).toBe(keyHint(firstMethodCopy.hidePassword, keyNames.peek));
+    expect(peekName(false)).toBe("Show password (Alt+F8)");
+    expect(peekName(true)).toBe("Hide password (Alt+F8)");
+    expect(PEEK_KEY).toBe("Alt+F8");
+  });
+  it("takes Alt+F8 alone as the eye's key: no other modifier, no other key, not while composing", () => {
+    const k = (over: Partial<Parameters<typeof peekKey>[0]> = {}) => ({ key: "F8", alt: true, ctrl: false, shift: false, meta: false, ...over });
+    expect(peekKey(k())).toBe(true);
+    expect(peekKey(k({ alt: false }))).toBe(false);
+    expect(peekKey(k({ ctrl: true }))).toBe(false);
+    expect(peekKey(k({ shift: true }))).toBe(false);
+    expect(peekKey(k({ meta: true }))).toBe(false);
+    expect(peekKey(k({ composing: true }))).toBe(false);
+    for (const key of ["F7", "F9", "f", "Enter", "Escape", "Alt"]) expect(peekKey(k({ key }))).toBe(false);
+    expect(peekKeyOf({ key: "F8", altKey: true, ctrlKey: false, shiftKey: false, metaKey: false, isComposing: false })).toBe(true);
+    expect(peekKeyOf({ key: "F8", altKey: false, ctrlKey: false, shiftKey: false, metaKey: false, isComposing: false })).toBe(false);
   });
 });

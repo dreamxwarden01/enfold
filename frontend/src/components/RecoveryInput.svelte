@@ -16,6 +16,7 @@
   import { motion } from "../lib/motion";
   import { store } from "../lib/state.svelte";
   import { ceremonyCopy } from "../lib/strings";
+  import { peekKeyOf } from "../lib/firstwayin";
   import { nextMark } from "../lib/forms";
   import { RECOVERY_GROUPS, RECOVERY_GROUP_LEN, RECOVERY_SEPARATORS, recoveryGroupMarks, recoveryGroupProblem } from "../lib/validate";
 
@@ -133,6 +134,13 @@
   }
 
   function key(i: number, e: KeyboardEvent) {
+    // Alt+F8, the eye's key on a new password's field, is swallowed on
+    // every other secret field and shows nothing (ruled 2026-12-10, the
+    // second hardware pass; lib/firstwayin peekKey).
+    if (peekKeyOf(e)) {
+      e.preventDefault();
+      return;
+    }
     if (e.key === "Backspace" && groups[i] === "" && i > 0) {
       // An empty cell: the previous one, at its end.
       e.preventDefault();

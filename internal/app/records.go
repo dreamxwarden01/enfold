@@ -179,7 +179,9 @@ func (c *Core) refuseIfForgottenLocked(id string) *Error {
 // must be closed first, and no operation and no preview reader may be live
 // against it (APP.md §13). Caller holds the state mutex.
 func (c *Core) busyForRecordLocked(aid [16]byte) *Error {
-	if oa := c.archives[aid]; oa != nil {
+	if c.archives[aid] != nil || c.going[aid] != nil {
+		// Open, or being let go with its file and its path still held (an
+		// archive's close off the mutex, ruled 2026-12-10).
 		return coded(CodeArchiveBusy)
 	}
 	if c.deleting[aid] {

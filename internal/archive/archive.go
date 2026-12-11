@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"sort"
 	"sync"
+	"sync/atomic"
 
 	"github.com/dreamxwarden01/enfold/internal/compress"
 	"github.com/dreamxwarden01/enfold/internal/format"
@@ -56,6 +57,10 @@ type Archive struct {
 	tx     *Tx
 	broken error
 	closed bool
+	// readsStopped is StopReads: set once, read without a.mu by every
+	// Reader's Read and Seek and under it by OpenReader. Nothing else of the
+	// handle looks at it.
+	readsStopped atomic.Bool
 
 	wPlain   *compress.Writer
 	wDict    *compress.Writer
@@ -877,15 +882,53 @@ func (a *Archive) Close() error {
 	return a.teardown()
 }
 
+// StopReads is the half of a close that cannot wait at all: from now on every
+// Reader's next Read or Seek, and every OpenReader, fail with ErrClosed. It
+// takes no lock and waits for nothing; a call in flight finishes its own
+// work. Commit, Abort and the handle's other calls are untouched, and Close
+// is still what ends the Readers, zeroes the keys and lets the file go (an
+// archive's close off the mutex, ruled 2026-12-10).
+func (a *Archive) StopReads() { a.readsStopped.Store(true) }
+
 // DropReaders kills every open Reader — the same kill Close performs, so
 // their next Read or Seek fails with ErrClosed and what they had decrypted
 // is zeroed — without closing the handle. It is the first half of a close
 // that must not wait: the caller ends the bodies now and closes the handle
 // once whatever else holds it has let go (APP.md §2.3, Close archive). A
 // killed Reader still owns its extent until its own Close, as any other.
+// It takes a.mu and waits for each Reader's call in flight, so a caller that
+// may not wait at all cuts the Readers with StopReads instead, which waits
+// for none.
 func (a *Archive) DropReaders() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.killReaders()
+}
+
+// killHook is a test's stand-in for the moment between a close taking a.mu
+// and its first kill: nil in every build but a test's. Atomic, as readHook.
+var killHook atomic.Pointer[func(a *Archive)]
+
+// SetKillHook installs f for a test, in this package or another: it is called
+// by Close and DropReaders with a.mu held, before the first Reader is killed,
+// so that a test can see what the Readers answer with no kill made yet — the
+// cut alone (StopReads), not a kill that reached them first. It returns a
+// function that puts the previous hook back. Never called outside tests.
+func SetKillHook(f func(a *Archive)) (restore func()) {
+	var p *func(a *Archive)
+	if f != nil {
+		p = &f
+	}
+	prev := killHook.Swap(p)
+	return func() { killHook.Store(prev) }
+}
+
+// killReaders kills every open Reader, the kill Close and DropReaders share.
+// Caller holds a.mu.
+func (a *Archive) killReaders() {
+	if h := killHook.Load(); h != nil {
+		(*h)(a)
+	}
 	for r := range a.readers {
 		r.kill()
 	}
@@ -898,9 +941,7 @@ func (a *Archive) teardown() error {
 		a.tx.done = true
 		a.tx = nil
 	}
-	for r := range a.readers {
-		r.kill()
-	}
+	a.killReaders()
 	clear(a.readers)
 	clear(a.held)
 	if a.wPlain != nil {

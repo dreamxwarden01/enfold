@@ -124,6 +124,13 @@ type Core struct {
 	seams seams
 
 	archives map[[16]byte]*openArchive
+	// going are the handles cut and taken out of archives while something
+	// still read them, not yet closed (archives.go closeOrDetachLocked,
+	// letGo): their file and their path claim are held until they are. At
+	// most one per archive, since an opener waits for it before it reserves;
+	// the exit waits for them within its budget (shutdown.go awaitGoing). An
+	// archive's close off the mutex, ruled 2026-12-10.
+	going map[[16]byte]*openArchive
 	// opening are the archives being opened right now — by openArchiveFor,
 	// and by OpenPath across the write that moves last_path: a second
 	// opener waits on the reservation and joins the handle, so that the
@@ -190,7 +197,7 @@ func New(d Deps) (*Core, error) {
 	if d.DataDir == "" {
 		return nil, fmt.Errorf("app: DataDir is required")
 	}
-	c := &Core{deps: d, archives: map[[16]byte]*openArchive{}, opening: map[[16]byte]*opening{}, ops: map[string]*op{}, owed: map[[16]byte]owedReceipt{}}
+	c := &Core{deps: d, archives: map[[16]byte]*openArchive{}, going: map[[16]byte]*openArchive{}, opening: map[[16]byte]*opening{}, ops: map[string]*op{}, owed: map[[16]byte]owedReceipt{}}
 	c.reclaim = reclaimRule{floor: reclaimFloor, share: reclaimShare, budget: reclaimBudget, cheap: reclaimCheap}
 	c.lockWait = lockCloseBudget
 	c.names = newNameCollator()

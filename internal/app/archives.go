@@ -39,7 +39,10 @@ type openArchive struct {
 	byID    map[[16]byte]int
 	dirByID map[[16]byte]int
 	seq     uint64
-	state   string // open | compacting | needs_reopen
+	// state is open | compacting | needs_reopen | closing | closed:
+	// closing is the kill switch's from its first hold to the close, and a
+	// detached handle's (Core.going) until letGo closes it.
+	state   string
 	token   string
 	readers int
 	// What holds the handle open (APP.md §2.3, ruled 2026-09-10). mounted is
@@ -52,10 +55,16 @@ type openArchive struct {
 	// closed at once: there is no clock to wait for.
 	mounted bool
 	claims  int
-	// gone is closed when the handle is closed (closeArchiveLocked). A
-	// caller that finds the handle closing — the kill switch has it — waits
-	// on it and then opens afresh: nobody takes over a handle that is going.
+	// gone is closed once, when the handle is really closed: by
+	// closeArchiveLocked for a handle in the archives, by letGo for one that
+	// was detached (Core.going). A caller that finds the handle closing — the
+	// kill switch has it, or it is being let go — waits on it and then opens
+	// afresh: nobody takes over a handle that is going.
 	gone chan struct{}
+	// left: the exit's wait gave up on this detached handle, whose reader
+	// had not returned within the budget, and no later ResolveForShutdown
+	// waits for it again (shutdown.go awaitGoing).
+	left bool
 	// The handle's figures, cached at every snapshot so that nothing under
 	// the state mutex takes the archive's own mutex (a running hash holds
 	// it for the whole read). records counts live files and directories
@@ -535,6 +544,20 @@ func (c *Core) openPathFor(aid [16]byte, path string) (OpenPathResult, *Error) {
 			c.mu.Unlock()
 			return OpenPathResult{}, coded(CodeArchiveBusy)
 		}
+		if g := c.going[aid]; g != nil {
+			// A handle of this archive is still being let go, holding its
+			// file and its path claim: waited for before the reservation and
+			// before Locate moves last_path, and then the whole question is
+			// asked again (an archive's close off the mutex, ruled
+			// 2026-12-10).
+			gone := g.gone
+			c.mu.Unlock()
+			<-gone
+			if c.seams.redeciding != nil {
+				c.seams.redeciding() // a test, between the wait and the next turn
+			}
+			continue
+		}
 		// Nothing holds this archive, and from here nothing else may start
 		// opening it without waiting: the reservation stands across the
 		// move of last_path, so no open reads the path this call is
@@ -669,6 +692,12 @@ type seams struct {
 	// converted and before the hold that stores them, so a test can lock in
 	// between (the selection's races, member 3).
 	converted func()
+	// takingView runs at a commit's end before its view is taken from the
+	// archive (takeView) and before Verify reads the file's figures
+	// (verifiedFigures), with the handle's turn held and the state mutex
+	// free: site is publish, abort, reclaimCommitted, reclaimFailed, rotate
+	// or verify (an archive's close off the mutex, ruled 2026-12-10, part 2).
+	takingView func(oa *openArchive, site string)
 }
 
 // fail is failAt's answer for point, nil when no test set the seam.
@@ -795,6 +824,16 @@ func (c *Core) openArchiveFor(id string, mounted bool) (ArchiveStat, *Error) {
 		// (APP.md §13).
 		c.mu.Unlock()
 		return ArchiveStat{}, coded(CodeArchiveForgotten)
+	}
+	if g := c.going[aid]; g != nil {
+		// A handle of this archive is still being let go: its file and its
+		// path claim are held until it is. Waited for, as one the kill switch
+		// has, and then the whole question is asked again (an archive's close
+		// off the mutex, ruled 2026-12-10).
+		gone := g.gone
+		c.mu.Unlock()
+		<-gone
+		return c.openArchiveFor(id, mounted)
 	}
 	// The reservation: from here until the handle is installed or the open
 	// has failed, a second opener of this archive waits rather than opening
@@ -966,12 +1005,55 @@ func newToken() string {
 	return hex.EncodeToString(b[:])
 }
 
+// committedView is the committed state as the archive has it: both record
+// tables and the three figures. It is taken from the archive with the
+// handle's turn held (or by the opener, before anyone else has the handle)
+// and the state mutex free, and installed under the state mutex, so that no
+// hold of the state mutex takes the archive's own, which a goroutine holding
+// no lock of the core can hold across a read in flight (an archive's close
+// off the mutex, ruled 2026-12-10). With the turn held no commit lands
+// between the taking and the installing, and a Reader opening or closing
+// meanwhile changes neither the index nor the free map.
+type committedView struct {
+	files []archive.FileInfo
+	dirs  []archive.DirInfo
+	size  uint64
+	count int
+	free  uint64
+}
+
+// takeView takes the committed view from the archive at a commit's end. The
+// caller holds opMu and does not hold the state mutex; site names the end
+// for the takingView seam, which runs first, so that a test can hold the
+// archive's own mutex between the end's last archive call and its view and
+// see that the state mutex is still free (the second review of an
+// archive's close off the mutex, ruled 2026-12-10).
+func (c *Core) takeView(oa *openArchive, site string) committedView {
+	if c.seams.takingView != nil {
+		c.seams.takingView(oa, site) // a test, before the archive is asked
+	}
+	return viewOf(oa.a)
+}
+
+// viewOf is the committed view as the archive has it: Files, Dirs, Stat.
+func viewOf(a *archive.Archive) committedView {
+	v := committedView{files: a.Files(), dirs: a.Dirs()}
+	v.size, v.count, v.free = a.Stat()
+	return v
+}
+
 // refreshSnapshot re-takes the committed view — both record tables, since
-// the index is a tree — after every commit (APP.md §2.3). Caller holds opMu
-// or is the opener.
-func (oa *openArchive) refreshSnapshot() {
-	oa.snap = oa.a.Files()
-	oa.dirSnap = oa.a.Dirs()
+// the index is a tree — and installs it. Only the opener calls it, before
+// the handle is installed and with no seam; every commit's end takes the
+// view before the state mutex (takeView) and installs it under it (setView).
+func (oa *openArchive) refreshSnapshot() { oa.setView(viewOf(oa.a)) }
+
+// setView installs a committed view taken by takeView (APP.md §2.3). It
+// makes no archive call. Caller holds the state mutex and opMu, or is the
+// opener.
+func (oa *openArchive) setView(v committedView) {
+	oa.snap = v.files
+	oa.dirSnap = v.dirs
 	oa.byID = make(map[[16]byte]int, len(oa.snap))
 	for i := range oa.snap {
 		oa.byID[oa.snap[i].ID] = i
@@ -980,7 +1062,7 @@ func (oa *openArchive) refreshSnapshot() {
 	for i := range oa.dirSnap {
 		oa.dirByID[oa.dirSnap[i].ID] = i
 	}
-	oa.size, oa.files, oa.free = oa.a.Stat()
+	oa.size, oa.files, oa.free = v.size, v.count, v.free
 	// Records is what Extract all is greyed on: live files and folders
 	// together, since the file count alone cannot say whether the tree holds
 	// anything (APP.md §3).
@@ -1199,15 +1281,18 @@ func (c *Core) releaseClaim(oa *openArchive) {
 // not, and never waits behind an add or a verify. Under the state mutex the
 // token dies and the handle is marked closing — unmounted, so every
 // page-facing method answers archive.not_open from here on, and an Open
-// waits for it to be gone — and every running operation on it is cancelled;
-// then the in-flight readers are killed at once (archive.DropReaders), so
-// every body over the preview transport fails at its next chunk (§4); and
-// only then is the handle's own turn taken, which is short — a cancelled
-// operation lets go at its next chunk, its transaction aborted and nothing
-// published — and the handle closed. The archive is clean between
-// operations, so there is nothing to ask about. A compaction is the one
-// refusal: it holds the archive's mutex for its whole run and is cancelled
-// through its own operation instead.
+// waits for it to be gone — every running operation on it is cancelled, and
+// the handle is cut (archive.StopReads), so every body over the preview
+// transport fails at its next chunk (§4), the ones behind a read that does
+// not return included; then the in-flight readers are killed
+// (archive.DropReaders); and only then is the handle's own turn taken, which
+// is short — a cancelled operation lets go at its next chunk, its transaction
+// aborted and nothing published — and the handle closed with that turn held
+// and the state mutex free, since the close waits for a read in flight (an
+// archive's close off the mutex, ruled 2026-12-10). The archive is clean
+// between operations, so there is nothing to ask about. A compaction is the
+// one refusal: it holds the archive's mutex for its whole run and is
+// cancelled through its own operation instead.
 func (c *Core) CloseArchive(id string) *Error {
 	aid, ok := parseID(id)
 	if !ok {
@@ -1240,6 +1325,9 @@ func (c *Core) CloseArchive(id string) *Error {
 	oa.mounted = false
 	oa.state = "closing"
 	c.cancelOpsLocked(aid)
+	// The cut, after the cancel: an extraction's read that fails on it then
+	// finds its operation cancelled, as it does at the kill below.
+	oa.a.StopReads()
 	c.mu.Unlock()
 	// The bodies fail first: nothing waits for the operation's turn.
 	oa.a.DropReaders()
@@ -1247,10 +1335,16 @@ func (c *Core) CloseArchive(id string) *Error {
 	// chunk. It may have closed the archive itself on its way out — an
 	// unmounted handle nothing holds — in which case the job is done.
 	oa.opMu.Lock()
+	// The close itself, with the handle's turn held and the state mutex
+	// free: it waits for a read still in flight. Idempotent, so a no-op when
+	// another closer got there first: every closer of an installed handle
+	// holds its turn, and letGo lets it go only after the close.
+	oa.a.Close()
 	c.mu.Lock()
 	if c.archives[aid] == oa {
 		// A handle in needs_reopen is broken but still holds the file:
-		// closing it is what lets a reopen succeed.
+		// closing it is what lets a reopen succeed. The handle is closed
+		// already; this is the bookkeeping, and gone.
 		c.closeArchiveLocked(oa)
 	}
 	c.mu.Unlock()
@@ -1263,7 +1357,22 @@ func (c *Core) CloseArchive(id string) *Error {
 // closeArchiveLocked drops the archive: token forgotten, handle closed —
 // which fails every in-flight preview body and zeroes the keys — and gone
 // closed, which wakes whoever was waiting for this handle to go. Caller holds
-// the state mutex and opMu.
+// the state mutex and opMu, and has found the handle in c.archives.
+//
+// It is the one place the state mutex calls Archive.Close, and only where
+// that Close waits for no other goroutine (an archive's close off the mutex,
+// ruled 2026-12-10): either no reader is counted (oa.readers == 0), so no
+// Reader exists and none can be made without the state mutex, or the caller
+// has closed the handle already with the state mutex free (the kill switch,
+// a compaction's end) and this is the bookkeeping. A handle something still
+// reads goes through closeOrDetachLocked instead.
+//
+// The state mutex takes an archive's own mutex here only with that handle's
+// opMu held, and otherwise only on the opener's fresh handle: an operation's
+// progress callback takes the state mutex under the archive's mutex (Compact,
+// MoveExtents), always with opMu held, so the two orders never meet. A hold
+// of the state mutex that took an archive's mutex without its opMu would
+// deadlock against a running compaction's progress.
 func (c *Core) closeArchiveLocked(oa *openArchive) {
 	oa.token = ""
 	oa.mounted = false
@@ -1271,6 +1380,47 @@ func (c *Core) closeArchiveLocked(oa *openArchive) {
 	oa.a.Close()
 	oa.state = "closed"
 	close(oa.gone)
+}
+
+// closeOrDetachLocked is the close of a caller that cannot wait: the hold that
+// publishes another vault, and the exit. A handle nothing reads is closed here,
+// as it always was. One something still reads is cut — every body's next
+// read and every new reader refused — taken out of the archives and handed,
+// with its opMu, to letGo, which closes it with the state mutex free. Caller
+// holds the state mutex and opMu and has found the handle in c.archives; true
+// means opMu is letGo's from here on and the caller must not unlock it.
+func (c *Core) closeOrDetachLocked(oa *openArchive) (handed bool) {
+	if oa.readers == 0 {
+		c.closeArchiveLocked(oa)
+		return false
+	}
+	oa.a.StopReads()
+	oa.token = ""
+	oa.mounted = false
+	delete(c.archives, oa.id)
+	oa.state = "closing"
+	c.going[oa.id] = oa
+	go c.letGo(oa)
+	return true
+}
+
+// letGo closes a detached handle on a goroutine of its own. The Close waits
+// for the read in flight, with no lock of the core but the handle's own turn,
+// which it was handed locked: an operation that took the handle before it was
+// detached and waits for its turn gets it only once the handle is closed, and
+// begins nothing. Nothing is emitted: the page stopped being told of this
+// archive when it was detached. The entry leaves c.going in the hold that
+// closes gone, so a waiter that wakes and asks again never finds it.
+func (c *Core) letGo(oa *openArchive) {
+	oa.a.Close()
+	c.mu.Lock()
+	if c.going[oa.id] == oa {
+		delete(c.going, oa.id)
+	}
+	oa.state = "closed"
+	close(oa.gone)
+	c.mu.Unlock()
+	oa.opMu.Unlock()
 }
 
 // CloseAllArchives closes what it can and reports what stayed open — an
@@ -1551,6 +1701,12 @@ func (t *opTx) publish(ctx context.Context) *Error {
 	if err == nil && t.stood != nil {
 		t.stood()
 	}
+	// The view is taken before the state mutex (committedView). An outcome
+	// that is unknown installs none, as before.
+	var v committedView
+	if !errors.Is(err, archive.ErrIndeterminate) {
+		v = c.takeView(oa, "publish")
+	}
 	c.mu.Lock()
 	if err != nil {
 		if errors.Is(err, archive.ErrIndeterminate) {
@@ -1564,11 +1720,11 @@ func (t *opTx) publish(ctx context.Context) *Error {
 		}
 		// Any other failure aborted the transaction (the archive's
 		// contract): nothing was published and the snapshot still stands.
-		oa.refreshSnapshot()
+		oa.setView(v)
 		c.mu.Unlock()
 		return c.fail("commit", err)
 	}
-	oa.refreshSnapshot()
+	oa.setView(v)
 	oa.lastSavedAt = rec.WrittenAt
 	oa.seq++
 	seq := oa.seq
@@ -1588,8 +1744,9 @@ func (t *opTx) publish(ctx context.Context) *Error {
 func (t *opTx) abort() {
 	t.over = true
 	t.tx.Abort()
+	v := t.c.takeView(t.oa, "abort") // before the state mutex (committedView)
 	t.c.mu.Lock()
-	t.oa.refreshSnapshot()
+	t.oa.setView(v)
 	t.c.mu.Unlock()
 }
 
@@ -2072,16 +2229,49 @@ func (c *Core) PreviewText(id, fileID string, maxBytes int) (string, bool, *Erro
 	}
 	oa.readers++
 	c.mu.Unlock()
-	defer c.releaseReader(oa)
 	r, err := oa.a.OpenReader(fid)
+	if err != nil {
+		c.releaseReader(oa)
+		return "", false, c.fail("preview text", err)
+	}
+	// The reader and the count are let go below, before the answer is
+	// decided, and nothing is deferred that can wait after it; this is only
+	// for a read that panics, and does nothing once they are let go.
+	held := true
+	defer func() {
+		if held {
+			r.Close()
+			c.releaseReader(oa)
+		}
+	}()
+	buf := make([]byte, maxBytes+1)
+	n, err := readFull(r, buf)
+	// Everything that can wait comes before the decision: the reader's
+	// Close takes the archive's own mutex, and waits there behind another
+	// reader's opening or a close; the count's release takes the state
+	// mutex. Whatever lets the handle go during either wait must be seen by
+	// the decision, so nothing waits between it and the answer (the outside
+	// audit of this change, both passes).
+	r.Close()
+	c.releaseReader(oa)
+	held = false
 	if err != nil {
 		return "", false, c.fail("preview text", err)
 	}
-	defer r.Close()
-	buf := make([]byte, maxBytes+1)
-	n, err := readFull(r, buf)
-	if err != nil {
-		return "", false, c.fail("preview text", err)
+	// The handle may have been let go while this read was in flight, or
+	// while its reader closed: another vault published, the exit, a Close,
+	// the page left. A call in flight finishes its own work
+	// (Archive.StopReads), and one read can fill the whole buffer, so the
+	// cut may never be met here. What was read is then the text of an
+	// archive that is no longer open: decided again, as the first hold
+	// decided it, it is not handed on (an archive's close off the mutex,
+	// ruled 2026-12-10).
+	c.mu.Lock()
+	still := c.archives[oa.id] == oa && oa.mounted
+	c.mu.Unlock()
+	if !still {
+		clear(buf)
+		return "", false, coded(CodeArchiveNotOpen)
 	}
 	truncated := n > maxBytes
 	if truncated {

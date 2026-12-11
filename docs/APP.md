@@ -1608,7 +1608,10 @@ sentinel of every package with a catch-all `internal` — and services are regis
   `ArchiveStat.Records` is zero (live files and folders together; the file count alone cannot
   say whether the tree holds anything). `PreviewURL(id,
   fileID)`, `PreviewText(id, fileID, maxBytes) {Text, Truncated}` (over
-  `OpenReader` + `LimitReader`; no cross-origin fetch exists). `Stat` carries `CopyMismatch` and the
+  `OpenReader` + `LimitReader`; no cross-origin fetch exists; decided again once its read has
+  returned, its reader is closed and its count released, with nothing left to wait for before
+  the answer: an archive closed, left or let go meanwhile answers `archive.not_open` and
+  hands on nothing of what was read — ruled 2026-12-10). `Stat` carries `CopyMismatch` and the
   list a `Note` of `archive.copy_mismatch` when the file's seq is not the one the registry last
   saw (an older copy restored): shown, never adopted silently; the next commit records this copy. The archive layer's transaction takes the tree with it: `Tx.Add` and
   `Tx.Replace` carry the record's `parent_id`, a delete collects the subtree from the index rather
@@ -2185,7 +2188,10 @@ calls `LockNow` synchronously.
 `resolveForShutdown()`: a running operation is cancelled — its transaction aborted, nothing
 published, which the format tolerates — each owed receipt is written (a keystore write, milliseconds on a healthy disk — it takes no
 context, so a stalled disk is the one thing that can hold the lock past the budget),
-the archives are closed, then the lock — bounded to ~3 s in all. The tray's Quit asks the user first, then takes the
+the archives are closed — one a preview or an extraction is still reading is cut and detached
+instead — then the lock, then the wait for the handles that were detached, each closed when
+its read returns or left to the end of the process when the budget runs out first (ruled
+2026-12-10) — bounded to ~3 s in all. The tray's Quit asks the user first, then takes the
 window and the tray away, runs the same function, and waits — unseen — for a pending touch
 (§2.2) to end (`AwaitPendingTouch`: the card's own answer, about 15 s, then its release), so
 the card is released and reset by this process; only then does the process end. The wait was

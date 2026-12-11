@@ -7,9 +7,14 @@ import (
 // ResolveForShutdown is the ordered, bounded end of the process (APP.md
 // §5): a running operation is cancelled — its transaction aborted, nothing
 // published, which the format tolerates — each owed receipt is written, the
-// archives are closed, then the lock, bounded to the budget in all. Nothing
-// is committed here: since 2026-09-09 every operation commits at its own
-// end, so an archive between operations has nothing outstanding (§2.3).
+// archives are closed, then the lock, bounded to the budget in all. An
+// archive a preview or an extraction is still reading is not waited for
+// under the state mutex: it is cut and detached, the lock is made, and only
+// then is its handle waited for, for what is left of the budget; one whose
+// read outlives the budget is left to the end of the process (an archive's
+// close off the mutex, ruled 2026-12-10). Nothing is committed here: since
+// 2026-09-09 every operation commits at its own end, so an archive between
+// operations has nothing outstanding (§2.3).
 // Called by the shell's shutdown hook and by the tray's Quit after the user
 // answered; never shows UI.
 func (c *Core) ResolveForShutdown(budget time.Duration) {
@@ -57,18 +62,72 @@ func (c *Core) ResolveForShutdown(budget time.Duration) {
 	c.mu.Lock()
 	c.applyOwedLocked()
 	c.mu.Unlock()
+	// A handle something still reads is cut and let go rather than closed
+	// under the mutex, and waited for after the lock, within what is left of
+	// the budget: the vault's keys never wait for an archive's reader (an
+	// archive's close off the mutex, ruled 2026-12-10).
 	for _, oa := range list {
 		if !oa.opMu.TryLock() {
 			continue // an operation did not end in time: its handle is its own
 		}
 		c.mu.Lock()
+		handed := false
 		if c.archives[oa.id] == oa {
-			c.closeArchiveLocked(oa)
+			handed = c.closeOrDetachLocked(oa)
 		}
 		c.mu.Unlock()
-		oa.opMu.Unlock()
+		if !handed {
+			oa.opMu.Unlock()
+		}
 	}
 	c.LockNow(ReasonExit)
+	c.awaitGoing(deadline)
+}
+
+// awaitGoing waits for the handles still being let go — those this end
+// detached and any an earlier publication did — for what is left of the end's
+// budget and never past it. One whose reader has not returned by then is left
+// to the end of the process, said once in the log without a name, and is not
+// waited for again: ResolveForShutdown runs more than once at one exit. One
+// that closed while an earlier one was waited for is neither marked nor
+// counted.
+// The timer is real time and the deadline the injected clock's, as in
+// awaitLocks.
+func (c *Core) awaitGoing(deadline time.Time) {
+	c.mu.Lock()
+	var waits []*openArchive
+	for _, oa := range c.going {
+		if !oa.left {
+			waits = append(waits, oa)
+		}
+	}
+	c.mu.Unlock()
+	if len(waits) == 0 {
+		return
+	}
+	t := time.NewTimer(max(deadline.Sub(c.now()), 0))
+	defer t.Stop()
+	for i, oa := range waits {
+		select {
+		case <-oa.gone:
+		case <-t.C:
+			n := 0
+			c.mu.Lock()
+			for _, w := range waits[i:] {
+				select {
+				case <-w.gone:
+				default:
+					w.left = true
+					n++
+				}
+			}
+			c.mu.Unlock()
+			if n > 0 {
+				c.log("shutdown: %d archive handle(s) were still being read at the end of the budget: left to the end of the process", n)
+			}
+			return
+		}
+	}
 }
 
 // AwaitPendingTouch waits for a pending touch (APP.md §2.2) to end, so

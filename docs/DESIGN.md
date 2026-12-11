@@ -775,9 +775,16 @@ it, against what identifies its vault at that site:
   with the user's consent to replace, kept as a copy first.
 
 The work the mutex is held across is named in the same entry: the registry's commit, a vault
-handle's `Close`, and an archive's `Close` — which waits for one read or seek of a preview in
-flight to end, and so is bounded only while that read is; taking it off the mutex is a change
-of its own.
+handle's `Close`, and an archive's `Close` where nothing reads the archive — no reader is
+counted, so the close waits for nobody's read. A handle something still reads is never closed
+under the mutex (ruled 2026-12-10, `DECISIONS.md`, an archive's close off the mutex;
+`research/archive-close.md` is the specification): where the caller can wait — the user's
+*Close*, a compaction's end — it closes the handle itself with the mutex free; where it cannot
+— another vault's publication, the exit — the handle is cut with one atomic store, so that
+every body's next read and every new reader are refused, taken out of the open archives, and
+closed by a goroutine of its own that holds the handle's turn until it is closed. The view a
+commit ends with is taken from the archive before the mutex, so the mutex takes an archive's
+own only for that close and for a handle its opener alone holds.
 
 ### Making the unlocked state visible
 

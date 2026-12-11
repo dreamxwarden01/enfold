@@ -7610,3 +7610,90 @@ has no way to end a creation with the vault never opened, so the reworded line i
 store's and the component's tests and not by a tour scene. For the owner's eye in the real
 window: Alt+F8 in a PIN field and in an unlock's password (nothing shows), the tooltip's
 wording, a screen reader on the eye, both rows hidden when another window takes the focus.
+
+## 2026-12-11 — An archive's close off the mutex: nothing under it waits for a read
+
+The entry of the selection's races named three kinds of work `Core.mu` is held across and said
+of the third: "an archive's `Close` waits for one read or seek of a preview in flight to end,
+so a preview stalled on a dead share holds the mutex, and every lock trigger with it, until
+that read returns." The owner, the same day: "do that archive-close change." **That bullet is
+amended:** no hold of the mutex waits for another goroutine's read of an archive any more.
+The study (a map of the sites, two designs, a judge; `research/archive-close.md` is its
+specification) found the fault wider than the audit's one path — the exit and a user's *Close*
+had it too — and one design of the two unbuildable: closing later is not enough, because the
+other bodies of the same archive would go on serving the vault before.
+
+**The rule.**
+
+- `Core.mu` calls `Archive.Close` only with the handle's turn (`opMu`) held and no reader
+  counted, which is today's code wherever nothing reads. Then the close waits for nobody.
+- A caller that can wait closes the handle itself, with the turn held and the mutex free,
+  before the hold it always took: the user's *Close* of an archive, and a compaction's end.
+- A caller that cannot wait — another vault's publication, the exit — **cuts** a handle
+  something still reads and lets it go: `Archive.StopReads`, one atomic store after which
+  every body's next read and every new reader of that handle are refused; the handle leaves
+  the open archives for `Core.going`; a goroutine of its own (`letGo`) is handed its turn
+  locked, closes it, and only then closes `gone`. The cut is what keeps the rule that nothing
+  of the vault before is served under the vault after; the hand-over is what keeps an
+  operation that already held the handle from beginning anything.
+- While a handle is going: an open of that archive waits for it before it reserves (after
+  every answer that needs no handle, so `archive.not_found` and `vault.needs_unlock` never
+  wait); `Delete` and `Forget` answer `archive.busy`; a text preview that was reading it
+  decides again once its read has returned, its reader is closed and its count released —
+  nothing waits between the decision and the answer — and answers `archive.not_open` with
+  nothing handed on (one read can fill its whole buffer, a quarter of a megabyte, and never
+  meet the cut: measured by the re-review, as at cb48d0c).
+- The exit locks the vault first and then waits for what is going, within its budget and once;
+  a read that outlives the budget leaves that handle to the end of the process. Before, the
+  exit did not end at all.
+
+**The second part: the view a commit ends with.** Closing was not the only way the mutex took
+an archive's own. Six commit ends — a publish, an abort, a reclaim's commit and its failure, a
+rotation's end, a verification — read the archive's tables under `Core.mu`, and the archive's
+mutex can be held by a `DropReaders` that waits for a stalled read, or by a compressed
+reader's opening. The view is now taken before the mutex and installed under it; the turn is
+held at every one of the six, so no commit lands in between. Without this the rule would not
+be true, so it was built with the first part on the judge's recommendation.
+
+**The order of the locks, as it is.** `settingsMu`, then `mu`. The turn, then `mu`. The turn,
+then the archive's own, then a reader's. `mu` takes an archive's own only in the close of the
+first bullet (every caller holds the turn) and on a handle its opener alone holds; `mu` never
+waits for a turn (it tries). The specification's "nothing holding the archive's mutex takes
+`mu`" is false and was never true: a compaction's and a reclaim's progress callbacks run under
+the archive's mutex and take `mu`; they hold the turn, which is why it is safe.
+
+**What stays open.** A read on a dead share never returns, and nothing interrupts a call in
+flight: until it does, that one handle keeps its keys, its file and its place, exactly as long
+as before — the core is no longer frozen meanwhile. A compressed preview still decompresses to
+wherever it seeks, now off every lock of the core. The other bodies of a handle that is going,
+already cut, wait in their own close until the stalled one returns. An operation queued on
+such a handle stays listed as running until then, and fails. With nothing reading, a close
+under the mutex still makes the file's own unlock and close, this goroutine's call, which R4
+names. An archive in the middle of an operation when another vault is published stays open
+under it (member 17, not widened).
+
+**Found in passing, older, not this change.** An open's lost-receipt branch calls `os.Stat`
+on the archive's path under the mutex, and the registry's commit is under it by R4: APP.md's
+"a lock trigger is never held up by I/O" is still wider than the code. A rotation queued on
+a handle writes its new key version by archive ID once it has its turn, before it finds the
+handle closed: after another vault's publication that is the other vault's record, if it has
+one for that archive (a sibling of members 14 to 22; it wants the vault the act began with
+carried to the hold that writes). `Delete` and `Forget` decide "nothing reads it" in one hold
+and close in another, so a preview that begins between the two is cut, not refused. And a
+call already admitted finishes: a body's admitted read, an extraction's finished files, a
+finished drag staging are delivered, as before.
+
+**How it was checked.** The specification was written by reading alone, and three of its tests
+did not hold what it said: one passed on the code without its fix (the builder found it), two
+held the cut only by the order of a map (the mutation review: without its fix one still
+passed 18 runs in 20). Each got a seam
+that makes it decisive — a hook where a reader's call is admitted, one before a close kills
+its readers, one where a commit's end takes its view — all nil outside tests. The concurrency
+review by the stronger model could not break the change and corrected the lock-order
+sentence; the repair closed nine findings, all in the tests; the re-review killed 22 mutants,
+added the test for the openers' order, and measured the text preview. The outside audit
+(Codex, gpt-6-astra) walked its own finding through the new code and found the mutex free of
+the read at every site; in two passes it found the text preview's decision standing before
+its reader's close and then before the release of its count, each of which can wait: both
+now come before the decision, with a test that fails on the other order. 26 tests in three
+files of the core and two in the archive package, each 50 times under the race detector.

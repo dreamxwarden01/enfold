@@ -397,14 +397,18 @@ func (c *Core) dropMeasurementsLocked() {
 
 // closeCleanArchivesLocked closes the open archives that are not busy: an
 // archive is clean between operations, and one with an operation running
-// keeps its handle until that operation ends. Caller holds the state mutex.
+// keeps its handle until that operation ends. One a preview or an extraction
+// is still reading is cut and detached instead, and closed off the mutex when
+// that read returns, so the publication never waits for a read (an archive's
+// close off the mutex, ruled 2026-12-10). Caller holds the state mutex.
 func (c *Core) closeCleanArchivesLocked() {
-	for _, oa := range c.archives {
+	for _, oa := range c.archives { // deleting while ranging is defined
 		if oa.state == "compacting" || !oa.opMu.TryLock() {
-			continue
+			continue // an operation holds it: left open, as before
 		}
-		c.closeArchiveLocked(oa)
-		oa.opMu.Unlock()
+		if !c.closeOrDetachLocked(oa) {
+			oa.opMu.Unlock()
+		}
 	}
 }
 

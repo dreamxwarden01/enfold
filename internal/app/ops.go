@@ -1751,9 +1751,10 @@ func (c *Core) Verify(id string) (string, *Error) {
 		if err != nil {
 			return nil, err
 		}
+		// The file's figures before the state mutex (committedView): the
+		// handle's turn is held, so they are the ones the hash was made of.
+		seq, size := c.verifiedFigures(oa)
 		c.mu.Lock()
-		seq := oa.a.Seq()
-		size, _, _ := oa.a.Stat()
 		e := c.updateRegistryLocked(func(g *registry) error {
 			a := findRecord(g, oa.id)
 			if a == nil {
@@ -1773,6 +1774,20 @@ func (c *Core) Verify(id string) (string, *Error) {
 		c.emitArchivesChanged()
 		return nil, nil
 	}), nil
+}
+
+// verifiedFigures are the file's sequence and stored size as a verify
+// records them, taken from the archive as takeView takes a view: the
+// handle's turn held, the state mutex free, the takingView seam first (site
+// verify), so that the seam stands wherever the reads stand (an archive's
+// close off the mutex, ruled 2026-12-10, part 2).
+func (c *Core) verifiedFigures(oa *openArchive) (seq, size uint64) {
+	if c.seams.takingView != nil {
+		c.seams.takingView(oa, "verify") // a test, before the archive is asked
+	}
+	seq = oa.a.Seq()
+	size, _, _ = oa.a.Stat()
+	return seq, size
 }
 
 // Compact rewrites the archive without free space (APP.md §2.3): the
@@ -1927,9 +1942,13 @@ func (c *Core) startCompaction(oa *openArchive) string {
 		// rather than a whole file's worth of commits behind (R36).
 		seqAfter := oa.a.Seq() + 1
 		hash, newSize, err := oa.a.Compact(ctx, func(done, total uint64) { o.progress(done, total, "compacting") })
-		// Whatever happened, this handle is finished: closed (idempotent
-		// after a successful compaction) so that a failure never leaves the
-		// file locked, and forgotten.
+		// Whatever happened, this handle is finished: closed so that a
+		// failure never leaves the file locked, and forgotten. The close is
+		// made here, with the handle's turn held and the state mutex free:
+		// after a compaction that failed it is the real close, and it may
+		// wait for an extraction's read; after one that succeeded it is a
+		// no-op (an archive's close off the mutex, ruled 2026-12-10).
+		oa.a.Close()
 		c.mu.Lock()
 		// Whether the page holds this archive is read here and not before:
 		// a page that opened it while the compaction ran joined this handle,
@@ -2510,8 +2529,9 @@ func (c *Core) returnedSoFar(oa *openArchive, before uint64) uint64 {
 // reclaimCommitted is the bookkeeping every commit has (opTx.commit): the
 // snapshot taken again, the receipt written or owed, the page told.
 func (c *Core) reclaimCommitted(oa *openArchive, rec archive.Receipt) {
+	v := c.takeView(oa, "reclaimCommitted") // before the state mutex (committedView)
 	c.mu.Lock()
-	oa.refreshSnapshot()
+	oa.setView(v)
 	oa.lastSavedAt = rec.WrittenAt
 	oa.seq++
 	seq := oa.seq
@@ -2529,13 +2549,18 @@ func (c *Core) reclaimCommitted(oa *openArchive, rec archive.Receipt) {
 // (opTx.commit): the page must reopen the file to learn what landed.
 func (c *Core) reclaimFailed(oa *openArchive, err error) error {
 	c.log("archive %s: reclaiming space did not finish: %v", oa.name, err)
+	indeterminate := errors.Is(err, archive.ErrIndeterminate)
+	var v committedView
+	if !indeterminate {
+		v = c.takeView(oa, "reclaimFailed") // before the state mutex (committedView)
+	}
 	c.mu.Lock()
-	if errors.Is(err, archive.ErrIndeterminate) {
+	if indeterminate {
 		oa.state = "needs_reopen"
 	} else {
 		// Any other failure aborted the transaction (the archive's
 		// contract): nothing was published and the snapshot still stands.
-		oa.refreshSnapshot()
+		oa.setView(v)
 	}
 	c.mu.Unlock()
 	c.emitArchivesChanged()
@@ -2659,10 +2684,11 @@ func (c *Core) RotateKey(id string) (string, *Error) {
 			c.emitArchivesChanged()
 			return nil, err
 		}
+		v := c.takeView(oa, "rotate") // before the state mutex (committedView)
 		c.mu.Lock()
 		oa.kid = kid
 		oa.keyVersion++
-		oa.refreshSnapshot()
+		oa.setView(v)
 		c.recordReceiptLocked(oa, rec, nil)
 		c.mu.Unlock()
 		o.progress(3, 3, "rotated")

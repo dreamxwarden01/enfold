@@ -34,6 +34,12 @@ import (
 // dereference the nil it left behind). Lock order is a.mu, then mu: the kill
 // is called with a.mu held and Close takes a.mu first; Read and Seek take mu
 // alone and never a.mu, so a kill waiting on mu is never waited on in turn.
+//
+// Archive.StopReads is the cut that waits for nothing: it takes neither
+// lock, and a Reader's next Read or Seek, and every OpenReader, answer
+// ErrClosed from then on. A call already past its check finishes on the live
+// decoders, and the kill that Close performs afterwards still waits for it
+// under mu (an archive's close off the mutex, ruled 2026-12-10).
 type Reader struct {
 	a       *Archive
 	info    FileInfo
@@ -56,6 +62,11 @@ func (a *Archive) OpenReader(id [16]byte) (*Reader, error) {
 	defer a.mu.Unlock()
 	if err := a.usable(); err != nil {
 		return nil, err
+	}
+	if a.readsStopped.Load() {
+		// Cut by StopReads: no Reader is made, before the DEK is unwrapped
+		// and before a byte of the file is read.
+		return nil, ErrClosed
 	}
 	r := a.record(id)
 	if r == nil {
@@ -99,6 +110,24 @@ func (a *Archive) OpenReader(id [16]byte) (*Reader, error) {
 	return rd, nil
 }
 
+// readHook is a test's stand-in for a read that does not return: nil in
+// every build but a test's. Atomic, since preview handlers read it from
+// goroutines of their own.
+var readHook atomic.Pointer[func(file [16]byte, seek bool)]
+
+// SetReadHook installs f for a test, in this package or another: it is called
+// by Read and Seek once the call is admitted, with the Reader's mutex held,
+// which is where a read stalled on a dead share stands. It returns a function
+// that puts the previous hook back. Never called outside tests.
+func SetReadHook(f func(file [16]byte, seek bool)) (restore func()) {
+	var p *func(file [16]byte, seek bool)
+	if f != nil {
+		p = &f
+	}
+	prev := readHook.Swap(p)
+	return func() { readHook.Store(prev) }
+}
+
 // Info describes the file as it was when the Reader opened.
 func (r *Reader) Info() FileInfo { return r.info }
 
@@ -106,7 +135,7 @@ func (r *Reader) Info() FileInfo { return r.info }
 func (r *Reader) Size() int64 { return int64(r.info.Size) }
 
 func (r *Reader) usable() error {
-	if r.closed || r.dead.Load() {
+	if r.closed || r.dead.Load() || r.a.readsStopped.Load() {
 		return ErrClosed
 	}
 	return nil
@@ -117,6 +146,9 @@ func (r *Reader) Read(p []byte) (int, error) {
 	defer r.mu.Unlock()
 	if err := r.usable(); err != nil {
 		return 0, err
+	}
+	if h := readHook.Load(); h != nil {
+		(*h)(r.info.ID, false)
 	}
 	if r.cr == nil {
 		return r.sr.Read(p)
@@ -134,6 +166,9 @@ func (r *Reader) Seek(offset int64, whence int) (int64, error) {
 	defer r.mu.Unlock()
 	if err := r.usable(); err != nil {
 		return 0, err
+	}
+	if h := readHook.Load(); h != nil {
+		(*h)(r.info.ID, true)
 	}
 	if r.cr == nil {
 		return r.sr.Seek(offset, whence)

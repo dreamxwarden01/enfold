@@ -49,6 +49,12 @@
   --accent-on: #ffffff;
   --accent-wash: #e6f1ef;
   --accent-line: #b7d8d2;
+  /* The typing motion's removal cell (lib/secretMotion; the typing motion,
+     ruled 2026-12-11): the third ink at a light wash in light; in dark the
+     second ink at a heavier one, since the third at 22 % all but vanished
+     on the dark field and a Backspace must read as clearly as a key. */
+  --trace-out: var(--ink-3);
+  --trace-out-wash: 22%;
   /* The mark's flap (internal/brand's Sheet), the sheet's back turned over:
      the surface in light. In dark the surface is no lighter than the wash
      (1.04:1), so the flap would read as a hole in the sheet, and it takes
@@ -225,6 +231,8 @@
     --accent-wash: #173430;
     --accent-line: #2c544d;
     --mark-flap: var(--accent-line);
+    --trace-out: var(--ink-2);
+    --trace-out-wash: 36%;
     --accent-under: rgba(0, 0, 0, 0.28);
     --attention-wash: #33291a;
     --attention-line: #4e3f26;
@@ -301,6 +309,8 @@
   --accent-wash: #173430;
   --accent-line: #2c544d;
   --mark-flap: var(--accent-line);
+  --trace-out: var(--ink-2);
+  --trace-out-wash: 36%;
   --accent-under: rgba(0, 0, 0, 0.28);
   --attention-wash: #33291a;
   --attention-line: #4e3f26;
@@ -797,6 +807,32 @@ select.input option::checkmark { order: 2; margin-left: auto; color: var(--accen
 /* The masked field's dots at the body's size: the spacing, not a bigger
    face, is what keeps them countable. */
 .input.secret { font-family: var(--font-mono); letter-spacing: 0.2em; }
+/* The typing motion (APP.md §6, Motion, *Typing a secret*; lib/secretMotion;
+   the typing motion, ruled 2026-12-11): one layer over the field, placed
+   on the input's box and clipped to its content box by the script, holding
+   the trace and the left edge, and displayed only while it draws. No
+   positioned box is put around the input for it, and at rest it is not
+   displayed: a positioned box changed how the field itself is painted
+   beside a running animation (the management key's dialog), and the layer
+   standing at rest, drawing nothing, moved the eye's ink by a level at
+   100 % (both measured 2026-12-11); the field at rest must be what it
+   was. aria-hidden, no pointer, no text. The trace is a washed cell under the glyphs an
+   edit changed with a firm bar at its foot: the accent for what was added,
+   the removal ink for what was taken. The edge is the focused field's own
+   surface fading over the first glyphs where the text runs off the left;
+   it is a state, not a motion, and stays under reduced motion. Neither
+   lies over a selection: the script stands them aside while text is
+   selected, so the app's own ::selection is what shows. */
+.secret-fx { display: none; position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; overflow: hidden; }
+.secret-fx > i { position: absolute; display: block; pointer-events: none; }
+.secret-fx .trace {
+  --mark: var(--accent); --wash: 22%; --bar: 2px;
+  left: 0; top: 6px; height: 20px; width: 0; border-radius: 2px; opacity: 0;
+  background: color-mix(in srgb, var(--mark) var(--wash), transparent);
+}
+.secret-fx .trace::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: var(--bar); border-radius: 1px; background: var(--mark); }
+.secret-fx .trace.del { --mark: var(--trace-out); --wash: var(--trace-out-wash); }
+.secret-fx .edge { left: 0; top: 0; bottom: 0; width: 20px; opacity: 0; background: linear-gradient(to right, var(--surface), transparent); }
 /* A field: its label (strong) over the box, 8 px between, and a hint in
    caption on the label's line (APP.md §6, Type and spacing). */
 .field { display: flex; flex-direction: column; gap: var(--s2); }
@@ -2464,6 +2500,12 @@ tbody tr.leaving { opacity: 0; transition: opacity var(--dur-leave) var(--ease-e
    specific (a parent or an element type), or !important where the
    theme's own rules reach the same property at depths that vary. */
 @media (forced-colors: active) {
+  /* The typing motion under a contrast theme: the system's inks, the
+     trace in Highlight and GrayText, the edge in the Canvas it fades over;
+     nothing drawn in a colour the theme does not have. */
+  .secret-fx .trace { forced-color-adjust: none; --mark: Highlight; --wash: 30%; }
+  .secret-fx .trace.del { --mark: GrayText; --wash: 30%; }
+  .secret-fx .edge { forced-color-adjust: none; background: linear-gradient(to right, Canvas, transparent); }
   /* The ground is the Canvas: the painted ground's rule stands outside
      this theme (not (forced-colors: active), at the page's head), and a
      gradient is no system colour. */

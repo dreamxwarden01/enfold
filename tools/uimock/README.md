@@ -57,6 +57,21 @@ the Tab order (`tabindex="-1"`), and a real press on the first row's eye must sh
 (ruled 2026-12-10, the second hardware pass: each eye turns its own row and takes no Tab stop;
 `create-eye-first-row-light.png`).
 
+Then the typing motion of a secret's field (ruled 2026-12-11: design C, *step and trace*, at its
+plain strength; `lib/secretMotion.ts`), in light and in dark, in the first field of that pair,
+which has an eye and so both states. With real keys (`press`, `hold`) it types 40 characters past
+the field's width, holds a key and then Backspace at 30 a second, and fails unless each ends at
+rest (the caret at the end, the browser's own scroll, no padding held, no trace, the field's own
+ink), each stepped the row (a frame between two advances) and drew its trace, and the Backspace
+held the row by the padding's allowance. With four characters selected, the eye turned by Alt+F8
+and back must keep the caret, the selection with its direction and the scroll, and the layer must
+draw nothing over the selection; the eye pressed and the window left before the turn's midpoint
+must leave the row hidden and its eye unpressed (a reset during the turn is the last word). The field wholly selected, hidden and shown, must wear the app's
+own selection (`::selection`, the accent's line under the ink): its computed colours, and the
+colour most of the selected content box shows. Last, a key at the end in each state: the trace's
+cell must stand centred on the new glyph's ink within half a CSS px once the row is at rest. The
+`typing` entry of `tour.json` holds the numbers.
+
 Then the sequence the owner ran (ruled 2026-12-10, the line after a creation): from the first
 run it creates a vault with a password, closes the recovery key's screen with real presses on its
 button, locks with Ctrl+L, and fails unless the vault was open once the screen closed and the lock
@@ -89,7 +104,10 @@ copying it.
 - `snapCheck()`: whether SVG boxes land on whole device pixels at all (`whole` is `null` at a
   whole factor, where it proves nothing);
 - `scrollMetrics(selector)`, and real input: `click`, `dblclick`, `rightClick`, `wheel`, `key`,
-  `type`; `hover(selector or point, { steps })`, a real mouse move that makes `:hover` true and
+  `type` (a paste: `Input.insertText`), `press(key, { repeat, up, modifiers })`, one real key with
+  its text as a keyboard gives it (a lowercase letter, a digit, a space, a hyphen, or an editing
+  key by name: Backspace, Delete, Home, End, the arrows, Tab), and `hold(key, n, rate)`, a key held
+  for n repeats at rate a second; `hover(selector or point, { steps })`, a real mouse move that makes `:hover` true and
   gives the page its pointerenter and pointermove (the 'i' shows on hover, ruled 2026-12-06); and
   `tap(x, y)`, a touch, which Chromium delivers only while touch is emulated: send
   `Emulation.setTouchEmulationEnabled` before it and turn it off after.

@@ -7697,3 +7697,52 @@ the read at every site; in two passes it found the text preview's decision stand
 its reader's close and then before the release of its count, each of which can wait: both
 now come before the decision, with a test that fails on the other order. 26 tests in three
 files of the core and two in the archive package, each 50 times under the race detector.
+
+## 2026-12-11 — Typing a secret is felt: a trace under each edit, a row that steps
+
+The owner, after trying the password fields in the real window (2026-12-10): "Can we add a
+motion when the user types a password? Design the visible and the hidden state separately.
+Typing should become smoother, and especially when the field is already full the user should
+feel that they are typing or backspacing, instead of almost no visible change once the text
+has run up against the right edge."
+
+- **How it was chosen.** A probe measured what the browser allows (the input's scroll can be
+  held and eased; a mark placed from the length alone lands on the bullets within a third of
+  a pixel; `InputEvent.data` carries the typed characters even in a password field, so it is
+  never read). Three designs were built as pages to type into — A, the browser's glyphs with
+  a halo; B, dots of our own; C, a trace under each edit and a stepping row — with three
+  strengths each, and a judge tried them. The first drafts moved almost nothing, and the
+  owner saw them by accident and said so ("slowed four times I still could not see any"):
+  from then on a motion had to be shown in slowed frames, not only measured.
+- **The ruling** (2026-12-11, after typing into the comparison): "Choose C. Strength: Plain.
+  Keep the fade. Keep the fade-out and fade-in at the switch but it can be faster. And the
+  ground of selected text is the light green of the Dots design, not the default blue."
+- **What is built** (`lib/secretMotion.ts`, every `SecretField`; APP.md §6 has the measures).
+  Every edit leaves a trace under exactly the characters it changed, hidden or shown: an
+  accent cell with a small bar that rises and fades for a character added, a grey cell that
+  narrows into the caret for one removed. When the text is wider than the field the row
+  steps one character's advance, so a new character comes in from the edge and a removed one
+  leaves; nothing queues, and the last state is there at once when the next key comes. The
+  left edge fades where text runs out of sight, also under reduced motion. The browser keeps
+  its own glyphs, caret, selection and editing: B's own dots were not taken, because a script
+  that failed would leave a field showing only a caret.
+- **The eye's turn** is 140 ms in all, half out and half in (it was studied at 240), and now
+  keeps the scroll, which jumped before. The review found the first build turning the row's
+  state at the midpoint of the fade: a reset in those 70 ms — the window left, a lock —
+  was then overturned and the password left shown. The row's state turns at the press, as it
+  always did; only the input's type waits for the midpoint, where it takes the state as it
+  then stands. A reset is the last word.
+- **Selected text** already wears that light green in the app (`::selection`, the accent's
+  line, ruled 2026-10-17); the pages of A and C had not copied the rule. It is now asserted
+  on a secret field in both states and both themes, and the trace's layer draws nothing
+  while text is selected.
+- **What it reads.** Hidden: the value's length, the selection and the scroll, and a count of
+  a prefix's code points, used and dropped. Shown: a prefix measured on a canvas that draws
+  nothing. The layer is one hidden-from-assistive-technology span that holds no text; a
+  marker typed in the tests is found in the input's value and nowhere else.
+
+At rest every secret field is what it was, pixel for pixel (270 crops against the commit
+before). 2,498 frontend tests. Not seen by anyone yet, the owner's to try in the real window:
+the real frame rate, a real paste, an input method, Narrator, the Windows contrast themes,
+and the eye pressed just before Alt+Tab. The recovery key's cells are another component and
+have no motion.

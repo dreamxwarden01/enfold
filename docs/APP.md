@@ -4387,6 +4387,62 @@ transition starts, the tokens collapse to 0 — and the settle with them.
   the tick out over *fast* as *Done* arrives a *gap* later over *fast* — 760 ms, the button's size
   fixed and the focus on it, no press taken meanwhile; at once under reduced motion, where the
   second click of a double click is still refused.
+- *Typing a secret* (the typing motion, ruled 2026-12-11). The owner asked, 2026-12-10: "Can we
+  add a motion when the user types a password? Design the visible and the hidden state
+  separately. Typing should become smoother, and especially when the field is already full the
+  user should feel that they are typing or backspacing, instead of almost no visible change once
+  the text has run up against the right edge." After typing into a page that compared three
+  designs, the owner ruled: "Choose C. Strength: Plain. Keep the fade. Keep the fade-out and
+  fade-in at the switch but it can be faster. And the ground of selected text is the light green
+  of the Dots design, not the default blue." So, on every secret field (`SecretField`: the PIN,
+  an unlock's password, the new password typed twice with its eye in the four dialogs and in
+  `SecretInput`'s prompts, the management key; the recovery key's cells are another component and
+  have none), design C, *step and trace*, at its plain strength (`lib/secretMotion.ts`):
+  - *The trace.* Every edit leaves a trace under exactly the characters it changed, in both
+    states: a character added, a cell of the accent at a 22 % wash with a 2 px bar at its foot
+    (whole device pixels) that rises 2.5 px into place over the first half of *move* and fades
+    on the exit's curve; a character removed, a cell of the removal ink that narrows into the
+    caret, sinks and fades over the same *move*. The removal ink is the third ink at 22 % in
+    light and the second at 36 % in dark (`--trace-out`, `--trace-out-wash`), where the third at
+    22 % all but vanished: a Backspace reads as clearly as a key. Hidden, the cell is placed by
+    code points, one bullet each, so it sits under the right bullet after an astral character;
+    shown, by measuring the prefix on a detached canvas that draws nothing. A trace whose cell is
+    outside the view (an undo in a full field) is not drawn.
+  - *The step.* When the text is wider than the field, the row itself steps one character's
+    advance at the end, carried by holding the browser's scroll and easing to the new one, and
+    for a Backspace at the end by a padding allowance of that advance, so a new character comes
+    in from the edge and a removed one leaves. It lasts *fast*, cut to three quarters of the last
+    gap between keys (`motion.ts` `RHYTHM`), so under a held key each step ends before the next
+    key comes; a longer jump (a paste, Home) steps its last advance, the rest at once; an edit in
+    the middle is left to the browser. Nothing queues: a key, a press or a blur brings the last
+    state at once.
+  - *The left edge.* The focused field's surface fades over the first 20 px of glyphs while its
+    text runs out of sight on the left, growing over the first advance of scroll and standing
+    back while the caret is within its reach. It is a state, not a motion: it stays under reduced
+    motion.
+  - *The eye's turn* keeps its fade-out and fade-in, faster: *fast* in all, half out and half in
+    (`motion.ts` `TURN_OUT`; the study took *leave* then *fast*, 240 ms). The glyphs' ink fades,
+    the type turns, the ink returns; the caret, the selection with its direction and the scroll
+    are kept (the scroll jumped until then). The row's state turns at the press, as it always
+    did, and the eye's name and pressed state with it; only the input's type waits for the
+    midpoint, where it takes the row's state as it then stands: a reset during the turn (the
+    window left, a lock, a new prompt, a send) is the last word, and a field it hid stays hidden.
+    At once under reduced motion and under a contrast theme.
+  - *A selection* is the app's own on every secret field, in both states (`::selection`, the
+    accent's line under the ink, ruled 2026-10-17; the prototypes had not copied the rule): while
+    text is selected the layer draws nothing, neither trace nor edge, so nothing covers it.
+  - What it reads. Hidden, nothing but the value's length, the selection and the scroll leaves the
+    input, and a prefix's code points are counted, used at once and dropped; `InputEvent.data`,
+    which carries the typed characters even in a password field, is never read. The layer is one
+    `aria-hidden` span after the input, taking no pointer and holding no text, displayed only while
+    it draws and placed on the input's box by the script (a positioned box around the input changed
+    how the field was painted beside a running animation, measured the same day): the input keeps the
+    browser's own editing, caret, selection, clipboard rules, undo and accessible name, and a
+    screen reader hears nothing new. The app's own writes of the value (a refused PIN cleared)
+    fire no input event; the motion follows them quietly, ending what runs and drawing nothing.
+    At rest the field is what it was, pixel for pixel. Under reduced motion there is no trace and
+    no step; under a contrast theme the trace is drawn in Highlight and GrayText and the edge in
+    the Canvas.
 - *Unlock.* One panel changing in place (ruled 2026-10-17, in place of the three cards' motion;
   every duration is a token of the vocabulary above, and reduced motion zeroes it):
   - *Listening for the YubiKey*: the LED on the key art breathes, its opacity 0.35 to 1 and back,

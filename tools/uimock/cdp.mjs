@@ -53,6 +53,19 @@ export const REPO = existsSync(path.join(HERE, "..", "..", "tools", "uimock", "s
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// The keys Page.press and Page.hold know: an editing key by its name, or
+// one character (a lowercase letter, a digit, a space, a hyphen) with the
+// text it types. Anything else is refused rather than sent half-formed.
+const EDIT_KEYS = { Backspace: 8, Delete: 46, Home: 36, End: 35, ArrowLeft: 37, ArrowRight: 39, Tab: 9 };
+export function keyOf(ch) {
+  if (EDIT_KEYS[ch]) return { key: ch, code: ch, vk: EDIT_KEYS[ch] };
+  if (/^[a-z]$/.test(ch)) return { key: ch, code: "Key" + ch.toUpperCase(), vk: ch.toUpperCase().charCodeAt(0), text: ch };
+  if (/^[0-9]$/.test(ch)) return { key: ch, code: "Digit" + ch, vk: ch.charCodeAt(0), text: ch };
+  if (ch === " ") return { key: " ", code: "Space", vk: 32, text: " " };
+  if (ch === "-") return { key: "-", code: "Minus", vk: 189, text: "-" };
+  throw new Error(`keyOf: no key for ${JSON.stringify(ch)}`);
+}
+
 // Whether something already answers on a local port. A tour that attached
 // to another tour's browser, or posted state to another tour's mock, would
 // spoil both, so launch() and startMock() check before they start.
@@ -538,6 +551,31 @@ export class Page {
   }
   async type(text) {
     await this.send("Input.insertText", { text });
+  }
+  // One real key as a keyboard gives it: a keyDown carrying its character
+  // (a lowercase letter, a digit, a space or a hyphen), or a rawKeyDown
+  // for an editing key (Backspace, Delete, Home, End, the arrows), then a
+  // keyUp unless up is false; repeat marks a held key's repeats, and
+  // modifiers is CDP's mask (8 for Shift). The typing motion's step in the
+  // tour types and holds keys so (ruled 2026-12-11), where type() above is
+  // a paste.
+  async press(ch, { repeat = false, up = true, modifiers = 0 } = {}) {
+    const k = keyOf(ch);
+    const text = k.text && !modifiers ? k.text : undefined;
+    await this.send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", key: k.key, code: k.code, windowsVirtualKeyCode: k.vk, text, unmodifiedText: text, autoRepeat: repeat, modifiers });
+    if (up) await this.send("Input.dispatchKeyEvent", { type: "keyUp", key: k.key, code: k.code, windowsVirtualKeyCode: k.vk, modifiers });
+  }
+  // A key held: its keyDown repeated n times at rate a second, on the
+  // wall clock, then one keyUp.
+  async hold(ch, n, rate = 30) {
+    const k = keyOf(ch);
+    const t0 = Date.now();
+    for (let i = 0; i < n; i++) {
+      await this.press(ch, { repeat: i > 0, up: false });
+      const w = t0 + ((i + 1) * 1000) / rate - Date.now();
+      if (w > 0) await sleep(w);
+    }
+    await this.send("Input.dispatchKeyEvent", { type: "keyUp", key: k.key, code: k.code, windowsVirtualKeyCode: k.vk });
   }
 
   // Browser.close is what ends the browser: the process launch() spawned

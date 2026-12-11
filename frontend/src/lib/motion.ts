@@ -19,6 +19,19 @@ export const GAP = 60; // what arrives waits this long for what leaves: no two t
 export const enter = cubicOut;
 export const exit = cubicIn;
 
+// The typing motion of a secret's field (lib/secretMotion.ts; the typing
+// motion, ruled 2026-12-11) adds no duration, only two shares of the ones
+// above. RHYTHM: the row's step lasts at most this share of the last gap
+// between two keys, so under a held key each step ends before the next
+// key comes and nothing is ever left to jump; the judge's rhythm rule,
+// which measured as well as or better than the shortest of three gaps.
+// TURN_OUT: the eye's turn takes FAST in all, this share of it for the
+// old ink to leave and the rest for the new to arrive (the owner: "keep
+// the fade-out and fade-in at the switch but it can be faster"; the study
+// took LEAVE then FAST, 240 ms).
+export const RHYTHM = 0.75;
+export const TURN_OUT = 0.5;
+
 export function motion<T extends object>(ms: number = FAST, extra?: T): { duration: number } & T {
   return { duration: prefersReducedMotion.current ? 0 : ms, ...(extra ?? ({} as T)) };
 }

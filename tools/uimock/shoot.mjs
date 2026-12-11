@@ -54,6 +54,14 @@
 // order, and a real press on the first row's eye shows that row alone
 // (ruled 2026-12-10, the second hardware pass).
 //
+// Then, in light and in dark, the typing motion of a secret's field (ruled
+// 2026-12-11; lib/secretMotion) in that pair's first field, by real keys:
+// a held key and a held Backspace in a full field step the row, trace,
+// and end at rest; the eye's turn keeps the caret, the selection and the
+// scroll, and a reset during it (the window left) is not overturned by
+// its midpoint; the selection is the app's own, hidden and shown; and a key's
+// trace stands on its glyph within half a CSS px (the block's comment).
+//
 // Then the owner's sequence (ruled 2026-12-10, the line after a creation):
 // from the first run it creates a vault, closes the recovery key's screen,
 // locks with Ctrl+L, and exits with 1 unless the lock screen at rest draws
@@ -550,6 +558,216 @@ try {
     if (JSON.stringify(r.eyesAfterFirst) !== JSON.stringify(["text/true/-1", "password/false/-1"])) problems.push(`create: the first row's eye did not turn its own row alone (${JSON.stringify(r.eyesAfterFirst)})`);
     await p.key("Escape", "Escape", 27);
     await sleep(400);
+  }
+
+  // The typing motion of a secret's field (ruled 2026-12-11: design C of
+  // the study, "step and trace", at its plain strength; lib/secretMotion),
+  // in light and in dark, in the first field of Create a vault's pair,
+  // which has an eye and so both states. With real keys it fills the field
+  // past its width, then holds a key and then Backspace at 30 a second,
+  // and exits with 1 unless each ends at rest — the caret at the end, the
+  // browser's own scroll, no padding held, no trace, the ink the field's
+  // own — and unless each stepped the row (a frame between two advances)
+  // and drew its trace, and the Backspace held the row by the padding's
+  // allowance. Then, a selection of four in the full field, the eye turned
+  // by Alt+F8 and back must keep the caret, the selection with its
+  // direction and the scroll (they jumped until then), and the layer must
+  // draw nothing while text is selected; the eye pressed and the window
+  // left before the turn's midpoint must leave the row hidden, its eye
+  // unpressed. The selection is the app's own
+  // in both states (app.css ::selection, ruled 2026-10-17: the accent's
+  // line under the ink, never the browser's blue): its computed colours,
+  // and the colour most of a field wholly selected shows. Last, a key at
+  // the end in each state: the trace's cell must stand centred on the new
+  // glyph's ink within half a CSS px, the row at rest.
+  {
+    const F = ".dialog .pair .field:nth-child(1) input";
+    const S = JSON.stringify(F);
+    const r = (tour.typing = {});
+    // A balloon some antivirus draws over a password field in a page served
+    // over http is not the app's, and can take a click: it goes first.
+    const unballoon = () => p.ev(`document.querySelectorAll("[class*=KlBalloon]").forEach((n) => n.remove())`);
+    const st = () => p.ev(`(() => { const e = document.querySelector(${S}); const fx = e.nextElementSibling; const tr = fx.querySelector(".trace"), ed = fx.querySelector(".edge");
+      return { type: e.type, n: e.value.length, sl: e.scrollLeft, max: e.scrollWidth - e.clientWidth, ss: e.selectionStart, se: e.selectionEnd, dir: e.selectionDirection,
+        pad: e.style.paddingRight, color: e.style.color, trace: +(tr.style.opacity || 0), edge: +(ed.style.opacity || 0), focus: document.activeElement === e }; })()`);
+    const REC = `(() => { const e = document.querySelector(${S}); const tr = e.nextElementSibling.querySelector(".trace"); window.__typing = { rec: [], on: true };
+      const f = () => { if (!__typing.on) return; __typing.rec.push({ sl: e.scrollLeft, o: +(tr.style.opacity || 0), pad: e.style.paddingRight }); requestAnimationFrame(f); }; requestAnimationFrame(f); return true; })()`;
+    const STOP = `(() => { __typing.on = false; return __typing.rec; })()`;
+    const alt = async () => {
+      await p.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "F8", code: "F8", windowsVirtualKeyCode: 119, modifiers: 1 });
+      await p.send("Input.dispatchKeyEvent", { type: "keyUp", key: "F8", code: "F8", windowsVirtualKeyCode: 119, modifiers: 1 });
+    };
+    const rgb = (c) => (c ? `rgb(${c[0]}, ${c[1]}, ${c[2]})` : null);
+    // The field's state polled until want holds or ms pass: headless Edge
+    // now and then gives no frame for some 400 ms, the app's own and the
+    // motion's alike (measured 2026-12-11, at HEAD too), and the motion is
+    // timed by the clock, so it ends on the next frame. How long it took
+    // is kept beside the state.
+    const until = async (want, ms = 1500) => {
+      const t0 = Date.now();
+      let s = await st();
+      while (!want(s) && Date.now() - t0 < ms) { await sleep(25); s = await st(); }
+      return { ...s, waited: Date.now() - t0 };
+    };
+    const still = (s) => !s.pad && s.trace === 0 && !s.color;
+    for (const theme of ["light", "dark"]) {
+      const t = (r[theme] = {});
+      const fail = (s) => problems.push(`typing ${theme}: ${s}`);
+      await p.setTheme(theme);
+      await p.setForcedColors(null, { theme: "system" });
+      await mock.state({ vault: { state: "none" } });
+      await p.goto(mock.url, { waitFor: "button.btn.accent.wide" });
+      await sleep(300);
+      await p.ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(PW.createVault)}).click()`);
+      await p.waitFor(".dialog .mcard");
+      await sleep(400);
+      const hd = await p.measure(".dialog .mcard:first-child .mhead");
+      await p.click(hd.css.x + 24, hd.css.y + hd.css.height / 2);
+      await sleep(600);
+      await unballoon();
+      const f = await p.measure(F);
+      await p.click(f.css.x + 12, f.css.y + f.css.height / 2);
+      await sleep(100);
+      const adv = await p.ev(`(() => { const s = getComputedStyle(document.querySelector(${S})); const c = document.createElement("canvas").getContext("2d"); c.font = s.font; c.letterSpacing = s.letterSpacing; return c.measureText("0").width; })()`);
+      for (const ch of "abcdefghijklmnopqrstuvwxyz0123456789abcd") await p.press(ch);
+      await sleep(400);
+      t.full = await st();
+      if (!(t.full.n === 40 && t.full.max > 0)) fail(`40 keys did not fill the field past its width (${JSON.stringify(t.full)})`);
+      // A held key, then a held Backspace, every frame's scroll and trace.
+      const held = async (key, n) => {
+        await p.ev(REC);
+        await p.hold(key, n);
+        const rest = await until((s) => still(s) && Math.abs(s.sl - s.max) <= 1 && s.ss === s.n);
+        const rec = await p.ev(STOP);
+        let partial = 0, traced = 0, padded = 0;
+        for (let i = 1; i < rec.length; i++) {
+          const d = Math.abs(rec[i].sl - rec[i - 1].sl);
+          if (d > 0.5 && d < adv - 0.5) partial++;
+          if (rec[i].o > 0) traced++;
+          if (rec[i].pad) padded++;
+        }
+        return { frames: rec.length, partial, traced, padded, rest };
+      };
+      t.heldKey = await held("o", 30);
+      t.heldBackspace = await held("Backspace", 20);
+      for (const [name, h] of [["a held key", t.heldKey], ["a held Backspace", t.heldBackspace]]) {
+        const z = h.rest;
+        if (Math.abs(z.sl - z.max) > 1 || z.ss !== z.n || z.pad || z.trace !== 0 || z.color) fail(`${name} in a full field did not end at rest (${JSON.stringify(z)})`);
+        if (!h.partial) fail(`${name} in a full field never stepped the row: no frame stood between two advances (${JSON.stringify(h)})`);
+        if (!h.traced) fail(`${name} drew no trace`);
+      }
+      if (!t.heldBackspace.padded) fail(`a held Backspace at the end of a full field never held the row by the padding's allowance`);
+      // The eye's turn keeps the caret, the selection and the scroll.
+      for (let i = 0; i < 10; i++) await p.press("ArrowLeft");
+      for (let i = 0; i < 4; i++) await p.press("ArrowLeft", { modifiers: 8 });
+      await sleep(300);
+      t.eye = [];
+      for (const want of ["text", "password"]) {
+        const before = await st();
+        await alt();
+        const after = await until((s) => s.type === want && still(s));
+        t.eye.push({ before, after });
+        const moved = ["ss", "se", "dir", "focus"].filter((k) => after[k] !== before[k]);
+        if (Math.abs(after.sl - before.sl) > 0.5) moved.push("sl");
+        if (after.type !== want || moved.length || after.color) fail(`the eye's turn to ${want} did not keep ${moved.join(", ") || "its state"} (${JSON.stringify({ before, after })})`);
+        if (after.ss === after.se || after.trace !== 0 || after.edge !== 0) fail(`the layer draws over a selection, or the selection was lost (${JSON.stringify(after)})`);
+      }
+      // A reset during the turn is the last word (found in the typing
+      // motion's review, 2026-12-11): the press tells the form at once, and
+      // the window left before the turn's midpoint hides the row, which
+      // the midpoint must not overturn. The eye's state is read in the
+      // same call that leaves the window, before the midpoint.
+      // A try whose blur came only after the midpoint (a headless stall)
+      // proves nothing and is made again, three times at most.
+      t.resetInTurn = [];
+      for (let i = 0; i < 3; i++) {
+        await alt();
+        const pressed = await p.ev(`(() => { const e = document.querySelector(${S}); const b = e.parentElement.querySelector(".peek").getAttribute("aria-pressed"); window.dispatchEvent(new Event("blur")); return { pressed: b, type: e.type }; })()`);
+        await sleep(400);
+        const after = await until((s) => still(s));
+        const eye = await p.ev(`document.querySelector(${S}).parentElement.querySelector(".peek").getAttribute("aria-pressed")`);
+        t.resetInTurn.push({ pressed, after: { type: after.type, eye } });
+        if (pressed.pressed !== "true") fail(`the eye's press did not reach its row at once (${JSON.stringify(pressed)})`);
+        if (after.type !== "password" || eye !== "false") fail(`a reset during the eye's turn was overturned: the field ends ${after.type} with the eye ${eye}`);
+        if (pressed.pressed !== "true" || pressed.type === "password" || after.type !== "password") break;
+      }
+      if (!t.resetInTurn.some((x) => x.pressed.type === "password")) fail(`the reset never came before the eye's turn reached its midpoint (${JSON.stringify(t.resetInTurn)})`);
+      // The selection's colours, hidden and shown: the app's own.
+      // Resolved in the field's own block (an input holds no child to
+      // resolve them in).
+      const FIELD = ".dialog .pair .field:nth-child(1)";
+      const line = await p.resolveColor(FIELD, "var(--accent-line)", "color");
+      const ink = await p.resolveColor(FIELD, "var(--ink)", "color");
+      await p.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2, commands: ["selectAll"] });
+      await p.send("Input.dispatchKeyEvent", { type: "keyUp", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 });
+      await sleep(300);
+      t.selection = [];
+      for (const want of ["password", "text"]) {
+        if ((await st()).type !== want) { await alt(); await until((z) => z.type === want && still(z)); }
+        const s = await p.ev(`(() => { const e = document.querySelector(${S}); const c = getComputedStyle(e, "::selection"), b = getComputedStyle(e);
+          return { type: e.type, bg: c.backgroundColor, color: c.color, all: e.selectionStart === 0 && e.selectionEnd === e.value.length,
+            left: parseFloat(b.borderLeftWidth) + parseFloat(b.paddingLeft), right: parseFloat(b.borderRightWidth) + parseFloat(b.paddingRight) }; })()`);
+        // The colour most of the selected content box shows, its middle rows.
+        const img = await p.pixels();
+        const box = await p.measure(F);
+        const k = tour.dpr;
+        const count = new Map();
+        const y0 = Math.round((box.css.y + box.css.height / 2 - 6) * k), y1 = Math.round((box.css.y + box.css.height / 2 + 6) * k);
+        for (let y = y0; y < y1; y++) for (let x = Math.ceil((box.css.x + s.left + 2) * k); x < Math.floor((box.css.x + box.css.width - s.right - 2) * k); x++) {
+          const c = img.at(x, y).slice(0, 3).join(",");
+          count.set(c, (count.get(c) || 0) + 1);
+        }
+        const most = [...count.entries()].sort((a, b) => b[1] - a[1])[0][0].split(",").map(Number);
+        s.most = most;
+        t.selection.push(s);
+        if (!s.all) fail(`Ctrl+A did not select the ${want} field's value`);
+        if (s.bg !== rgb(line) || s.color !== rgb(ink)) fail(`the ${want} field's selection is ${s.bg} under ${s.color}, not the app's ${rgb(line)} under ${rgb(ink)}`);
+        if (most.some((v, i) => Math.abs(v - line[i]) > 3)) fail(`the ${want} field wholly selected shows ${rgb(most)} most, not the app's ${rgb(line)}`);
+      }
+      if ((await st()).type !== "password") { await alt(); await until((z) => z.type === "password" && still(z)); }
+      // The trace on the glyph: a key at the end, in each state, the cell's
+      // centre against the new glyph's ink once the row is at rest. The
+      // caret is painted clear for the measure, and the layer hidden.
+      await p.press("End");
+      await sleep(300);
+      await p.ev(`(() => { const s = document.createElement("style"); s.id = "__tour_caret"; s.textContent = ${JSON.stringify(F + " { caret-color: transparent !important; }")}; document.head.append(s); })()`);
+      t.align = [];
+      for (const want of ["password", "text"]) {
+        if ((await st()).type !== want) { await alt(); await until((z) => z.type === want && still(z)); }
+        await p.press("o");
+        const cell = await p.ev(`(async () => { const e = document.querySelector(${S}); const fx = e.nextElementSibling; const tr = fx.querySelector(".trace");
+          for (let i = 0; i < 6 && !(+(tr.style.opacity || 0) > 0); i++) await new Promise((r) => requestAnimationFrame(r));
+          const b = tr.getBoundingClientRect(); const out = { left: b.left, width: b.width, o: +(tr.style.opacity || 0), sl: e.scrollLeft }; fx.style.visibility = "hidden"; return out; })()`);
+        const rest = await until((z) => still(z) && Math.abs(z.sl - z.max) <= 1);
+        const img = await p.pixels();
+        await p.ev(`document.querySelector(${S}).nextElementSibling.style.visibility = ""`);
+        const box = await p.measure(F);
+        const pr = await p.ev(`(() => { const s = getComputedStyle(document.querySelector(${S})); return parseFloat(s.borderRightWidth) + parseFloat(s.paddingRight); })()`);
+        const k = tour.dpr;
+        const right = box.css.x + box.css.width - pr;
+        const mid = box.css.y + box.css.height / 2;
+        const ground = img.at(Math.round((right + 2) * k), Math.round(mid * k));
+        const inkAt = (x) => {
+          let s = 0;
+          for (let y = Math.round((mid - 7) * k); y < Math.round((mid + 7) * k); y++) { const c = img.at(x, y); s += Math.max(Math.abs(c[0] - ground[0]), Math.abs(c[1] - ground[1]), Math.abs(c[2] - ground[2])) / 255; }
+          return s;
+        };
+        let x = Math.floor((right + 1) * k);
+        while (x > 0 && inkAt(x) < 0.3) x--;
+        let sum = 0, at = 0;
+        for (; x > 0 && inkAt(x) >= 0.05; x--) { const v = inkAt(x); sum += v; at += (x + 0.5) * v; }
+        const glyph = sum ? at / sum / k : null;
+        const centre = cell.left + cell.width / 2 + (cell.sl - rest.sl);
+        const off = glyph === null ? null : Math.round((centre - glyph) * 1000) / 1000;
+        t.align.push({ type: want, cell, glyph, centre, off });
+        if (!(cell.o > 0)) fail(`a key at the end of the ${want} field drew no trace`);
+        else if (off === null || Math.abs(off) > 0.5) fail(`the ${want} field's trace stands ${off} CSS px from its glyph's ink, not within 0.5`);
+      }
+      await p.ev(`document.getElementById("__tour_caret")?.remove()`);
+      await p.key("Escape", "Escape", 27);
+      await sleep(400);
+    }
+    await p.setTheme("light");
   }
 
   // The line after a creation (ruled 2026-12-10, from the owner's window):

@@ -48,7 +48,20 @@ describe("SecretField's eye", () => {
     const s = src("SecretField");
     expect(s).toMatch(/onmousedown=\{\(e\) => e\.preventDefault\(\)\}/);
     expect(s).toMatch(/use:tip=\{peekName\(shown\)\}/);
-    expect(s).toMatch(/el\.setSelectionRange\(held\[0\], held\[1\]\)/);
+    // The caret and the selection, with its direction, put back once the
+    // type has turned (the typing motion, ruled 2026-12-11, keeps the
+    // scroll with them: lib/secretMotion secretTurn).
+    expect(s).toMatch(/el\.setSelectionRange\(held\[0\], held\[1\], held\[2\]\)/);
+    // The row's state turns at the press, as it always did, and only the
+    // type waits for the turn's midpoint, where it takes the state as it
+    // stands, never a toggle of its own: a reset during the turn (the
+    // window left, a lock, a new prompt, a send) is the last word (found in
+    // the typing motion's review, 2026-12-11). The model is lib/secretMotion's
+    // test with the form's peekAfter.
+    expect(s).toMatch(/turning\+\+;\n\s*onpeek\?\.\(\);\n\s*await secretTurn\(el, async \(\) => \{\n\s*typeShown = shown;\n\s*turning = Math\.max\(0, turning - 1\);\n\s*await tick\(\);/);
+    expect(s.match(/onpeek\?\.\(\)/g)?.length).toBe(1);
+    expect(s).toMatch(/type=\{text \|\| \(peek && typeShown\) \? "text" : "password"\}/);
+    expect(s).toMatch(/\$effect\(\(\) => \{\n\s*const s = shown;\n\s*if \(turning === 0\) typeShown = s;\n\s*\}\);/);
     expect(firstMethodCopy.showPassword).toBe("Show password");
   });
 

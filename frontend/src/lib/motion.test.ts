@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MOVE, SLIDE, slideSteps, travel, unfold } from "./motion";
+import { FAST, MOVE, RHYTHM, SLIDE, TURN_OUT, slideSteps, travel, unfold } from "./motion";
 
 describe("travel", () => {
   it("comes from the right going into a folder", () => {
@@ -45,4 +45,17 @@ describe("slideSteps, the folder change's offset in whole device pixels", () => 
       }
     });
   }
+});
+
+// The typing motion of a secret's field (lib/secretMotion; the typing
+// motion, ruled 2026-12-11) adds no duration: two shares of the ones above.
+describe("the typing motion's shares", () => {
+  it("cuts the row's step to three quarters of the last gap between keys", () => {
+    expect(RHYTHM).toBe(0.75);
+  });
+  it("turns the eye over FAST in all, half out and half in, where the study took 240 ms", () => {
+    expect(TURN_OUT).toBe(0.5);
+    expect(FAST * TURN_OUT + FAST * (1 - TURN_OUT)).toBe(FAST);
+    expect(FAST).toBeLessThan(240);
+  });
 });

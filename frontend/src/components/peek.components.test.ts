@@ -38,9 +38,13 @@ describe("SecretField's eye", () => {
     expect(hidden).toMatch(/<button type="button" class="peek[^"]*" tabindex="-1" aria-pressed="false" aria-label="Show password \(Alt\+F8\)"/);
     expect(hidden).not.toMatch(/<button[^>]*title=/);
     const shown = render(SecretField, { props: { id: "f", label: "Password", value: "", peek: true, shown: true } }).body;
-    expect(shown).toMatch(/<input[^>]*type="text"/);
+    // Shown is the same password field (ruled 2026-12-11: it never leaves
+    // type=password; it turned to type=text until then): lib/secretMotion
+    // draws the characters over its bullets.
+    expect(shown).toMatch(/<input[^>]*type="password"/);
+    expect(shown).not.toMatch(/type="text"/);
     expect(shown).toMatch(/<button type="button" class="peek[^"]*" tabindex="-1" aria-pressed="true" aria-label="Hide password \(Alt\+F8\)"/);
-    // Shown is the same input with everything else as it is.
+    // Everything else as it is.
     for (const a of ['data-secret=""', 'autocomplete="off"', 'spellcheck="false"', 'autocapitalize="off"', 'aria-keyshortcuts="Alt+F8"']) expect(shown).toContain(a);
   });
 
@@ -48,27 +52,30 @@ describe("SecretField's eye", () => {
     const s = src("SecretField");
     expect(s).toMatch(/onmousedown=\{\(e\) => e\.preventDefault\(\)\}/);
     expect(s).toMatch(/use:tip=\{peekName\(shown\)\}/);
-    // The caret and the selection, with its direction, put back once the
-    // type has turned (the typing motion, ruled 2026-12-11, keeps the
-    // scroll with them: lib/secretMotion secretTurn).
-    expect(s).toMatch(/el\.setSelectionRange\(held\[0\], held\[1\], held\[2\]\)/);
-    // The row's state turns at the press, as it always did, and only the
-    // type waits for the turn's midpoint, where it takes the state as it
-    // stands, never a toggle of its own: a reset during the turn (the
-    // window left, a lock, a new prompt, a send) is the last word (found in
-    // the typing motion's review, 2026-12-11). The model is lib/secretMotion's
-    // test with the form's peekAfter.
-    expect(s).toMatch(/turning\+\+;\n\s*onpeek\?\.\(\);\n\s*await secretTurn\(el, async \(\) => \{\n\s*typeShown = shown;\n\s*turning = Math\.max\(0, turning - 1\);\n\s*await tick\(\);/);
+    // The caret, the selection with its direction and the scroll are the
+    // input's own and untouched by construction: the field never leaves
+    // type=password (ruled 2026-12-11), so nothing is put back after a
+    // turn (the caret and the selection were put back, and the scroll with
+    // them, while the type turned to text).
+    expect(s).toMatch(/\n\s*type="password"\n/);
+    expect(s).not.toMatch(/type=\{/);
+    expect(s).not.toMatch(/setSelectionRange|typeShown|secretTurn/);
+    // The row's state turns at the press, as it always did, and the press
+    // is counted, so that the motion turns with the eye for a press and at
+    // once for any other change: a reset during the turn (the window left,
+    // a lock, a new prompt, a send) is the last word (found in the typing
+    // motion's review, 2026-12-11). The model is lib/secretMotion's test
+    // with the form's peekAfter.
+    expect(s).toMatch(/function press\(\) \{\n\s*presses\+\+;\n\s*onpeek\?\.\(\);\n\s*\}/);
     expect(s.match(/onpeek\?\.\(\)/g)?.length).toBe(1);
-    expect(s).toMatch(/type=\{text \|\| \(peek && typeShown\) \? "text" : "password"\}/);
-    expect(s).toMatch(/\$effect\(\(\) => \{\n\s*const s = shown;\n\s*if \(turning === 0\) typeShown = s;\n\s*\}\);/);
+    expect(s).toMatch(/use:secretMotion=\{\{ shown: revealed, presses \}\}/);
     expect(firstMethodCopy.showPassword).toBe("Show password");
   });
 
   it("takes Alt+F8 in the field: with an eye it turns this row as a press does, without one it is swallowed and shows nothing", () => {
     const s = src("SecretField");
     expect(s).toMatch(/oninput=\{\(\) => oninput\?\.\(\)\}\n\s*onkeydown=\{key\}/);
-    expect(s).toMatch(/function key\(e: KeyboardEvent\) \{\n\s*if \(!peekKeyOf\(e\)\) return;\n\s*e\.preventDefault\(\);\n\s*if \(peek && !e\.repeat\) void press\(\);\n\s*\}/);
+    expect(s).toMatch(/function key\(e: KeyboardEvent\) \{\n\s*if \(!peekKeyOf\(e\)\) return;\n\s*e\.preventDefault\(\);\n\s*if \(peek && !e\.repeat\) press\(\);\n\s*\}/);
     // Edge's own reveal is hidden on every secret field: one state, ours.
     expect(s).toMatch(/\.input\.secret::-ms-reveal \{ display: none; \}/);
   });

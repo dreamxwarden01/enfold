@@ -19,6 +19,7 @@
   import { PEEK_DEFAULT, peekAfter } from "../lib/firstwayin";
   import type { PeekEvent, PeekPair, PeekRow } from "../lib/firstwayin";
   import { nextMark, onLeave } from "../lib/forms";
+  import { refusedIn } from "../lib/secretChars";
   import { store } from "../lib/state.svelte";
   import { firstMethodCopy } from "../lib/strings";
   import { PIN_RULE, RECOVERY_SEPARATORS, autoSendable, confirmSecretProblem, secretProblem, secretRule } from "../lib/validate";
@@ -145,6 +146,10 @@
         // form would refuse, emptied in the moment between the press and
         // the prompt, is marked here instead, as the press it answers
         // would have, and waits for a Continue.
+        // The send decides again (ruled 2026-12-11): a secret holding a
+        // character no secret field takes is never sent, though the field
+        // let none in (lib/secretChars).
+        if (refusedIn(value)) return;
         if (!autoSendable(kind, value, choose)) {
           el?.focus();
           unmark();
@@ -217,12 +222,17 @@
     if (paired) {
       // Both fields are judged, so an empty password is marked here and
       // not paid for with a touch; only the PIN goes out.
+      // The send decides again (ruled 2026-12-11; lib/secretChars).
+      if (refusedIn(pinValue) || refusedIn(value)) return;
       if (pinProblem || problem) return;
       submitSecret("pin", promptId, pinValue);
       pinValue = "";
       return;
     }
     if (problem || confirmProblem) return;
+    // The send decides again (ruled 2026-12-11; lib/secretChars): never a
+    // secret that holds a character no secret field takes.
+    if (refusedIn(value) || refusedIn(confirm)) return;
     const v = kind === "recovery" ? value.replace(RECOVERY_SEPARATORS, "") : value;
     peekOn("sent");
     submitSecret(kind, promptId, v);

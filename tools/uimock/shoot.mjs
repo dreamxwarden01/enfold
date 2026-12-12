@@ -58,9 +58,23 @@
 // 2026-12-11; lib/secretMotion) in that pair's first field, by real keys:
 // a held key and a held Backspace in a full field step the row, trace,
 // and end at rest; the eye's turn keeps the caret, the selection and the
-// scroll, and a reset during it (the window left) is not overturned by
-// its midpoint; the selection is the app's own, hidden and shown; and a key's
-// trace stands on its glyph within half a CSS px (the block's comment).
+// scroll, the field a password field throughout, and a reset during it
+// (the window left) is the last word; the selection is the app's own,
+// hidden and shown; and a key's trace stands on its glyph within half a CSS
+// px (the block's comment).
+//
+// Then, in light, a secret field stays a password field and takes no
+// Chinese, Japanese or Korean text (ruled 2026-12-11): shown by its eye, the
+// field is type=password and its layer draws its value; a refused paste and
+// a refused inserted text change nothing and say strings.ts charsRefused on
+// one line; given dir=rtl, the field stays left to right and its selection
+// stands under the drawn row; a shown row that is not focused follows its
+// field when the dialog's scroll bar arrives; the window left, the layer
+// holds nothing in that same task; the lock screen's PIN says the refusal
+// in its reserved line without growing it; and the management key, sent by
+// Enter, leaves its layer empty in that same task. Throughout, a watch at
+// every frame requires that a layer with text holds exactly its input's
+// value (the security re-review, 2026-12-12).
 //
 // Then the owner's sequence (ruled 2026-12-10, the line after a creation):
 // from the first run it creates a vault, closes the recovery key's screen,
@@ -119,6 +133,8 @@ const copy = (key) => {
 const TIP = { name: copy("passwordInfoName"), text: copy("passwordInfo") };
 // The first unlock method's password tick, as strings.ts words it.
 const PW = { createVault: copy("createVault"), entangleHint: copy("entangleHint"), entangleOff: copy("entangleOff"), createPrimary: copy("createPrimary") };
+// A secret field's refusal line (ruled 2026-12-11; lib/secretChars).
+const CHARS = copy("charsRefused");
 // The least the ticked Create a vault keeps to spare at the window's first
 // size, as this tour measured it once the name field left the cards
 // (ruled 2026-12-10); from 2026-12-06 to the pair's two rows it was 16.
@@ -547,7 +563,7 @@ try {
     const h2 = await p.measure(".dialog .mcard:first-child .mhead");
     await p.click(h2.css.x + 24, h2.css.y + h2.css.height / 2);
     await sleep(600);
-    const rows = async () => p.ev(`[...document.querySelectorAll(".dialog .pair input")].map((i) => i.type + "/" + (i.parentElement.querySelector(".peek") || {}).getAttribute?.("aria-pressed") + "/" + (i.parentElement.querySelector(".peek") || {}).getAttribute?.("tabindex"))`);
+    const rows = async () => p.ev(`[...document.querySelectorAll(".dialog .pair input")].map((i) => i.type + (i.hasAttribute("data-shown") ? "+shown" : "") + "/" + (i.parentElement.querySelector(".peek") || {}).getAttribute?.("aria-pressed") + "/" + (i.parentElement.querySelector(".peek") || {}).getAttribute?.("tabindex"))`);
     r.eyesAtRest = await rows();
     const e1 = await p.measure(".dialog .pair .field:first-child .peek");
     await p.click(e1.css.x + e1.css.width / 2, e1.css.y + e1.css.height / 2);
@@ -555,7 +571,9 @@ try {
     r.eyesAfterFirst = await rows();
     await p.screenshot(path.join(OUT, `create-eye-first-row-light.png`));
     if (JSON.stringify(r.eyesAtRest) !== JSON.stringify(["password/false/-1", "password/false/-1"])) problems.push(`create: the pair does not open masked with both eyes out of the Tab order (${JSON.stringify(r.eyesAtRest)})`);
-    if (JSON.stringify(r.eyesAfterFirst) !== JSON.stringify(["text/true/-1", "password/false/-1"])) problems.push(`create: the first row's eye did not turn its own row alone (${JSON.stringify(r.eyesAfterFirst)})`);
+    // Shown, the row is still a password field, drawn over (ruled
+    // 2026-12-11; it turned to type=text until then).
+    if (JSON.stringify(r.eyesAfterFirst) !== JSON.stringify(["password+shown/true/-1", "password/false/-1"])) problems.push(`create: the first row's eye did not turn its own row alone (${JSON.stringify(r.eyesAfterFirst)})`);
     await p.key("Escape", "Escape", 27);
     await sleep(400);
   }
@@ -587,10 +605,10 @@ try {
     // A balloon some antivirus draws over a password field in a page served
     // over http is not the app's, and can take a click: it goes first.
     const unballoon = () => p.ev(`document.querySelectorAll("[class*=KlBalloon]").forEach((n) => n.remove())`);
-    const st = () => p.ev(`(() => { const e = document.querySelector(${S}); const fx = e.nextElementSibling; const tr = fx.querySelector(".trace"), ed = fx.querySelector(".edge");
-      return { type: e.type, n: e.value.length, sl: e.scrollLeft, max: e.scrollWidth - e.clientWidth, ss: e.selectionStart, se: e.selectionEnd, dir: e.selectionDirection,
+    const st = () => p.ev(`(() => { const e = document.querySelector(${S}); const fx = e.parentElement.querySelector(".secret-fx"); const tr = fx.querySelector(".trace"), ed = fx.querySelector(".edge");
+      return { type: e.type, shown: e.hasAttribute("data-shown"), drawn: e.nextElementSibling.textContent.length, n: e.value.length, sl: e.scrollLeft, max: e.scrollWidth - e.clientWidth, ss: e.selectionStart, se: e.selectionEnd, dir: e.selectionDirection,
         pad: e.style.paddingRight, color: e.style.color, trace: +(tr.style.opacity || 0), edge: +(ed.style.opacity || 0), focus: document.activeElement === e }; })()`);
-    const REC = `(() => { const e = document.querySelector(${S}); const tr = e.nextElementSibling.querySelector(".trace"); window.__typing = { rec: [], on: true };
+    const REC = `(() => { const e = document.querySelector(${S}); const tr = e.parentElement.querySelector(".secret-fx .trace"); window.__typing = { rec: [], on: true };
       const f = () => { if (!__typing.on) return; __typing.rec.push({ sl: e.scrollLeft, o: +(tr.style.opacity || 0), pad: e.style.paddingRight }); requestAnimationFrame(f); }; requestAnimationFrame(f); return true; })()`;
     const STOP = `(() => { __typing.on = false; return __typing.rec; })()`;
     const alt = async () => {
@@ -662,14 +680,18 @@ try {
       for (let i = 0; i < 4; i++) await p.press("ArrowLeft", { modifiers: 8 });
       await sleep(300);
       t.eye = [];
-      for (const want of ["text", "password"]) {
+      for (const want of [true, false]) {
         const before = await st();
         await alt();
-        const after = await until((s) => s.type === want && still(s));
+        const after = await until((s) => s.shown === want && still(s));
         t.eye.push({ before, after });
         const moved = ["ss", "se", "dir", "focus"].filter((k) => after[k] !== before[k]);
         if (Math.abs(after.sl - before.sl) > 0.5) moved.push("sl");
-        if (after.type !== want || moved.length || after.color) fail(`the eye's turn to ${want} did not keep ${moved.join(", ") || "its state"} (${JSON.stringify({ before, after })})`);
+        // A secret field stays a password field (ruled 2026-12-11): the
+        // shown row is drawn over its bullets, the type never turns.
+        if (after.type !== "password" || before.type !== "password") fail(`the eye's turn left type=password (${JSON.stringify({ before, after })})`);
+        if (after.shown !== want || moved.length || after.color) fail(`the eye's turn to ${want ? "shown" : "hidden"} did not keep ${moved.join(", ") || "its state"} (${JSON.stringify({ before, after })})`);
+        if (want ? after.drawn !== after.n : after.drawn !== 0) fail(`the eye's turn to ${want ? "shown" : "hidden"} left ${after.drawn} characters drawn for ${after.n}`);
         if (after.ss === after.se || after.trace !== 0 || after.edge !== 0) fail(`the layer draws over a selection, or the selection was lost (${JSON.stringify(after)})`);
       }
       // A reset during the turn is the last word (found in the typing
@@ -682,16 +704,17 @@ try {
       t.resetInTurn = [];
       for (let i = 0; i < 3; i++) {
         await alt();
-        const pressed = await p.ev(`(() => { const e = document.querySelector(${S}); const b = e.parentElement.querySelector(".peek").getAttribute("aria-pressed"); window.dispatchEvent(new Event("blur")); return { pressed: b, type: e.type }; })()`);
+        // The turn to shown runs while the drawn row is below its full ink.
+        const pressed = await p.ev(`(() => { const e = document.querySelector(${S}); const b = e.parentElement.querySelector(".peek").getAttribute("aria-pressed"); const turning = e.nextElementSibling.style.opacity !== ""; window.dispatchEvent(new Event("blur")); return { pressed: b, type: e.type, turning }; })()`);
         await sleep(400);
         const after = await until((s) => still(s));
         const eye = await p.ev(`document.querySelector(${S}).parentElement.querySelector(".peek").getAttribute("aria-pressed")`);
-        t.resetInTurn.push({ pressed, after: { type: after.type, eye } });
+        t.resetInTurn.push({ pressed, after: { type: after.type, shown: after.shown, drawn: after.drawn, eye } });
         if (pressed.pressed !== "true") fail(`the eye's press did not reach its row at once (${JSON.stringify(pressed)})`);
-        if (after.type !== "password" || eye !== "false") fail(`a reset during the eye's turn was overturned: the field ends ${after.type} with the eye ${eye}`);
-        if (pressed.pressed !== "true" || pressed.type === "password" || after.type !== "password") break;
+        if (after.type !== "password" || after.shown || after.drawn || eye !== "false") fail(`a reset during the eye's turn was overturned: the field ends ${JSON.stringify(after)} with the eye ${eye}`);
+        if (pressed.pressed !== "true" || pressed.turning || after.shown) break;
       }
-      if (!t.resetInTurn.some((x) => x.pressed.type === "password")) fail(`the reset never came before the eye's turn reached its midpoint (${JSON.stringify(t.resetInTurn)})`);
+      if (!t.resetInTurn.some((x) => x.pressed.turning)) fail(`the reset never came while the eye's turn ran (${JSON.stringify(t.resetInTurn)})`);
       // The selection's colours, hidden and shown: the app's own.
       // Resolved in the field's own block (an input holds no child to
       // resolve them in).
@@ -702,10 +725,10 @@ try {
       await p.send("Input.dispatchKeyEvent", { type: "keyUp", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 });
       await sleep(300);
       t.selection = [];
-      for (const want of ["password", "text"]) {
-        if ((await st()).type !== want) { await alt(); await until((z) => z.type === want && still(z)); }
+      for (const want of [false, true]) {
+        if ((await st()).shown !== want) { await alt(); await until((z) => z.shown === want && still(z)); }
         const s = await p.ev(`(() => { const e = document.querySelector(${S}); const c = getComputedStyle(e, "::selection"), b = getComputedStyle(e);
-          return { type: e.type, bg: c.backgroundColor, color: c.color, all: e.selectionStart === 0 && e.selectionEnd === e.value.length,
+          return { type: e.type, shown: e.hasAttribute("data-shown"), layer: getComputedStyle(e.nextElementSibling).color, bg: c.backgroundColor, color: c.color, all: e.selectionStart === 0 && e.selectionEnd === e.value.length,
             left: parseFloat(b.borderLeftWidth) + parseFloat(b.paddingLeft), right: parseFloat(b.borderRightWidth) + parseFloat(b.paddingRight) }; })()`);
         // The colour most of the selected content box shows, its middle rows.
         const img = await p.pixels();
@@ -720,11 +743,17 @@ try {
         const most = [...count.entries()].sort((a, b) => b[1] - a[1])[0][0].split(",").map(Number);
         s.most = most;
         t.selection.push(s);
-        if (!s.all) fail(`Ctrl+A did not select the ${want} field's value`);
-        if (s.bg !== rgb(line) || s.color !== rgb(ink)) fail(`the ${want} field's selection is ${s.bg} under ${s.color}, not the app's ${rgb(line)} under ${rgb(ink)}`);
-        if (most.some((v, i) => Math.abs(v - line[i]) > 3)) fail(`the ${want} field wholly selected shows ${rgb(most)} most, not the app's ${rgb(line)}`);
+        const name = want ? "shown" : "hidden";
+        if (!s.all) fail(`Ctrl+A did not select the ${name} field's value`);
+        // Hidden, the app's own selection (ruled 2026-10-17); shown, the same
+        // ground, the bullets' ink taken (transparent) and the drawn
+        // characters in the ink (ruled 2026-12-11).
+        const wantColor = want ? "rgba(0, 0, 0, 0)" : rgb(ink);
+        if (s.bg !== rgb(line) || s.color !== wantColor) fail(`the ${name} field's selection is ${s.bg} under ${s.color}, not the app's ${rgb(line)} under ${wantColor}`);
+        if (want && s.layer !== rgb(ink)) fail(`the shown row is drawn in ${s.layer}, not the ink ${rgb(ink)}`);
+        if (most.some((v, i) => Math.abs(v - line[i]) > 3)) fail(`the ${name} field wholly selected shows ${rgb(most)} most, not the app's ${rgb(line)}`);
       }
-      if ((await st()).type !== "password") { await alt(); await until((z) => z.type === "password" && still(z)); }
+      if ((await st()).shown) { await alt(); await until((z) => !z.shown && still(z)); }
       // The trace on the glyph: a key at the end, in each state, the cell's
       // centre against the new glyph's ink once the row is at rest. The
       // caret is painted clear for the measure, and the layer hidden.
@@ -732,15 +761,15 @@ try {
       await sleep(300);
       await p.ev(`(() => { const s = document.createElement("style"); s.id = "__tour_caret"; s.textContent = ${JSON.stringify(F + " { caret-color: transparent !important; }")}; document.head.append(s); })()`);
       t.align = [];
-      for (const want of ["password", "text"]) {
-        if ((await st()).type !== want) { await alt(); await until((z) => z.type === want && still(z)); }
+      for (const want of [false, true]) {
+        if ((await st()).shown !== want) { await alt(); await until((z) => z.shown === want && still(z)); }
         await p.press("o");
-        const cell = await p.ev(`(async () => { const e = document.querySelector(${S}); const fx = e.nextElementSibling; const tr = fx.querySelector(".trace");
+        const cell = await p.ev(`(async () => { const e = document.querySelector(${S}); const fx = e.parentElement.querySelector(".secret-fx"); const tr = fx.querySelector(".trace");
           for (let i = 0; i < 6 && !(+(tr.style.opacity || 0) > 0); i++) await new Promise((r) => requestAnimationFrame(r));
           const b = tr.getBoundingClientRect(); const out = { left: b.left, width: b.width, o: +(tr.style.opacity || 0), sl: e.scrollLeft }; fx.style.visibility = "hidden"; return out; })()`);
         const rest = await until((z) => still(z) && Math.abs(z.sl - z.max) <= 1);
         const img = await p.pixels();
-        await p.ev(`document.querySelector(${S}).nextElementSibling.style.visibility = ""`);
+        await p.ev(`document.querySelector(${S}).parentElement.querySelector(".secret-fx").style.visibility = ""`);
         const box = await p.measure(F);
         const pr = await p.ev(`(() => { const s = getComputedStyle(document.querySelector(${S})); return parseFloat(s.borderRightWidth) + parseFloat(s.paddingRight); })()`);
         const k = tour.dpr;
@@ -759,15 +788,240 @@ try {
         const glyph = sum ? at / sum / k : null;
         const centre = cell.left + cell.width / 2 + (cell.sl - rest.sl);
         const off = glyph === null ? null : Math.round((centre - glyph) * 1000) / 1000;
-        t.align.push({ type: want, cell, glyph, centre, off });
-        if (!(cell.o > 0)) fail(`a key at the end of the ${want} field drew no trace`);
-        else if (off === null || Math.abs(off) > 0.5) fail(`the ${want} field's trace stands ${off} CSS px from its glyph's ink, not within 0.5`);
+        t.align.push({ shown: want, cell, glyph, centre, off });
+        if (!(cell.o > 0)) fail(`a key at the end of the ${want ? "shown" : "hidden"} field drew no trace`);
+        else if (off === null || Math.abs(off) > 0.5) fail(`the ${want ? "shown" : "hidden"} field's trace stands ${off} CSS px from its glyph's ink, not within 0.5`);
       }
       await p.ev(`document.getElementById("__tour_caret")?.remove()`);
       await p.key("Escape", "Escape", 27);
       await sleep(400);
     }
     await p.setTheme("light");
+  }
+
+  // A secret field stays a password field, and takes no Chinese, Japanese
+  // or Korean text by any road (ruled 2026-12-11; lib/secretMotion,
+  // lib/secretChars). In light, in Create a vault's first field: shown by
+  // its eye, the field is still type=password and its layer draws exactly
+  // its value; a paste holding a Han character is cancelled whole and an
+  // inserted ideographic full stop changes nothing, the field's line says
+  // strings.ts charsRefused on one line, and the value and the drawn row are
+  // what they were; the window left, the layer holds nothing in that same
+  // task. On the lock screen's PIN (the mock's preview "pin"), the refusal
+  // stands in the reserved line without growing it. The paste is a page
+  // event: the system clipboard is the person's own and is never touched.
+  {
+    const r = (tour.secretField = {});
+    const F = ".dialog .pair .field:nth-child(1) input";
+    const S = JSON.stringify(F);
+    const lines = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); const box = e.closest(".field") || e.closest("form"); const ls = [...box.querySelectorAll(".field-error")];
+      return { value: e.value, type: e.type, shown: e.hasAttribute("data-shown"), drawn: e.nextElementSibling.textContent, lines: ls.map((l) => l.textContent),
+        tall: ls.map((l) => Math.round(l.getBoundingClientRect().height * 100) / 100), lh: ls.map((l) => parseFloat(getComputedStyle(l).lineHeight)) }; })()`;
+    const oneLine = (x) => x.tall.length === 1 && x.tall[0] <= x.lh[0] + 0.5;
+    // The watch (the security re-review, 2026-12-12): at every frame, every
+    // layer that holds text must hold exactly its input's value, over a
+    // password field marked shown. It keeps counts and lengths only, never
+    // a character. Started again after each page load.
+    const watchOn = () => p.ev(`(() => { window.__layerWatch = { frames: 0, breaches: 0, first: null, on: true };
+      const f = () => { const w = window.__layerWatch; if (!w.on) return; w.frames++;
+        for (const L of document.querySelectorAll(".secret-text")) { const t = L.textContent; if (!t) continue; const e = L.previousElementSibling;
+          if (!e || t !== e.value || e.type !== "password" || !e.hasAttribute("data-shown")) { w.breaches++; if (!w.first) w.first = { layer: t.length, value: e ? e.value.length : -1, type: e ? e.type : null, shown: e ? e.hasAttribute("data-shown") : null }; } }
+        requestAnimationFrame(f); };
+      requestAnimationFrame(f); return true; })()`);
+    const watchOff = async (where) => {
+      const w = await p.ev(`(() => { const w = window.__layerWatch; if (!w) return null; w.on = false; return { frames: w.frames, breaches: w.breaches, first: w.first }; })()`);
+      (r.watch ||= {})[where] = w;
+      if (!w || !(w.frames > 0)) problems.push(`secret field: the layer's watch saw no frame (${where})`);
+      else if (w.breaches) problems.push(`secret field: a layer with text did not hold exactly its input's value at ${w.breaches} frames (${where}: ${JSON.stringify(w.first)})`);
+    };
+    await p.setTheme("light");
+    await p.setForcedColors(null, { theme: "system" });
+    await mock.state({ vault: { state: "none" } });
+    await p.goto(mock.url, { waitFor: "button.btn.accent.wide" });
+    await sleep(300);
+    await p.ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(PW.createVault)}).click()`);
+    await p.waitFor(".dialog .mcard");
+    await sleep(400);
+    const hd = await p.measure(".dialog .mcard:first-child .mhead");
+    await p.click(hd.css.x + 24, hd.css.y + hd.css.height / 2);
+    await sleep(600);
+    await p.ev(`document.querySelectorAll("[class*=KlBalloon]").forEach((n) => n.remove())`);
+    await watchOn();
+    const f = await p.measure(F);
+    await p.click(f.css.x + 12, f.css.y + f.css.height / 2);
+    for (const ch of "tour-7") await p.press(ch);
+    await p.send("Input.insertText", { text: "secret" });
+    const eye = await p.measure(".dialog .pair .field:nth-child(1) .peek");
+    await p.click(eye.css.x + eye.css.width / 2, eye.css.y + eye.css.height / 2);
+    await sleep(400);
+    r.shown = await p.ev(lines(F));
+    if (r.shown.type !== "password" || !r.shown.shown || r.shown.drawn !== r.shown.value || r.shown.value !== "tour-7secret") problems.push(`secret field: shown by its eye, the field is not a password field drawing its value (${JSON.stringify(r.shown)})`);
+    r.paste = await p.ev(`(() => { const e = document.querySelector(${S}); const dt = new DataTransfer(); dt.setData("text/plain", "pass" + String.fromCodePoint(0x5bc6) + "word");
+      return { cancelled: !e.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })) }; })()`);
+    await p.send("Input.insertText", { text: "x" + String.fromCodePoint(0x3002) });
+    await sleep(400);
+    r.refused = await p.ev(lines(F));
+    if (!r.paste.cancelled) problems.push("secret field: a paste holding a Han character was not cancelled");
+    if (r.refused.value !== r.shown.value || r.refused.drawn !== r.shown.value) problems.push(`secret field: a refused insertion changed the field (${JSON.stringify(r.refused)})`);
+    if (JSON.stringify(r.refused.lines) !== JSON.stringify([CHARS]) || !oneLine(r.refused)) problems.push(`secret field: the refusal does not stand on one line as strings.ts charsRefused (${JSON.stringify(r.refused)})`);
+    await p.screenshot(path.join(OUT, "secret-refused-light.png"), ".dialog .pair", { pad: 8 });
+    await p.press("q");
+    await sleep(400);
+    r.accepted = await p.ev(lines(F));
+    if (r.accepted.lines.length || r.accepted.value !== r.shown.value + "q") problems.push(`secret field: the next accepted key did not land and drop the line (${JSON.stringify(r.accepted)})`);
+    // Given dir=rtl (what Chromium's Ctrl+Right Shift sets where a
+    // right-to-left layout is installed), the field stays left to right by
+    // the stylesheet: its computed direction ltr, the row drawn from the
+    // content box's left, and the whole selection's ground under the drawn
+    // cells (found in the security re-review, 2026-12-12: the selection
+    // stood at the right and the characters at the left).
+    {
+      const FIELD = ".dialog .pair .field:nth-child(1)";
+      const line = await p.resolveColor(FIELD, "var(--accent-line)", "color");
+      await p.ev(`document.querySelector(${S}).setAttribute("dir", "rtl")`);
+      await p.press("r");
+      await p.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2, commands: ["selectAll"] });
+      await p.send("Input.dispatchKeyEvent", { type: "keyUp", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 });
+      await sleep(300);
+      const d = await p.ev(`(() => { const e = document.querySelector(${S}); const L = e.nextElementSibling; const row = L.firstElementChild; const s = getComputedStyle(e); const b = e.getBoundingClientRect();
+        const cells = row ? [...row.children].map((c) => c.getBoundingClientRect()) : [];
+        return { dir: s.direction, attr: e.getAttribute("dir"), shown: e.hasAttribute("data-shown"), drawn: L.textContent === e.value, n: e.value.length, all: e.selectionStart === 0 && e.selectionEnd === e.value.length,
+          left: b.left + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft) - e.scrollLeft, from: cells.length ? cells[0].left : null, to: cells.length ? cells[cells.length - 1].right : null,
+          y: b.top + b.height / 2 }; })()`);
+      const img = await p.pixels();
+      const k = tour.dpr;
+      let lo = Infinity, hi = -Infinity, hits = 0;
+      if (d.from !== null) {
+        for (let y = Math.round((d.y - 6) * k); y < Math.round((d.y + 6) * k); y++) {
+          for (let x = Math.ceil((f.css.x + 1) * k); x < Math.floor((f.css.x + f.css.width - 1) * k); x++) {
+            const c = img.at(x, y);
+            if (c[0] === undefined || [0, 1, 2].some((i) => Math.abs(c[i] - line[i]) > 3)) continue;
+            hits++;
+            lo = Math.min(lo, x / k);
+            hi = Math.max(hi, x / k);
+          }
+        }
+      }
+      d.ground = hits ? { from: Math.round(lo * 100) / 100, to: Math.round(hi * 100) / 100, hits } : null;
+      r.rtl = d;
+      if (d.dir !== "ltr" || d.attr !== "rtl" || !d.shown || !d.drawn || !d.all) problems.push(`secret field: given dir=rtl, the field is not a left-to-right shown field drawing its value, wholly selected (${JSON.stringify(d)})`);
+      else if (d.from === null || Math.abs(d.from - d.left) > 0.5) problems.push(`secret field: given dir=rtl, the row is not drawn from the content box's left (${JSON.stringify(d)})`);
+      else if (!d.ground || d.ground.from < d.from - 1.5 || d.ground.to > d.to + 1.5) problems.push(`secret field: given dir=rtl, the selection's ground does not stand under the drawn cells (${JSON.stringify(d)})`);
+      await p.ev(`document.querySelector(${S}).removeAttribute("dir")`);
+      await p.press("End");
+      await sleep(200);
+    }
+    // A shown row that is not focused follows its field when the dialog's
+    // scroll bar arrives (found in the security re-review, 2026-12-12: it
+    // kept the width its field had, and one more character stood against
+    // the eye): the first row shown and long, the focus in the second field,
+    // a refused character there brings its line and the dialog's scroll
+    // bar; the first row's layer must stand on its input's box.
+    {
+      for (const ch of "-a-long-row-1234") await p.press(ch);
+      await p.press("Home");
+      await sleep(200);
+      const F2 = ".dialog .pair .field:nth-child(2) input";
+      await p.ev(`document.querySelectorAll("[class*=KlBalloon]").forEach((n) => n.remove())`);
+      const f2 = await p.measure(F2);
+      await p.click(f2.css.x + 12, f2.css.y + f2.css.height / 2);
+      await sleep(200);
+      const boxes = `(() => { const e = document.querySelector(${S}); const L = e.nextElementSibling; const a = e.getBoundingClientRect(), b = L.getBoundingClientRect();
+        const scrolls = [...e.closest(".dialog").querySelectorAll("*")].some((n) => n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(n).overflowY));
+        return { focused: document.activeElement === e, shown: e.hasAttribute("data-shown"), drawn: L.textContent === e.value, input: [a.left, a.top, a.width, a.height].map((v) => Math.round(v * 1000) / 1000), layer: [b.left, b.top, b.width, b.height].map((v) => Math.round(v * 1000) / 1000), scrolls }; })()`;
+      r.barBefore = await p.ev(boxes);
+      await p.send("Input.insertText", { text: String.fromCodePoint(0x3002) });
+      await sleep(500);
+      r.barAfter = await p.ev(boxes);
+      const B = r.barBefore, A = r.barAfter;
+      if (B.focused || A.focused || !B.shown || !A.shown || !A.drawn) problems.push(`secret field: the scroll bar's check did not hold a shown row that is not focused (${JSON.stringify([B, A])})`);
+      else if (B.scrolls || !A.scrolls || Math.abs(A.input[2] - B.input[2]) < 1) problems.push(`secret field: the refusal line did not bring the dialog's scroll bar, so its check proves nothing (${JSON.stringify([B, A])})`);
+      else if (A.layer.some((v, i) => Math.abs(v - A.input[i]) > 0.05)) problems.push(`secret field: a shown row that is not focused did not follow its field when the scroll bar arrived (${JSON.stringify(A)})`);
+      // The line goes with the next accepted key there.
+      await p.press("z");
+      await sleep(400);
+    }
+    r.reset = await p.ev(`(async () => { const e = document.querySelector(${S}); window.dispatchEvent(new Event("blur")); await Promise.resolve(); await Promise.resolve();
+      return { type: e.type, shown: e.hasAttribute("data-shown"), drawn: e.nextElementSibling.textContent.length, nodes: e.nextElementSibling.childNodes.length, eye: e.parentElement.querySelector(".peek").getAttribute("aria-pressed") }; })()`);
+    if (r.reset.type !== "password" || r.reset.shown || r.reset.drawn || r.reset.nodes || r.reset.eye !== "false") problems.push(`secret field: the window left, the layer still holds something in the same task (${JSON.stringify(r.reset)})`);
+    await watchOff("create");
+    await p.key("Escape", "Escape", 27);
+    await sleep(400);
+    // The lock screen's merged card: the PIN's reserved line holds the refusal.
+    await mock.state({ vault: { state: "locked" } });
+    await p.goto(mock.url, { waitFor: "button" });
+    await mock.preview({ name: "pin" });
+    await p.goto(mock.url, { waitFor: "#secret-pin-1-pin" });
+    await sleep(600);
+    await p.ev(`document.querySelectorAll("[class*=KlBalloon]").forEach((n) => n.remove())`);
+    const pin = await p.measure("#secret-pin-1-pin");
+    await p.click(pin.css.x + 12, pin.css.y + pin.css.height / 2);
+    for (const ch of "1234") await p.press(ch);
+    const lineBox = `(() => { const l = document.querySelector("#secret-pin-1-pin").closest("form").querySelector(".fieldline"); return Math.round(l.getBoundingClientRect().height * 100) / 100; })()`;
+    r.pinLineBefore = await p.ev(lineBox);
+    await p.send("Input.insertText", { text: String.fromCodePoint(0xff15) });
+    await sleep(500);
+    r.pin = await p.ev(lines("#secret-pin-1-pin"));
+    r.pinLineAfter = await p.ev(lineBox);
+    if (r.pin.value !== "1234" || r.pin.type !== "password" || JSON.stringify(r.pin.lines) !== JSON.stringify([CHARS])) problems.push(`secret field: the lock screen's PIN took a fullwidth digit or said nothing (${JSON.stringify(r.pin)})`);
+    if (Math.abs(r.pinLineAfter - r.pinLineBefore) > 0.01) problems.push(`secret field: the refusal grew the PIN's reserved line from ${r.pinLineBefore} to ${r.pinLineAfter}`);
+    // The management key (the mock's preview dialog "mgmt_key"), always
+    // drawn: a block put above its form moves the field, and with no key,
+    // edit or focus between, the drawn key stands on the field still, on its
+    // own line and from its content box's left (found in the review,
+    // 2026-12-11: it stood 49 px above, over the label, while the field
+    // looked empty).
+    await mock.state({ vault: { state: "unlocked" } });
+    await p.goto(mock.url, { waitFor: ".rail" });
+    await p.ev(`[...document.querySelectorAll(".rail button, .rail a")][2].click()`);
+    await sleep(500);
+    await mock.preview({ name: "dialog", scene: "mgmt_key" });
+    for (let i = 0; i < 120 && !(await p.ev(`!!document.querySelector("#secret-dmk-1")`)); i++) await sleep(100);
+    await sleep(1200);
+    await p.ev(`document.querySelector("#secret-dmk-1").focus()`);
+    await p.send("Input.insertText", { text: "0123456789abcdef" });
+    await sleep(200);
+    const keyAt = `(() => { const e = document.querySelector("#secret-dmk-1"); const L = e.nextElementSibling; const row = L.firstElementChild; const s = getComputedStyle(e); const b = e.getBoundingClientRect();
+      const left = b.left + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft) - e.scrollLeft; const c = row && row.firstElementChild ? row.firstElementChild.getBoundingClientRect() : null;
+      return { type: e.type, drawn: L.textContent === e.value, top: Math.round(b.top * 100) / 100, dx: c ? Math.round((row.getBoundingClientRect().left - left) * 100) / 100 : null, dy: c ? Math.round((c.top + c.height / 2 - (b.top + b.height / 2)) * 100) / 100 : null }; })()`;
+    r.keyBefore = await p.ev(keyAt);
+    await p.ev(`(() => { const f = document.querySelector("#secret-dmk-1").closest("form"); const d = document.createElement("div"); d.id = "__tourGrow"; d.style.height = "37px"; f.parentElement.insertBefore(d, f); return true; })()`);
+    await sleep(300);
+    r.keyAfter = await p.ev(keyAt);
+    await p.ev(`document.getElementById("__tourGrow").remove()`);
+    for (const k of [r.keyBefore, r.keyAfter]) {
+      if (k.type !== "password" || !k.drawn || k.dx === null || Math.abs(k.dx) > 0.5 || Math.abs(k.dy) > 0.5) problems.push(`secret field: the management key's drawn row does not stand on its field (${JSON.stringify(k)})`);
+    }
+    if (r.keyAfter.top - r.keyBefore.top < 30) problems.push(`secret field: the block above the management key did not move it (${JSON.stringify([r.keyBefore, r.keyAfter])})`);
+    // The management key sent by Enter (found in the security re-review,
+    // 2026-12-12: Enter is a beforeinput with no input after it, and the
+    // layer kept all 32 characters over the emptied field until the next
+    // key): 32 hex digits by real keys, then Enter; the layer must hold
+    // exactly the value, empty, in a task queued at the submit and in the
+    // next frame, and the watch must see no frame where it differed.
+    {
+      await p.ev(`document.querySelectorAll("[class*=KlBalloon]").forEach((n) => n.remove())`);
+      await p.ev(`(() => { const e = document.querySelector("#secret-dmk-1"); e.focus(); e.setSelectionRange(e.value.length, e.value.length); return true; })()`);
+      for (const ch of "0123456789abcdef") await p.press(ch);
+      await sleep(200);
+      await watchOn();
+      await p.ev(`(() => { const e = document.querySelector("#secret-dmk-1"); window.__sent = null;
+        const look = () => { const x = document.querySelector("#secret-dmk-1"); if (!x) return { gone: true }; const L = x.nextElementSibling; return { value: x.value.length, layer: L.textContent.length, same: L.textContent === x.value }; };
+        e.form.addEventListener("submit", () => { window.__sent = { at: look() }; setTimeout(() => { window.__sent.task = look(); }, 0); requestAnimationFrame(() => { window.__sent.frame = look(); }); }, { once: true });
+        return true; })()`);
+      r.keyTyped = await p.ev(`(() => { const e = document.querySelector("#secret-dmk-1"); const L = e.nextElementSibling; return { value: e.value.length, same: L.textContent === e.value, shown: e.hasAttribute("data-shown") }; })()`);
+      await p.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r", unmodifiedText: "\r" });
+      await p.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+      await sleep(400);
+      r.keySent = await p.ev(`window.__sent`);
+      await watchOff("management key");
+      const ok = (x) => x && (x.gone || (x.same && x.value === 0 && x.layer === 0));
+      if (r.keyTyped.value !== 32 || !r.keyTyped.same || !r.keyTyped.shown) problems.push(`secret field: the management key did not stand drawn at 32 digits before Enter (${JSON.stringify(r.keyTyped)})`);
+      else if (!r.keySent) problems.push("secret field: Enter in the management key did not send its form");
+      else if (!ok(r.keySent.task) || !ok(r.keySent.frame)) problems.push(`secret field: the management key sent by Enter left its layer drawn over the emptied field (${JSON.stringify(r.keySent)})`);
+    }
+    await mock.preview({ name: "dialog", scene: "end" });
+    await sleep(800);
   }
 
   // The line after a creation (ruled 2026-12-10, from the owner's window):

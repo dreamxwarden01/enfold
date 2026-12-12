@@ -64,13 +64,38 @@ the field's width, holds a key and then Backspace at 30 a second, and fails unle
 rest (the caret at the end, the browser's own scroll, no padding held, no trace, the field's own
 ink), each stepped the row (a frame between two advances) and drew its trace, and the Backspace
 held the row by the padding's allowance. With four characters selected, the eye turned by Alt+F8
-and back must keep the caret, the selection with its direction and the scroll, and the layer must
-draw nothing over the selection; the eye pressed and the window left before the turn's midpoint
-must leave the row hidden and its eye unpressed (a reset during the turn is the last word). The field wholly selected, hidden and shown, must wear the app's
-own selection (`::selection`, the accent's line under the ink): its computed colours, and the
-colour most of the selected content box shows. Last, a key at the end in each state: the trace's
+and back must keep the caret, the selection with its direction and the scroll, the field
+`type="password"` in both states and the shown row drawing exactly its value, and the layer must
+draw nothing over the selection; the eye pressed and the window left while the turn runs must
+leave the row hidden, its layer empty and its eye unpressed (a reset during the turn is the last
+word). The field wholly selected, hidden and shown, must wear the app's own selection
+(`::selection`, the accent's line; hidden under the ink, shown with the bullets' ink transparent
+and the drawn row in the ink): its computed colours, and the colour most of the selected content
+box shows. Last, a key at the end in each state: the trace's
 cell must stand centred on the new glyph's ink within half a CSS px once the row is at rest. The
 `typing` entry of `tour.json` holds the numbers.
+
+Then, in light, a secret field stays a password field and takes no Chinese, Japanese or Korean
+text (ruled 2026-12-11; `lib/secretMotion.ts`, `lib/secretChars.ts`): in *Create a vault*'s first
+field, shown by its eye, the input must be `type="password"` with its layer drawing exactly its
+value; a page paste event holding a Han character must be cancelled and an inserted ideographic
+full stop must change nothing, the field's line reading `charsRefused` on one line
+(`secret-refused-light.png`); the next key must land and drop the line; given `dir="rtl"`, the
+field must stay left to right, its row drawn from the content box's left and the whole selection's
+ground under the drawn cells; with the first row shown and long and the focus in the second field,
+a refused character there must bring its line and the dialog's scroll bar, and the first row's
+layer must stand on its input's box (within 0.05 px); the window left, the layer must hold nothing
+in that same task. On the lock screen's merged card (the preview `pin`), a
+fullwidth digit in the PIN must change nothing and say the line in the reserved line without
+growing it. On the Vault page, the management key (the preview `dialog`, scene `mgmt_key`) is
+always drawn: with a 37 px block put above its form and nothing typed after, the drawn key must
+still stand on its field, on its line and from its content box's left within half a pixel; then,
+32 hex digits typed by real keys and sent by Enter (a `beforeinput` that no `input` follows), its
+layer must hold exactly its emptied value in a task queued at the submit and in the next frame.
+Throughout these, a watch at every frame must find no layer with text that does not hold exactly
+its input's value over a shown password field (the security re-review, 2026-12-12). The
+paste is a page event: the system clipboard is the person's own and is never touched. The
+`secretField` entry of `tour.json` holds the numbers.
 
 Then the sequence the owner ran (ruled 2026-12-10, the line after a creation): from the first
 run it creates a vault with a password, closes the recovery key's screen with real presses on its

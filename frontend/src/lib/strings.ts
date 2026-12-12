@@ -2775,6 +2775,25 @@ export const firstMethodCopy = {
   sent: "Using the password you chose.",
 };
 
+// Every secret's field (SecretField: a PIN, a password, a new password typed
+// twice, the management key). No Chinese, Japanese or Korean text or
+// punctuation goes into one by any road, shown or hidden (ruled 2026-12-11;
+// lib/secretChars): a refused insertion, a paste or a drop among them, is
+// refused whole and changes nothing, and this one line under the field says
+// so until the next accepted edit. The curly quotes, the ellipsis, the em
+// dash and the middle dot a Chinese punctuation mode types are that
+// punctuation, and the line names it with the characters as "marks" (until
+// the review, 2026-12-11, it said "text here", which a refused curly quote
+// or dash did not seem to be). Short enough to stand on one line under the
+// narrowest secret field (Create a vault's cards, 353 px; measured in
+// headless Edge, 2026-12-11: the line naming "characters" and "Nothing was
+// changed" took 424 px, and "Japanese or Korean text or punctuation" and
+// "or marks" broke onto a second line once the dialog's scroll bar came),
+// so the lock screen's reserved line holds it and nothing below moves.
+export const secretFieldCopy = {
+  charsRefused: "No Chinese, Japanese, Korean text or marks. Nothing changed.",
+};
+
 // ---- Replacing the vault, and importing archives (APP.md §6, §13) -------
 //
 // *Replace this vault with a copy…* on the lock screen and *Restore from

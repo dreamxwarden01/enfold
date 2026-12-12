@@ -3821,9 +3821,10 @@ and shows nothing, so a PIN is never shown by a shortcut, whatever the WebView w
 key (`lib/firstwayin.ts` `peekKey`; measured 2026-12-10 in headless Edge: its own reveal drew
 nothing and the key reached the page unprevented before this; what WebView2's own Alt+F8 does is
 for the real window to show). Alt+F8 does nothing else anywhere; the dialog's Escape and Enter
-and the app's keys are as they were. Shown is the same input as `type="text"`
-with everything else as it is (`data-secret`, autocomplete and spellcheck off, no menu); the value
-is never copied anywhere. Each row opens hidden every time, and goes back to hidden by itself when
+and the app's keys are as they were. Shown, the field stays a password field, its characters
+drawn over its bullets (ruled 2026-12-11, *A secret field stays a password field*, below; shown
+was the same input as `type="text"` until then), with everything else as it is (`data-secret`,
+autocomplete and spellcheck off, no menu); the value is never copied anywhere. Each row opens hidden every time, and goes back to hidden by itself when
 the form is sent, when the card or the dialog closes, when the tick comes off, when the window
 loses the focus or is hidden and when the vault locks: each such event hides each row
 (`lib/firstwayin.ts` `peekAfter`). It belongs
@@ -4363,6 +4364,138 @@ it fails (ruled 2026-10-17; the whole cell turned red, and the line explained th
 without saying which group); and when the core says the key did not open the vault, the digits come back for
 correction — the store keeps them across the derivation step, which unmounts the field.
 
+**A secret field stays a password field** (ruled 2026-12-11; the owner, that day: "A paste may be
+allowed, but a Chinese, Japanese or Korean input method should not be"; the owner then saw, in the
+real window, that the engine turns an input method away from a password input but took Chinese in
+the field the eye had turned to `type="text"`, and, told that only the process that owns the
+window can truly disable an input method and that Chromium does so for a password input, ruled
+"Fine, go in that direction"). Every secret field (`SecretField`: the PIN, an unlock's password,
+the new password typed twice with its eye, the management key) is `type="password"` in every
+state: hidden, shown by its eye, and the management key, which is always shown; nothing sets it to
+text again (until then the eye turned the input to `type="text"` at its turn's midpoint, and the
+management key was one, `text`). Shown means that the browser's bullets lose their ink
+(`data-shown`, app.css: their ink transparent, the caret and the app's own selection ground kept,
+the bullets' ink transparent there too) and `lib/secretMotion` draws the characters in one
+`aria-hidden` layer over the input that takes no pointer, each in the cell of its own bullet.
+Chromium draws one bullet per grapheme cluster (a combining mark, a ZWJ sequence, a flag and a
+variation selector join the character before them), each one advance wide, and stands its caret
+and its selection only between them (measured in headless Edge at 100, 125 and 150 %), so the
+browser's caret and selection stand right on the drawn characters: each cell within a quarter
+pixel of its bullet's ink, each selection edge and caret within the device pixel the browser
+snaps them to. The layer takes the input's face, size, spacing and ink, follows the input's scroll
+in the same frame (the row's step included) and is clipped as the input's content is, its line
+the face's normal line centred in the content box as the input centres its own text; a character
+the face has is drawn as the input drew it as `type="text"` (measured against HEAD's shown state
+at 100, 125 and 150 %, light and dark, the pair's field and the management key's: no glyph moved
+horizontally or vertically, and the pixels the same but for the top of a glyph that rises above
+the line, the ring of Å, which the input clipped and the row draws whole, at most 23 pixels of a
+field's 26,000; the hidden state at rest is HEAD's to the pixel). The layer moves with its
+input by layout, not by the script alone (ruled 2026-12-11, found in the review: placed only at a
+paint, the management key's drawn row stayed where the field had been when a block was put above
+it, over the label, while the field looked empty): a row with an eye is held on the eye's box,
+which is the input's own, by the stylesheet (`.peekbox > .secret-text`: its whole area; found in
+the security re-review, 2026-12-12: placed by the script alone, a shown row that was not focused
+kept the width its field had when the dialog's scroll bar arrived, one more character against the
+eye), and the management key's layer is tied to its input by an anchor scoped to the field's
+own box, which is not positioned (a positioned box changed how the drawn key was antialiased under
+a selection, against HEAD's `type="text"` key); the script also puts the layer on the input's box
+again at every paint, which stands alone where the anchor is not known (measured in headless Edge
+at 100, 125 and 150 %: with a block put above its form, the key's row stood on its field to a
+hundredth of a pixel; the management key at rest, focused and with a selection, is HEAD's to the
+pixel, light and dark). A character the
+face lacks (an emoji, a mathematical letter, Arabic, Devanagari) is centred in its bullet's box
+and scaled down to fit it less half a pixel each side, so that nothing stands where the caret is
+not (`fitCell`); Arabic is drawn letter by letter, left to right, as its bullets stand. A secret
+field is left to right by an author rule (`.input.secret { direction: ltr }`, which outranks a
+`dir` attribute's hint, and the layer with it; found in the security re-review, 2026-12-12: given
+`dir="rtl"`, as Chromium's Ctrl+Right Shift sets it where a right-to-left layout is installed, the
+caret and the selection stood at the right and the row at the left). **It fails safe**: whenever
+the layer cannot be drawn exactly (no advance measured, a script error, a row longer than the
+field whose scroll width does not agree with its cells, a computed direction other than left to
+right, a composition under way, whose updates the gate holds from the motion), the field shows its
+bullets and the layer holds nothing, the eye still pressed; every draw of the layer is guarded so,
+the row's placing in a frame included; the next edit, focus or measure tries again. A layer with
+text holds exactly its input's value: it is drawn again at every write of the value, the app's own
+included, whatever the motion was waiting for (found in the security re-review, 2026-12-12: a
+`beforeinput` that no `input` follows, Enter in a single-line field or a Delete at the end, left
+the motion waiting for an edit, and the management key, sent by Enter, stayed drawn over its
+emptied field until the next key; a composition the gate refused left it waiting for an end). A field made inert (a dialog fading out, a card closing over it, a dialog standing over its
+own) holds nothing either, and is drawn again if it comes back. Under a contrast theme the shown
+field takes the theme's colours itself (Canvas, CanvasText, Highlight, as the theme gives a field,
+its hover's Highlight border included, which the review found missing),
+its bullets and their selection without ink, the drawn characters in CanvasText, HighlightText
+where selected, with no backplate (the theme's plate behind forced text covered the selection).
+**What this changes on purpose**: an input method is never active in a secret field, shown or
+not, the engine's own rule for a password input; the browser allows no copy and no cut from a
+password input, so a shown password cannot be copied either; assistive technology meets a
+password field in both states and is not given its characters (the drawn layer is `aria-hidden`);
+and Windows and the input method do not learn what is typed there. **The one exception to the
+secrets rule** (§1, *Secrets across the bridge*: the frontend holds a secret in its input and
+nowhere else): while a row is shown, its characters stand in that one layer besides the input's
+value, as its text. They are on the screen there by the owner's own act; nowhere else (no
+attribute, no dataset, no style, no log, no canvas), and not a turn longer: the layer is emptied
+in the same turn its row is hidden, by the eye and by every reset (sent, closed, the tick off, the
+window left or hidden, locked, a new prompt), and as the field is destroyed, first, before what
+runs is settled, so that nothing the motion's own drawing throws can stop it (found in the
+security re-review, 2026-12-12, with the layer's measure broken by hand: settled first, a throw
+left the row drawn and the eye pressed). A field with no eye
+and no `text` never has any (measured in headless Edge: a marker typed into a shown field stands in
+`input.value` always, in the layer only while shown, and in no other text node, attribute, style
+or style sheet; and a page-wide watch over every change of the page found no layer holding text
+whose row was hidden, through each reset).
+
+**No Chinese, Japanese or Korean in a secret** (ruled 2026-12-11; the owner: "Do not let Chinese,
+Japanese and Korean text and punctuation be pasted in either, whether the eye is on or off", then
+"Refuse those curly quotes, the ellipsis and the dash too"). No secret field takes one by any
+road, in either state, the PIN included: a character of the scripts Han, Hiragana, Katakana,
+Hangul or Bopomofo (the Script property; its extensions reach marks Vietnamese types, U+0323); of
+the blocks U+2E80-2FDF, U+2FF0-2FFF, U+3000-303F (the ideographic space among them), U+3040-30FF
+whole (the kana's voiced marks, U+30FB and the prolonged sound mark belong to no script of the
+five, and a Japanese input method types them), U+31C0-31EF, U+FE10-FE1F, U+FE30-FE4F, U+FE50-FE6F
+and U+FF00-FFEF (fullwidth letters and digits, the fullwidth yen sign), and the ideographs' own
+blocks besides the Han script, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF and U+20000-3FFFF (planes 2
+and 3 hold nothing but ideographs; the Script property is only as new as the engine's Unicode
+data, and until the review of 2026-12-11 an ideograph of Extension J, Unicode 17, passed where the
+engine's data was older); five blocks more, whole, ruled by the orchestrator under the owner's
+ruling on 2026-12-12 from the security re-review, since what stands in them is such text however
+it is named: U+3190-319F (Kanbun), U+3200-32FF (the enclosed CJK letters and months),
+U+3300-33FF (CJK compatibility: squared katakana words, the ideographic units), U+1F200-1F2FF (the
+enclosed ideographic supplement: squared Han and katakana, some of them emoji) and U+1D360-1D37F
+(the counting rod numerals); a lone surrogate half, which no encoding holds (the re-review found
+the high half of an astral ideograph landing alone by script; a character outside the BMP that
+Windows types as its two halves, an emoji of the on-screen keyboard, is paired by the gate: the
+high half is held from the bound state until its low half lands, and the pair is taken or refused
+whole); and the marks a Chinese
+punctuation mode types that live elsewhere: U+2018, U+2019, U+201C, U+201D, U+2026, U+2014 and
+U+00B7 (`lib/secretChars.ts` `refusedChar`, with its table test; ASCII, accented Latin, Cyrillic,
+Greek, an emoji and U+00A5 pass). Nothing is normalised and nothing is stripped: one refused
+character refuses the whole insertion, and the field keeps exactly what it held. A paste and a
+drop are looked at before they land and prevented, the text about to be inserted tested at once
+and kept nowhere, the one place the page reads inserted text (`lib/secretMotion` still never reads
+`InputEvent.data`); `beforeinput` is refused where it is cancelable; at `input` an acceptance gate
+stands for everything else (an autofill, a replacement, a commit that could not be cancelled, an
+undo that brings a refused character back) and puts the input back to the last accepted value,
+which is the field's bound value and nothing else, with its selection (kept at every key,
+`beforeinput`, `select` and `selectionchange` outside a composition, so a road with no key and no
+`beforeinput`, an `execCommand` or an autofill's shape, puts the caret back where it stood; found
+in the security re-review, 2026-12-12); and a composition is held from the form until it ends and
+judged then (the browser sends no input after its end): a refused one is put back and its end let
+through to the typing motion, marked refused so that it traces nothing. The
+gate's listeners run before Svelte's binding, the typing motion and the form (capture listeners
+at the input), so the bound value never takes a refused character and the form hears nothing of a
+refused edit; and each send decides again (`SecretInput`'s press, merged card and the prompt an
+accepted PIN brings; `FirstWayIn` `take`): a secret that holds one is never sent. One line under
+the field, where its other lines stand (first in the lock screen's reserved line, which it does
+not grow), says "No Chinese, Japanese, Korean text or marks. Nothing changed." (until the review of
+2026-12-11 it said "text here", which did not describe a refused curly quote or dash; `strings.ts`
+`secretFieldCopy.charsRefused`; one line under the narrowest secret field, Create a vault's cards),
+red as the field's other refusals and named by the field's `aria-describedby` while it stands; it
+goes at the next accepted edit, any write of the value or a new prompt (a prompt that finds its
+field empty writes nothing; found in the security re-review, 2026-12-12). The recovery key's cells
+(`RecoveryInput`, the reveal's readback) are another component, `type="text"` with digits only,
+and are left as they are (measured: they strip whatever is not an ASCII digit, a fullwidth digit
+and a Han character included, and keep the rest of a paste).
+
 **Motion.** One vocabulary, in `lib/motion.ts` and the stylesheet's `--dur-*` tokens, kept
 equal by hand: *tap* 90 ms (press feedback), *hover* 120 ms in and 160 ms out (a control
 answers at once and settles when left), *leave* 100 ms, *fast* 140 ms (enter), *move* 220 ms
@@ -4404,42 +4537,54 @@ transition starts, the tokens collapse to 0 — and the settle with them.
     on the exit's curve; a character removed, a cell of the removal ink that narrows into the
     caret, sinks and fades over the same *move*. The removal ink is the third ink at 22 % in
     light and the second at 36 % in dark (`--trace-out`, `--trace-out-wash`), where the third at
-    22 % all but vanished: a Backspace reads as clearly as a key. Hidden, the cell is placed by
-    code points, one bullet each, so it sits under the right bullet after an astral character;
-    shown, by measuring the prefix on a detached canvas that draws nothing. A trace whose cell is
-    outside the view (an undo in a full field) is not drawn.
+    22 % all but vanished: a Backspace reads as clearly as a key. In both states the cell is
+    placed cell by cell, one per grapheme cluster as Chromium draws its bullets, so it sits under
+    the right bullet after an astral character, a combining mark or a ZWJ sequence (ruled
+    2026-12-11, with the field that stays a password field; until then the hidden state counted
+    code points, a cell off after a combining mark, and the shown state measured a prefix on a
+    detached canvas; that measuring is gone, and the canvas measures the constant "0" alone). A trace whose cell is outside the view (an undo in a full
+    field) is not drawn.
   - *The step.* When the text is wider than the field, the row itself steps one character's
     advance at the end, carried by holding the browser's scroll and easing to the new one, and
     for a Backspace at the end by a padding allowance of that advance, so a new character comes
     in from the edge and a removed one leaves. It lasts *fast*, cut to three quarters of the last
     gap between keys (`motion.ts` `RHYTHM`), so under a held key each step ends before the next
     key comes; a longer jump (a paste, Home) steps its last advance, the rest at once; an edit in
-    the middle is left to the browser. Nothing queues: a key, a press or a blur brings the last
-    state at once.
+    the middle is left to the browser. The shown row's layer moves with the bullets in the same
+    frame, its clip following the padding allowance (measured: never a frame behind by a thousandth
+    of a pixel). Nothing queues: a key, a press or a blur brings the last state at once.
   - *The left edge.* The focused field's surface fades over the first 20 px of glyphs while its
     text runs out of sight on the left, growing over the first advance of scroll and standing
-    back while the caret is within its reach. It is a state, not a motion: it stays under reduced
-    motion.
+    back while the caret is within its reach; it covers the shown row's layer as it covers the
+    bullets. It is a state, not a motion: it stays under reduced motion.
   - *The eye's turn* keeps its fade-out and fade-in, faster: *fast* in all, half out and half in
-    (`motion.ts` `TURN_OUT`; the study took *leave* then *fast*, 240 ms). The glyphs' ink fades,
-    the type turns, the ink returns; the caret, the selection with its direction and the scroll
-    are kept (the scroll jumped until then). The row's state turns at the press, as it always
-    did, and the eye's name and pressed state with it; only the input's type waits for the
-    midpoint, where it takes the row's state as it then stands: a reset during the turn (the
-    window left, a lock, a new prompt, a send) is the last word, and a field it hid stays hidden.
-    At once under reduced motion and under a contrast theme.
+    (`motion.ts` `TURN_OUT`; the study took *leave* then *fast*, 240 ms). To shown, the bullets'
+    ink fades out and the drawn characters' fades in; to hidden, the characters go at the press (a
+    hidden row holds none a turn longer) and the bullets' ink comes in over the in share. Nothing
+    of the input changes (ruled 2026-12-11: it never leaves `type="password"`; the type turned at
+    the midpoint until then, and the caret, the selection and the scroll were put back), so the
+    caret, the selection with its direction and the scroll are untouched by construction. The
+    row's state turns at the press, as it always did, and the eye's name and pressed state with
+    it; the press is counted, so the motion turns for the eye's own press and at once for any other
+    change: a reset during the turn (the window left, a lock, a new prompt, a send) is the last
+    word, the layer emptied at once whatever the fade was doing and the bullets' ink back. At once
+    under reduced motion and under a contrast theme.
   - *A selection* is the app's own on every secret field, in both states (`::selection`, the
     accent's line under the ink, ruled 2026-10-17; the prototypes had not copied the rule): while
     text is selected the layer draws nothing, neither trace nor edge, so nothing covers it.
-  - What it reads. Hidden, nothing but the value's length, the selection and the scroll leaves the
-    input, and a prefix's code points are counted, used at once and dropped; `InputEvent.data`,
-    which carries the typed characters even in a password field, is never read. The layer is one
-    `aria-hidden` span after the input, taking no pointer and holding no text, displayed only while
-    it draws and placed on the input's box by the script (a positioned box around the input changed
+  - What it reads. For the motion, nothing but the value's length, the selection and the scroll
+    leaves the input, and a prefix's cells are counted, used at once and dropped, in both states;
+    `InputEvent.data`, which carries the typed characters even in a password field, is never read;
+    the detached canvas is given the constant "0" alone. The shown row's characters are the one
+    exception (*A secret field stays a password field*, above). The motion's layer is one
+    `aria-hidden` span after the input and the shown row's layer, taking no pointer and holding no
+    text, displayed only while it draws and placed on the input's box by the script (a positioned box around the input changed
     how the field was painted beside a running animation, measured the same day): the input keeps the
     browser's own editing, caret, selection, clipboard rules, undo and accessible name, and a
     screen reader hears nothing new. The app's own writes of the value (a refused PIN cleared)
-    fire no input event; the motion follows them quietly, ending what runs and drawing nothing.
+    fire no input event; the motion follows them quietly, ending what runs and drawing nothing,
+    and a shown row is drawn again from the value at every one of them, whatever the motion was
+    waiting for (*A secret field stays a password field*, above; the security re-review, 2026-12-12).
     At rest the field is what it was, pixel for pixel. Under reduced motion there is no trace and
     no step; under a contrast theme the trace is drawn in Highlight and GrayText and the edge in
     the Canvas.
@@ -6100,7 +6245,9 @@ first way in are the only `Choose` prompts, each typed twice on the page and sen
 one prompt — the first way in's in two fields of the create, restore or finish-setup dialog,
 which answer the ceremony's first `Choose` prompt from there, the rest in a second field under
 the one prompt; ruled 2026-10-17; each of the two fields with its own eye, out of the Tab order,
-Alt+F8 turning it from the field, ruled 2026-12-10, §6), `Vault.LastExportAt() int64` (seconds, zero for *never*), and since 2026-10-18
+Alt+F8 turning it from the field, ruled 2026-12-10, §6; each a password field in both states, its
+shown characters drawn over its bullets, and neither taking Chinese, Japanese or Korean text or
+punctuation by any road, ruled 2026-12-11, §6, in place of the eye's `type="text"`), `Vault.LastExportAt() int64` (seconds, zero for *never*), and since 2026-10-18
 `Vault.BackupStatus()` (§3). Codes this adds:
 `archive.forgotten`, `archive.delete_failed`, `archive.file_unreachable`,
 `archive.not_this_archive` (the proven mismatch: nothing removed, the page asks once more before

@@ -7746,3 +7746,67 @@ before). 2,498 frontend tests. Not seen by anyone yet, the owner's to try in the
 the real frame rate, a real paste, an input method, Narrator, the Windows contrast themes,
 and the eye pressed just before Alt+Tab. The recovery key's cells are another component and
 have no motion.
+
+## 2026-12-12 — A secret field stays a password field; no Chinese, Japanese or Korean text in it
+
+The owner, 2026-12-11, trying the typing motion in the real window: "a paste may be allowed,
+but a CJK input method should not be." Chromium already turns an input method away in a
+password-type input — its engine gives that type a disabled input context — and the owner saw
+it do so in a hidden password and a PIN. With the eye on, the field had become a text input,
+and Chinese could be typed.
+
+- **Why not turn it back from outside.** The owner asked for what recent Minecraft does. A
+  probe on the owner's machine (Windows 11, Microsoft Pinyin) and the outside consultation
+  (Codex, gpt-6-astra, with a survey of Minecraft 26.1 and its GLFW, the mods before it, SDL,
+  Qt, WPF, AutoHotkey's IME scripts) agree: every one of them disables the input context of a
+  window it owns. Enfold's keyboard focus is a window of WebView2's own process. From outside
+  only one thing works — a message to that thread's IME window that presses Microsoft Pinyin
+  back into its English mode (`IMC_SETOPENSTATUS` 0; the conversion mode cannot be set) —
+  and nothing tells another process that the mode changed, so holding it means watching.
+  Asked whether the method can be truly disabled instead, the answer was: only by the
+  engine, and it does so for a password input. The owner: "fine, go in that direction."
+- **The field never leaves `type=password`.** Hidden, shown through the eye, and for the
+  management key that is always shown. Shown means the browser's bullets lose their ink and
+  the characters are drawn by us in one layer over the input, each in the cell of its own
+  bullet (Chromium draws one bullet for each grapheme cluster), so the browser's caret and
+  selection stand on our characters. Where the layer cannot be drawn exactly, the field shows
+  its bullets. The eye's turn changes nothing of the input any more: inks fade.
+- **What that changes on purpose.** No input method is ever active in a secret field. The
+  browser allows no copy and no cut in a password input, so a shown password cannot be
+  copied. A screen reader meets a password field in both states. Windows and the input
+  method do not learn what is typed there.
+- **The exception to the secrets rule.** While a row is shown by the owner's own act its
+  characters stand in that one layer besides the input's value; nowhere else, and it is
+  emptied in the same turn in which the row is hidden, by the eye or by any reset.
+- **No Chinese, Japanese or Korean text or punctuation, by any road** (the owner, the same
+  day: "do not let CJK text and punctuation be pasted in either, whether the eye is on or
+  off"; "refuse those curly quotes, the ellipsis and the dash too"). One refused character
+  refuses the whole insertion and the field keeps exactly what it held: nothing is stripped
+  and nothing is normalised, because a stripped password is not the one the user holds. A
+  paste and a drop are looked at before they land; whatever else arrives is judged at the
+  input and put back. Refused: the scripts Han, Hiragana, Katakana, Hangul and Bopomofo and
+  the ideographs' own blocks; the CJK radicals, strokes, symbols and punctuation, the
+  vertical and small forms, the whole of the fullwidth and halfwidth forms; Kanbun, the
+  enclosed CJK letters, CJK compatibility, the enclosed ideographic supplement and the
+  counting rods (added under the ruling: text of these languages however it is named); and
+  the marks a Chinese punctuation mode types elsewhere, U+2018, U+2019, U+201C, U+201D,
+  U+2026, U+2014 and U+00B7. The owner named the quotes, the ellipsis and the dash; the
+  middle dot is taken with them. The line under the field: "No Chinese, Japanese, Korean
+  text or marks. Nothing changed."
+
+**How it was checked.** Built and reviewed by agents; a security re-review by the stronger
+model then broke the first promise on an ordinary path — a management key sent by Enter
+stayed drawn over its emptied field, because an Enter is a `beforeinput` no `input` follows
+and the layer was waiting — and found three smaller faults (a hide that a throw in the
+layer's own drawing could stop; a right-to-left field drawn beside its caret; an unfocused
+shown row that did not follow its field). All four were repaired and confirmed by it. The
+confirmation found the repair refusing an emoji typed as its two halves, as Windows types a
+character outside the BMP; the gate now pairs the halves. The second promise held against
+every road tried, 42 of them. 2,588 frontend tests.
+
+Left, the owner's calls: the refusal line is not announced to a screen reader when it
+appears; a character the typeface lacks is drawn small in its cell; symbols of Chinese origin
+that are not text (the hexagrams, the mahjong tiles) pass. The recovery key's cells are
+another component, digits only, and were measured, not changed. The probe is not in the
+repository. A password set before today that holds a refused character can no longer be
+pasted to unlock; the owner's vaults are test vaults.

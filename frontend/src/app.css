@@ -805,8 +805,14 @@ select.input option::checkmark { order: 2; margin-left: auto; color: var(--accen
 .input:hover:not(:disabled):not(:focus) { background: var(--ctl-hover); transition-duration: var(--dur-hover); }
 .input:not(select):focus { outline: none; background: var(--surface); border-bottom-color: var(--accent); box-shadow: inset 0 -1px 0 var(--accent); }
 /* The masked field's dots at the body's size: the spacing, not a bigger
-   face, is what keeps them countable. */
-.input.secret { font-family: var(--font-mono); letter-spacing: 0.2em; }
+   face, is what keeps them countable. Left to right in every page and
+   under every dir attribute (an author rule outranks the attribute's
+   hint): its bullets stand from the content box's left, where the shown
+   row is drawn (APP.md §6, *A secret field stays a password field*; found
+   in the security re-review, 2026-12-12: given dir=rtl, as Ctrl+Right Shift
+   sets it where a right-to-left layout is installed, the caret and the
+   selection stood at the right and the row at the left). */
+.input.secret { font-family: var(--font-mono); letter-spacing: 0.2em; direction: ltr; }
 /* The typing motion (APP.md §6, Motion, *Typing a secret*; lib/secretMotion;
    the typing motion, ruled 2026-12-11): one layer over the field, placed
    on the input's box and clipped to its content box by the script, holding
@@ -833,6 +839,38 @@ select.input option::checkmark { order: 2; margin-left: auto; color: var(--accen
 .secret-fx .trace::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: var(--bar); border-radius: 1px; background: var(--mark); }
 .secret-fx .trace.del { --mark: var(--trace-out); --wash: var(--trace-out-wash); }
 .secret-fx .edge { left: 0; top: 0; bottom: 0; width: 20px; opacity: 0; background: linear-gradient(to right, var(--surface), transparent); }
+/* A secret field stays a password field (APP.md §6, *A secret field stays a
+   password field*; lib/secretMotion; ruled 2026-12-11). Shown, the input is
+   still type="password": its bullets lose their ink (data-shown, set by the
+   script only while the characters are drawn exactly), the caret and the
+   app's own selection ground stay, and the characters are drawn in one
+   layer over it, each in its bullet's cell, so the browser's caret and
+   selection stand right on them. The layer is placed on the input's box and
+   clipped to its content box by the script, follows its scroll, and holds
+   text only while its row is shown. aria-hidden, no pointer, no selection
+   of its own. A character the face lacks is centred in its cell and scaled
+   to fit it (.fit: its own advance, no spacing). */
+.input.secret[data-shown] { color: transparent; caret-color: var(--ink); }
+.input.secret[data-shown]::selection { color: transparent; }
+.secret-text { display: none; position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; overflow: hidden; user-select: none; color: var(--ink); white-space: pre; direction: ltr; }
+/* A row with an eye: the layer is held on the input by the layout, as the
+   management key's is by its anchor below (found in the security
+   re-review, 2026-12-12: placed by the script alone, an unfocused shown
+   row kept the width its field had when the dialog's scroll bar arrived,
+   and one more character stood against the eye). The eye's box is the
+   input's own box (SecretField .peekbox, positioned), so its whole area is
+   the input's border box. */
+.peekbox > .secret-text { left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; }
+/* The management key's layer is tied to its input by an anchor scoped to
+   the field's own box (SecretField .textbox; found in the review,
+   2026-12-11): the layout carries the drawn key with the input wherever a
+   line above moves it, with no script, and the layer stays in the paint it
+   had. Where the anchor is not known the script's own placing stands. */
+.textbox > .input.secret { anchor-name: --secret-field; }
+.textbox > .secret-text { position-anchor: --secret-field; left: anchor(left) !important; top: anchor(top) !important; width: anchor-size(width) !important; height: anchor-size(height) !important; }
+.secret-text .row, .secret-text .row > span { position: absolute; left: 0; top: 0; }
+.secret-text .row > span { transform-origin: 0 50%; }
+.secret-text .row > .fit { letter-spacing: 0; }
 /* A field: its label (strong) over the box, 8 px between, and a hint in
    caption on the label's line (APP.md §6, Type and spacing). */
 .field { display: flex; flex-direction: column; gap: var(--s2); }
@@ -2506,6 +2544,23 @@ tbody tr.leaving { opacity: 0; transition: opacity var(--dur-leave) var(--ease-e
   .secret-fx .trace { forced-color-adjust: none; --mark: Highlight; --wash: 30%; }
   .secret-fx .trace.del { --mark: GrayText; --wash: 30%; }
   .secret-fx .edge { forced-color-adjust: none; background: linear-gradient(to right, Canvas, transparent); }
+  /* A shown secret's field: the theme forces every ink, the transparent
+     one included, so the field takes the theme's colours itself (Canvas,
+     CanvasText, Highlight, as the theme gives a field) and keeps its
+     bullets and their selection without ink; the drawn characters are the
+     theme's text, HighlightText where they are selected, drawn with no
+     backplate (the theme's own plate behind forced text covered the
+     selection's Highlight, measured in headless Edge under both contrast
+     palettes, 2026-12-11). */
+  .input.secret[data-shown] { forced-color-adjust: none; color: transparent; caret-color: CanvasText; background-color: Canvas !important; border-color: CanvasText; box-shadow: none !important; }
+  /* The hover cue the theme gives a hidden field stays on a shown one (found
+     in the review, 2026-12-11: pinned to CanvasText, a hovered shown field
+     lost it). */
+  .input.secret[data-shown]:hover:not(:focus) { border-color: Highlight; }
+  .input.secret[data-shown]:focus { border-color: Highlight; }
+  .input.secret[data-shown]::selection { background: Highlight; color: transparent; }
+  .secret-text { forced-color-adjust: none; color: CanvasText; }
+  .secret-text .row > .sel { color: HighlightText; }
   /* The ground is the Canvas: the painted ground's rule stands outside
      this theme (not (forced-colors: active), at the page's head), and a
      gradient is no system colour. */

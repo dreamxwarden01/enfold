@@ -27,6 +27,7 @@
   import { ENTANGLE_DEFAULT, PEEK_DEFAULT, begin, keepsPassword, nextLine, peekAfter, problems, tickHint } from "../lib/firstwayin";
   import type { Begin, FirstContext, FirstMethod, PeekEvent, PeekPair, PeekRow } from "../lib/firstwayin";
   import { MOVE, motion } from "../lib/motion";
+  import { refusedIn } from "../lib/secretChars";
   import { store } from "../lib/state.svelte";
   import { firstMethodCopy, lockCopy } from "../lib/strings";
   import { PASSWORD_RULE } from "../lib/validate";
@@ -148,6 +149,9 @@
   // while anything here refuses. The two fields are emptied as the
   // password leaves them; the caller hands it to the store at once.
   export function take(): Begin | null {
+    // The send decides again (ruled 2026-12-11; lib/secretChars): never a
+    // password that holds a character no secret field takes.
+    if (refusedIn(password) || refusedIn(again)) return null;
     const b = begin({ method, entangle, password, again });
     if (!b) return null;
     taken = true;

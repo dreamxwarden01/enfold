@@ -434,6 +434,19 @@ describe("the receipts' words", () => {
     ];
     for (const s of said) expect(s, s).not.toMatch(house);
   });
+
+  // A secret field's refusal (ruled 2026-12-11; lib/secretChars): one
+  // caption line under the field, in two short sentences, saying what
+  // cannot go there and that nothing was changed; the lock screen keeps one
+  // reserved line for it, so it stays short.
+  it("says a refused character's line in the house voice, in two short sentences", () => {
+    const line = strings.secretFieldCopy.charsRefused;
+    expect(line).toBe("No Chinese, Japanese, Korean text or marks. Nothing changed.");
+    expect(line).not.toMatch(house);
+    expect(line.split(/(?<=\.)\s+/)).toHaveLength(2);
+    expect(line.split(/\s+/).length).toBeLessThanOrEqual(12);
+    expect(line).not.toMatch(/\bsecret\b|\bpaste|\binput method|\bIME\b/i);
+  });
 });
 
 // The re-key question at a removal, a password change and turning the

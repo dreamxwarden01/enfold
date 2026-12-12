@@ -4,11 +4,13 @@
   // policy of its own — SecretInput decides when a field is marked and
   // what it says (APP.md §6, Forms) — so that a form carrying more than
   // one field says it the same way in each.
-  import { tick, untrack } from "svelte";
+  import { untrack } from "svelte";
   import { fade } from "svelte/transition";
   import { PEEK_KEY, peekKeyOf, peekName } from "../lib/firstwayin";
   import { FAST, GAP, delay, motion } from "../lib/motion";
-  import { secretMotion, secretTurn, secretWritten } from "../lib/secretMotion";
+  import { secretFieldCopy } from "../lib/strings";
+  import { secretGate } from "../lib/secretChars";
+  import { secretMotion, secretWritten } from "../lib/secretMotion";
   import { tip } from "../lib/tip";
 
   interface Props {
@@ -29,7 +31,9 @@
     // what is wrong cross-fade in place (the lock screen's panel, ruled
     // 2026-10-17): an error arriving moves nothing below it.
     reserve?: boolean;
-    text?: boolean; // a management key is typed in the clear
+    // text: a management key is typed in the clear: always shown, drawn
+    // over a password field like a shown row (ruled 2026-12-11).
+    text?: boolean;
     // peek: the eye at the field's right end, for a new password typed
     // twice (ruled 2026-12-10, in the real window). Opt-in, so that no
     // other secret field changes: a PIN, a management key, an unlock's
@@ -70,51 +74,60 @@
     oninput,
   }: Props = $props();
 
-  // The eye's press keeps the caret where it was (ruled 2026-12-10): the
-  // button takes no focus from a mouse (mousedown, below), and the field's
-  // type changing from password to text is not let move the caret or the
-  // selection either, so typing goes on where it stopped. Alt+F8 in the
-  // field runs the same turn. The turn itself is the typing motion's
-  // (lib/secretMotion; the typing motion, ruled 2026-12-11): the ink fades
-  // out and in over FAST in all, and the scroll is kept with the caret and
-  // the selection, where it jumped until then; at once under reduced motion.
-  // The selection's direction is kept with it, so that a Shift+arrow after
-  // the turn moves the same end it moved before.
-  //
-  // The row's state turns at the press, as it always did; only the input's
-  // type waits for the turn's midpoint. The press tells the form at once,
-  // so that a reset coming during the turn (the window left, the vault
-  // locked, a new prompt, a send) is the last word: the midpoint then
-  // takes the row's state as it stands, never a toggle of its own, and a
-  // field reset to hidden stays hidden (the typing motion, ruled
-  // 2026-12-11; found in its review: a late toggle overturned a reset).
-  // typeShown is the type's own state; turning counts the turns whose
-  // midpoint has not come, while which a change of shown waits for it.
-  let typeShown = $state(untrack(() => shown));
-  let turning = $state(0);
-  $effect(() => {
-    const s = shown;
-    if (turning === 0) typeShown = s;
-  });
-  async function press() {
-    const held = el && document.activeElement === el ? ([el.selectionStart, el.selectionEnd, el.selectionDirection ?? "none"] as const) : null;
-    turning++;
+  // The eye (ruled 2026-12-10) turns its own row at the press, and the
+  // press tells the form at once, so that a reset coming during the turn
+  // (the window left, the vault locked, a new prompt, a send) is the last
+  // word (found in the typing motion's review, 2026-12-11). The field never
+  // leaves type=password (ruled 2026-12-11: the engine turns an input method
+  // away from a password input, and the owner's direction keeps it one):
+  // shown, the browser's bullets lose their ink and lib/secretMotion draws
+  // the characters over them, cell by cell, so the caret, the selection with
+  // its direction and the scroll are untouched by construction (until then
+  // the type turned to text, and the caret and the scroll had to be put
+  // back). The turn itself is the typing motion's: the bullets' ink out and
+  // the characters' in, FAST in all; at once under reduced motion. presses
+  // tells the motion that the change of shown it next sees is the eye's own
+  // press, which turns; any other change is a reset, at once.
+  let presses = $state(0);
+  function press() {
+    presses++;
     onpeek?.();
-    await secretTurn(el, async () => {
-      typeShown = shown;
-      turning = Math.max(0, turning - 1);
-      await tick();
-      if (held && el && held[0] !== null && held[1] !== null) el.setSelectionRange(held[0], held[1], held[2]);
-    });
   }
+  // The row as the motion draws it: the management key always (it is typed
+  // in the clear), a row with an eye while its eye shows it, never another.
+  const revealed = $derived(text || (peek && shown));
+
+  // No Chinese, Japanese or Korean text or punctuation by any road (ruled
+  // 2026-12-11; lib/secretChars secretGate): a refused insertion changes
+  // nothing, the bound value never takes it, the form hears nothing of it,
+  // and one line under the field says so until the next accepted edit, the
+  // next write of the value or a new prompt.
+  let charsRefused = $state(false);
+  const gate = {
+    accepted: () => value,
+    refused: () => { charsRefused = true; },
+    edited: () => { charsRefused = false; },
+  };
 
   // The app's own writes of the value (a refused PIN cleared, a field
   // emptied after a send) fire no input event: the typing motion follows
   // the bound value's length here, quietly, so that nothing it was drawing
-  // is left standing over the new value.
+  // is left standing over the new value, and a shown row is drawn again
+  // from the value as it now stands. A refusal's line goes with any write.
   $effect(() => {
-    const n = value.length;
-    untrack(() => secretWritten(el, n));
+    const v = value;
+    untrack(() => {
+      charsRefused = false;
+      secretWritten(el, v.length);
+    });
+  });
+  // A new prompt drops the line too, though it writes nothing to a field
+  // already empty (found in the security re-review, 2026-12-12: the line
+  // outlived it): each prompt names its fields by its own id (SecretInput,
+  // secret-{promptId}).
+  $effect(() => {
+    void id;
+    untrack(() => { charsRefused = false; });
   });
 
   // Alt+F8 (ruled 2026-12-10, the second hardware pass) is ours on every
@@ -125,7 +138,7 @@
   function key(e: KeyboardEvent) {
     if (!peekKeyOf(e)) return;
     e.preventDefault();
-    if (peek && !e.repeat) void press();
+    if (peek && !e.repeat) press();
   }
 </script>
 
@@ -136,8 +149,10 @@
 <!-- data-secret: no menu of the page's own reaches this field
      (lib/fieldmenu.ts; direction 7) — a secret never passes through the
      page's menu code, and the WebView's own menu is off (2026-09-06).
-     Shown by its eye, the field is the same input as type="text" with
-     everything else as it is: the value is never copied anywhere. -->
+     type="password" in every state (ruled 2026-12-11: a secret field stays
+     a password field, shown or not, the management key included): the
+     engine keeps an input method away from it, the browser allows no copy
+     and no cut from it, and assistive technology meets a password field. -->
 {#snippet field()}
   <input
     {id}
@@ -147,20 +162,27 @@
     class="input secret"
     class:peeked={peek}
     class:invalid
-    type={text || (peek && typeShown) ? "text" : "password"}
+    type="password"
     inputmode={numeric ? "numeric" : "text"}
     autocomplete="off"
     autocapitalize="off"
     spellcheck="false"
     aria-label={label}
     aria-invalid={invalid}
-    aria-describedby={[rule ? `${id}-rule` : "", said ? `${id}-said` : ""].filter(Boolean).join(" ") || undefined}
+    aria-describedby={[rule ? `${id}-rule` : "", said ? `${id}-said` : "", charsRefused ? `${id}-chars` : ""].filter(Boolean).join(" ") || undefined}
     aria-keyshortcuts={peek ? PEEK_KEY : undefined}
     onblur={(e) => onblur?.(e)}
     oninput={() => oninput?.()}
     onkeydown={key}
-    use:secretMotion
+    use:secretGate={gate}
+    use:secretMotion={{ shown: revealed, presses }}
   />
+  <!-- The shown row's characters (lib/secretMotion; ruled 2026-12-11), one
+       cell over each bullet, drawn only while the row is shown and emptied
+       in the same turn it is hidden: the one place besides the input's value
+       where a secret's characters stand, on the screen by the owner's own
+       act. aria-hidden, no pointer, no selection of its own. -->
+  <span class="secret-text" aria-hidden="true"></span>
   <!-- The typing motion's layer (lib/secretMotion; the typing motion,
        ruled 2026-12-11): the trace under what an edit changed and the fade
        at the left edge, drawn over the input's content box and displayed
@@ -182,14 +204,29 @@
     {@render field()}
     <button type="button" class="peek" tabindex="-1" aria-pressed={shown} aria-label={peekName(shown)} use:tip={peekName(shown)} onmousedown={(e) => e.preventDefault()} onclick={press}><svg class="i" aria-hidden="true"><use href={shown ? "#i-peek-off" : "#i-peek"} /></svg></button>
   </span>
+{:else if text}
+  <!-- The management key's box (ruled 2026-12-11, found in the review of
+       the field that stays a password field): its row is always drawn, and
+       its layer is tied to the input by the stylesheet's anchor, scoped to
+       this box, so the layout carries it with the input. Placed by the
+       script alone, a block put above the field between two paints left
+       the drawn key standing over the label while the field looked empty.
+       The box is not positioned: a positioned box changed how the drawn
+       key was antialiased under a selection (measured in headless Edge
+       against HEAD's type=text key, 2026-12-11), as a positioned box around
+       every input changed how it was painted beside a running animation. -->
+  <span class="textbox">{@render field()}</span>
 {:else}
   {@render field()}
 {/if}
 {#if reserve}
   <!-- One 16 px line: what is wrong replaces the rule in it, 140 ms, and
-       the rule comes back when it is right. -->
+       the rule comes back when it is right. A refused insertion's line
+       (ruled 2026-12-11) is the newest word and stands first. -->
   <div class="fieldline">
-    {#if said}
+    {#if charsRefused}
+      <div id="{id}-chars" class="field-error" in:fade={motion(FAST, { delay: delay(GAP) })} out:fade={motion(FAST)}>{secretFieldCopy.charsRefused}</div>
+    {:else if said}
       <div id="{id}-said" class="field-error" in:fade={motion(FAST, { delay: delay(GAP) })} out:fade={motion(FAST)}>{said}</div>
     {:else if rule}
       <div id="{id}-rule" class="pin-note" class:danger={ruleBroken} in:fade={motion(FAST, { delay: delay(GAP) })} out:fade={motion(FAST)}>{rule}</div>
@@ -198,6 +235,7 @@
 {:else}
   {#if rule}<div id="{id}-rule" class="pin-note" class:danger={ruleBroken}>{rule}</div>{/if}
   {#if said}<div id="{id}-said" class="field-error" transition:fade={motion()}>{said}</div>{/if}
+  {#if charsRefused}<div id="{id}-chars" class="field-error" transition:fade={motion()}>{secretFieldCopy.charsRefused}</div>{/if}
 {/if}
 {#if note}<div class="pin-note">{note}</div>{/if}
 
@@ -218,6 +256,7 @@
      shown; a forced-colours theme keeps the system's ink (the glyph is
      drawn in currentColor). */
   .peekbox { position: relative; display: block; min-width: 0; }
+  .textbox { display: block; min-width: 0; anchor-scope: --secret-field; }
   .peekbox .input.peeked { padding-right: calc(var(--s1) + 24px + var(--s1)); }
   .peek {
     position: absolute; top: var(--s1); right: var(--s1);

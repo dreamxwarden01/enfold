@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MGMT_RULE, PASSWORD_RULE, PIN_RULE, RECOVERY_RULE, REQUIRED, autoSendable, requiredProblem, secretProblem, secretRule, GROUP_MISTYPED, recoveryGroupProblem, recoveryGroupMarks, CONFIRM_NAME, CONFIRM_SECRET, DESCRIPTION_MAX, DESCRIPTION_RULE, confirmNameProblem, confirmSecretProblem, descriptionProblem, NAME_MAX, NAME_RULE, nameProblem, LEAF_RULE, fileNameProblem, NAME_TAKEN, newNameProblem, NAME_LONG, NAME_CONTROL, NAME_TRAILING, NAME_RESERVED, VAULT_NAME_MAX, vaultNameProblem, vaultNameReady } from "./validate";
+import { plainDigits, MGMT_RULE, PASSWORD_RULE, PIN_RULE, RECOVERY_RULE, REQUIRED, autoSendable, requiredProblem, secretProblem, secretRule, GROUP_MISTYPED, recoveryGroupProblem, recoveryGroupMarks, CONFIRM_NAME, CONFIRM_SECRET, DESCRIPTION_MAX, DESCRIPTION_RULE, confirmNameProblem, confirmSecretProblem, descriptionProblem, NAME_MAX, NAME_RULE, nameProblem, LEAF_RULE, fileNameProblem, NAME_TAKEN, newNameProblem, NAME_LONG, NAME_CONTROL, NAME_TRAILING, NAME_RESERVED, VAULT_NAME_MAX, vaultNameProblem, vaultNameReady } from "./validate";
 import { vaultCopy } from "./strings";
 
 describe("secretProblem", () => {
@@ -303,5 +303,16 @@ describe("the name a new folder may take", () => {
     expect(newNameProblem("receipts", ["Receipts"])).toBe(NAME_TAKEN);
     expect(newNameProblem(" Receipts ", ["notes.md", "Receipts"])).toBe(NAME_TAKEN);
     expect(newNameProblem("Bills", ["Receipts"])).toBe("");
+  });
+});
+
+describe("plainDigits (ruled 2026-12-12)", () => {
+  it("turns the ten fullwidth digits into the plain ones and nothing else", () => {
+    expect(plainDigits("\uff10\uff11\uff12\uff13\uff14\uff15\uff16\uff17\uff18\uff19")).toBe("0123456789");
+    expect(plainDigits("12 \uff13\uff14-56")).toBe("12 34-56");
+    // The characters beside the range, a fullwidth letter, a Han numeral
+    // and an Arabic-Indic digit stay as they are: dropped later, not read
+    // as digits.
+    for (const c of ["\uff0f", "\uff1a", "\uff21", "\u4e00", "\u0661", "a", " "]) expect(plainDigits(c)).toBe(c);
   });
 });

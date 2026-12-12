@@ -52,6 +52,12 @@ describe("SecretField's gate", () => {
     expect(src("SecretInput")).toMatch(/<SecretField\n\s*id="secret-\{promptId\}"/);
   });
 
+  it("drops the line when the focus leaves the field, before the form hears of the blur (ruled 2026-12-12)", () => {
+    expect(s).toMatch(/onblur=\{\(e\) => \{ charsRefused = false; onblur\?\.\(e\); \}\}/);
+    // And at an accepted edit, through the gate's own hook.
+    expect(s).toMatch(/edited: \(\) => \{ charsRefused = false; \},/);
+  });
+
   it("draws no line as the page is drawn, and a password field for every kind", () => {
     for (const props of [{ numeric: true }, { text: true }, { peek: true, shown: true }, { reserve: true, rule: "Up to 8 characters." }]) {
       const html = render(SecretField, { props: { id: "f", label: "Secret", value: "", ...props } }).body;

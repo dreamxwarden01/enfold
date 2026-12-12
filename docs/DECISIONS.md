@@ -7810,3 +7810,25 @@ that are not text (the hexagrams, the mahjong tiles) pass. The recovery key's ce
 another component, digits only, and were measured, not changed. The probe is not in the
 repository. A password set before today that holds a refused character can no longer be
 pasted to unlock; the owner's vaults are test vaults.
+
+## 2026-12-12 — The refusal line goes when the field is left; a fullwidth digit is a digit
+
+Two things from the owner's reading of the change above, the same day.
+
+- **The line under a secret field** ("No Chinese, Japanese, Korean text or marks. Nothing
+  changed.") is worded as the owner wants it, and "can go at the next accepted character or
+  when the user clicks away; it need not stay hanging there." It went at the next accepted
+  edit already; it now goes when the focus leaves the field too.
+- **The recovery key's cells keep dropping, not refusing.** Asked whether they should follow
+  the secret field's rule, the owner: a pasted key "often brings a few spaces or a line
+  break, which is why what is not accepted is dropped and the whole is not refused." The two
+  differ in kind: a password is being set, so a silently altered one is not the one the user
+  holds; a recovery key is being entered and the vault decides whether it is right. One
+  thing is added: a fullwidth digit is taken as the plain digit it is, in the cells and in
+  the reveal's readback (`lib/validate.ts` `plainDigits`). Those are text inputs, where an
+  input method can be on, and in its fullwidth mode the digit keys typed a character that
+  was dropped: a key press showed nothing. Nothing else is converted.
+
+Left as they are, by the owner's word: the line's announcement to a screen reader, and the
+symbols of Chinese origin that are not text. The registry change (its specification is
+`research/vault-identity.md`) waits for the owner's word to start.

@@ -134,6 +134,9 @@ describe("a readback field", () => {
   it("holds digits only, at most six", () => {
     expect(digitsOnly("123 456")).toBe("123456");
     expect(digitsOnly("12a3")).toBe("123");
+    // A fullwidth digit is the digit it is (ruled 2026-12-12).
+    expect(digitsOnly("\uff11\uff122\uff19")).toBe("1229");
+    expect(digitsOnly("\u5bc6\uff10 7")).toBe("07");
     expect(digitsOnly("1234567")).toBe("123456");
   });
   it("marks nothing before six digits are typed", () => {

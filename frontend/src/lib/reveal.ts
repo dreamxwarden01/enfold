@@ -21,6 +21,7 @@
 import { FAST, GAP, LEAVE, SETTLE } from "./motion";
 import { middlePath } from "./paths";
 import { dialogCopy, footCopy, revealCopy } from "./strings";
+import { plainDigits } from "./validate";
 
 export interface Kept {
   // where the core wrote the text file, empty until it has
@@ -218,9 +219,10 @@ export function pickGroups(random: () => number = Math.random, count = GROUPS): 
 }
 
 // digitsOnly keeps what a readback field may hold: digits, at most a
-// group's six. A paste of "123 456" is "123456".
+// group's six. A paste of "123 456" is "123456", and a fullwidth digit is
+// the digit it is (ruled 2026-12-12; lib/validate plainDigits).
 export function digitsOnly(s: string, max = GROUP_LEN): string {
-  return s.replace(/\D/g, "").slice(0, max);
+  return plainDigits(s).replace(/\D/g, "").slice(0, max);
 }
 
 export type Mark = "" | "tick" | "bad";

@@ -101,7 +101,9 @@
   // 2026-12-11; lib/secretChars secretGate): a refused insertion changes
   // nothing, the bound value never takes it, the form hears nothing of it,
   // and one line under the field says so until the next accepted edit, the
-  // next write of the value or a new prompt.
+  // next write of the value, a new prompt, or the focus leaving the field
+  // (the owner, 2026-12-12: "it can go at the next accepted character or
+  // when the user clicks away; it need not stay hanging there").
   let charsRefused = $state(false);
   const gate = {
     accepted: () => value,
@@ -171,7 +173,7 @@
     aria-invalid={invalid}
     aria-describedby={[rule ? `${id}-rule` : "", said ? `${id}-said` : "", charsRefused ? `${id}-chars` : ""].filter(Boolean).join(" ") || undefined}
     aria-keyshortcuts={peek ? PEEK_KEY : undefined}
-    onblur={(e) => onblur?.(e)}
+    onblur={(e) => { charsRefused = false; onblur?.(e); }}
     oninput={() => oninput?.()}
     onkeydown={key}
     use:secretGate={gate}

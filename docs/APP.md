@@ -4490,11 +4490,16 @@ not grow), says "No Chinese, Japanese, Korean text or marks. Nothing changed." (
 2026-12-11 it said "text here", which did not describe a refused curly quote or dash; `strings.ts`
 `secretFieldCopy.charsRefused`; one line under the narrowest secret field, Create a vault's cards),
 red as the field's other refusals and named by the field's `aria-describedby` while it stands; it
-goes at the next accepted edit, any write of the value or a new prompt (a prompt that finds its
-field empty writes nothing; found in the security re-review, 2026-12-12). The recovery key's cells
+goes at the next accepted edit, any write of the value, a new prompt (a prompt that finds its
+field empty writes nothing; found in the security re-review, 2026-12-12) or the focus leaving the
+field (ruled 2026-12-12: "it can go at the next accepted character or when the user clicks away;
+it need not stay hanging there"). The recovery key's cells
 (`RecoveryInput`, the reveal's readback) are another component, `type="text"` with digits only,
-and are left as they are (measured: they strip whatever is not an ASCII digit, a fullwidth digit
-and a Han character included, and keep the rest of a paste).
+and keep their own rule (ruled 2026-12-12): what is not a digit is dropped, not refused — a pasted
+key often brings a few spaces or a line break, and the vault decides whether the key is right —
+and a fullwidth digit, which an input method's fullwidth mode types there, is taken as the plain
+digit it is (`lib/validate.ts` `plainDigits`; until then it was dropped, and the key press showed
+nothing). Nothing else is converted.
 
 **Motion.** One vocabulary, in `lib/motion.ts` and the stylesheet's `--dur-*` tokens, kept
 equal by hand: *tap* 90 ms (press feedback), *hover* 120 ms in and 160 ms out (a control

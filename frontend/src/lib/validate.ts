@@ -15,6 +15,17 @@ export const MGMT_RULE = "32, 48 or 64 hex digits.";
 // dash a word processor may have put in for '-' — the same set the core
 // ignores (kdf.ParseRecoveryDigits).
 export const RECOVERY_SEPARATORS = /[\s\-\u2010\u2011\u2012\u2013\u2014\u2212]/g;
+// plainDigits turns the fullwidth digits (U+FF10 to U+FF19) into the plain
+// ones, for the recovery key's cells and its readback (ruled 2026-12-12):
+// those are text inputs, an input method can be on there, and in its
+// fullwidth mode the digit keys type these; dropped, as everything that is
+// not a digit is, a key press showed nothing. The digit meant is the digit
+// taken, and the vault decides whether the key is right as before. Nothing
+// else is converted.
+export function plainDigits(text: string): string {
+  return text.replace(/[\uff10-\uff19]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+}
+
 // The whitespace a management key may carry: what the core ignores
 // (decodeHexKey), no more.
 export const MGMT_SEPARATORS = /[ \t\r\n]/g;

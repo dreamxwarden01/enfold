@@ -18,7 +18,7 @@
   import { ceremonyCopy } from "../lib/strings";
   import { peekKeyOf } from "../lib/firstwayin";
   import { nextMark } from "../lib/forms";
-  import { RECOVERY_GROUPS, RECOVERY_GROUP_LEN, RECOVERY_SEPARATORS, recoveryGroupMarks, recoveryGroupProblem } from "../lib/validate";
+  import { RECOVERY_GROUPS, RECOVERY_GROUP_LEN, RECOVERY_SEPARATORS, plainDigits, recoveryGroupMarks, recoveryGroupProblem } from "../lib/validate";
 
   interface Props {
     promptId: string;
@@ -94,8 +94,11 @@
   // fill distributes digits from cell `from` onwards, six per cell, and
   // resyncs the cell the user is in: Svelte writes a cell only when its
   // state changed, so a stray non-digit must be undone by hand.
+  // What is not a digit is dropped, not refused (the owner, 2026-12-12: a
+  // pasted key often brings a few spaces or a line break), and a fullwidth
+  // digit is taken as the digit it is (lib/validate plainDigits).
   function fill(from: number, text: string) {
-    const digits = text.replace(RECOVERY_SEPARATORS, "").replace(/\D/g, "");
+    const digits = plainDigits(text).replace(RECOVERY_SEPARATORS, "").replace(/\D/g, "");
     const next = [...groups];
     let i = from;
     let pos = 0;
@@ -111,7 +114,7 @@
 
   function input(i: number, e: Event) {
     const el = e.currentTarget as HTMLInputElement;
-    const digits = el.value.replace(/\D/g, "");
+    const digits = plainDigits(el.value).replace(/\D/g, "");
     groups[i] = "";
     fill(i, digits);
     el.value = groups[i];
@@ -122,7 +125,7 @@
     e.preventDefault();
     const text = e.clipboardData?.getData("text") ?? "";
     // A whole key replaces everything; a fragment fills from here.
-    const digits = text.replace(RECOVERY_SEPARATORS, "").replace(/\D/g, "");
+    const digits = plainDigits(text).replace(RECOVERY_SEPARATORS, "").replace(/\D/g, "");
     if (digits.length >= RECOVERY_GROUPS * RECOVERY_GROUP_LEN) {
       groups = Array(RECOVERY_GROUPS).fill("");
       fill(0, digits);

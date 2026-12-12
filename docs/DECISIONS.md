@@ -7832,3 +7832,132 @@ Two things from the owner's reading of the change above, the same day.
 Left as they are, by the owner's word: the line's announcement to a screen reader, and the
 symbols of Chinese origin that are not text. The registry change (its specification is
 `research/vault-identity.md`) waits for the owner's word to start.
+
+## 2026-12-12 — A registry write is its vault's: marked in the first hold, checked where it writes
+
+The record of the selection's races left members 14 to 22 open, and the archive's close found
+their worst sibling: "A rotation queued on a handle writes its new key version by archive ID
+once it has its turn ... it wants the vault the act began with carried to the hold that
+writes." The owner, 2026-12-11: "do that core change"; the study's two questions were ruled
+on 2026-12-12, both as it recommends ("not this time"). `research/vault-identity.md` is the
+specification: a map of every late registry writer, two designs and a judge.
+
+**The rule.** Every act that ends with a registry write takes, in its first hold of the
+mutex, a mark of the vault it began under: `vaultMark`, the vault ID and the place of its
+file. The hold that writes compares the mark with the vault selected then
+(`sameVaultLocked`), before the barrier and before the registry, and writes only when they
+are the same. A handle carries its mark from the open that installed it, a reservation from
+the hold that reserved it, an owed receipt from its handle. A lock and an unlock of that
+vault, a re-key, a ceremony, a Busy or a lost-and-found in between leave both halves of the
+mark as they are, and everything lands as before. There is still no session-wide revision.
+
+**What "the same vault" is.** The same ID at the same path, in whatever state. A copy of the
+file opened at another path is not it; a vault rebuilt at the same path is not it; another
+vault, with a record of the archive or without, is not it. A file of the same ID put back at
+the same path is it, as ruled on 2026-12-10 ("the same vault coming back").
+
+**Under any other vault nothing is written anywhere.**
+
+- A receipt — a commit's, a checkpoint's, a reclaim's, a compaction's, a rotation's — is
+  written nowhere and owed to no one; the handle shows it pending; the archive's file is the
+  receipt, adopted at its next open under its own vault. A compaction is not reopened there.
+- A receipt owed earlier is paid only into the vault at the place it was owed to.
+- A record the registry does not hold is never counted as paid. Before, an absent record made
+  an empty commit, restamped `modified_at` and cleared the pending flag; a verification of
+  such a record answered success and now answers `archive.not_found`.
+- A verification's hash is not written and the operation fails. A rotation writes no key
+  version and leaves the file; it also looks, now, whether its handle is still the installed
+  one (`archive.not_open` when it was closed or let go while the rotation waited its turn).
+  A new archive is registered in no vault and its file is removed. A delete's forget and its
+  presence mark are not written (`archive.delete_failed`, the record current with its file
+  gone, as a lock in between leaves it). A forget and a moved path are refused. An open is
+  not installed.
+- The answers are codes the page already words: `archive.not_found` while another vault is
+  unlocked, else that state's own refusal; `vault.needs_unlock` for an open or an `OpenPath`
+  overtaken, on which the page asks once more. No page file changed.
+
+**Closed by it.** Members 14, 15, 17 as to every write, and 22; the queued rotation, both
+halves; two sites the map and both designs had missed (Forget's write, the page's *Locate*);
+and the gap behind 22, an open reserved under one vault and installed under a copy of it at
+another path. **Member 17's root stays, by the owner's ruling:** an archive in the middle of
+an operation when another vault is published stays open and mounted under it and can be read
+and edited there; its saves go to its own file, its receipt reads pending, and nothing it
+does reaches that vault's registry any more. Members 16 and 18 to 21 stay as recorded: no
+registry write, display only, or a panic's path whose owed half this closes by construction.
+
+**Two departures from the specification, found by the reviews.**
+
+- It kept the unlock's payment of owed receipts "as today's", which counted a receipt as paid
+  when no record took it (the record gone, its kid moved, or forgotten): against its own
+  first section. Such an entry is still dropped, as APP.md says, but its handle keeps showing
+  it pending, and a batch no record took makes no commit.
+- It kept an owed entry while the same vault ID was selected at another path, even when a
+  newer receipt of the archive was written there. Another path can be another name of the
+  same file (a hard link, a junction, a mapped drive against its UNC path), and the kept
+  entry was then paid over the newer one at the first name's next unlock: the record moved
+  back, seen by the review with a hard link. A written receipt supersedes any entry owed for
+  its archive, which is the line as it stood before this change.
+
+**Left, said plainly.** The path is compared as text. A vault file the user moves to another
+folder is the same ID at another path: receipts owed before the move are not paid there;
+they are kept, lost at exit, and each archive's next open adopts its file (a compaction's
+hash then stays behind until a Verify, as it does when the superseding receipt is an open's
+adoption, which carries none). Two files whose paths differ only in case, in a case-sensitive
+folder, compare as one place: the one direction in which the comparison fails open, and not
+a default Windows volume. A compaction asked under another vault on a handle left there
+rewrites its file before its end refuses (member 17's root). The lock times and the presence
+pass compare the vault ID alone (the specification's table calls the lock times "not late";
+they are late). Between Forget's mark and its check, its close goes by archive ID: the family
+of Delete's quiet check, left on 2026-12-11. An older file of the same ID restored in place
+takes late writes, as ruled. No code of its own says "the vault changed", by the owner's
+ruling: `archive.not_found` is inexact where the other vault lists the archive, and
+`archive.delete_failed` where the file is in fact gone.
+
+**How it was checked.** The specification was written by reading alone and marked its
+verdicts unverified. The builder ran the 25 tests that can run on the code before, with only
+the two new seams added: the 19 said to fail failed and the 6 controls passed (one fails
+with `archive.key`, the reopen under the other vault's record, and not at the record). Our
+own review searched for late writers by itself and found no thirteenth site, and reached no
+write, payment, mark or install under a vault that was not the mark's, in any state of that
+vault; it found the two departures by probes. The mutation review ran 36 mutants through
+`go test -overlay`: six rules were held by no test (the reservation's check in an open's
+first hold, the state's own refusal under another vault that is locked, the owed table's
+delete, no commit for an absent record in Verify, and two no reachable state tells apart);
+each has its test now. The re-review found three mutants of the repair itself unheld — a
+kid that moved counted as paid, an unpaid entry cleared beside a paid one, a payable batch
+abandoned whole — and wrote the two tests that hold them. By hand afterwards:
+`publishRegistry`, left without a caller, was removed, so that no later writer reaches for a
+publication that takes no mark; the re-review's tests were folded into
+`lateregistry_test.go`; two sentences of APP.md were made exact for a vault that is lost or
+broken.
+
+**What the outside audit found that ours had not.** `Delete` took its mark after its close
+of the open archive, and that close lets the mutex go: both checks then passed against a
+vault published during the close, and a delete the user confirmed under one vault removed
+the other vault's copy and forgot its record. The specification had put the mark there (what
+it called the first hold was the second), the builder followed it, and neither review nor
+any of 36 mutants saw it, because the mutants move a check that exists and none moves a mark
+earlier than the specification has it. The mark is now taken before the close and checked
+first in the hold after it, as Forget's was; a test with another vault published inside the
+close's seam fails on the old placement, the delete answering success. The audit confirmed
+the queued rotation closed in both halves, the two departures right, and no lock or wait
+added; its second pass found nothing left in the correction. Its other finding, that an open
+which waits adopts the vault then selected, it withdrew on the reasoning of the next
+paragraph.
+
+**An open that waits begins again when its wait ends.** An `OpenPath`, or an open by ID, that
+finds another open of the same archive on its way waits and then asks its whole question
+again in one hold: session, record, last path and the reservation's mark are all read
+there, so nothing read under the vault before is used after. What crosses the wait is the
+request alone — a file the user named, or an ID — and it lands under the vault then
+selected, which is where the refusal of an open overtaken leads as well (the page asks once
+more by itself). Nothing destructive and nothing confirmed under one vault is applied under
+another, which is what tells it from Delete. One thing does cross the wait, older than this
+change and left: the file `OpenPath` was given is resolved through its links once, before
+the first hold, so a link retargeted to another copy during the wait still opens the copy it
+named when the call was made, where a fresh call would answer `archive.open_elsewhere`.
+
+**Gates.** `internal/app/lateregistry_test.go` holds 48 tests, each run 50 times under the
+race detector; the whole suite, the race run, the 2590 page tests and the tour pass. Four
+product files changed (`session.go`, `archives.go`, `ops.go`, `records.go`), no page file,
+no bound type, no code, no setting, no file format.

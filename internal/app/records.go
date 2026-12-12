@@ -209,6 +209,10 @@ func (c *Core) ForgetArchive(id string) *Error {
 		return coded(CodeParams)
 	}
 	c.mu.Lock()
+	// The vault this Forget began under, marked before the barrier: the
+	// record is forgotten there or nowhere (the vault's identity at registry
+	// writes, ruled 2026-12-11).
+	m := c.markLocked()
 	e := c.retireBarrierLocked()
 	c.mu.Unlock()
 	if e != nil {
@@ -221,6 +225,13 @@ func (c *Core) ForgetArchive(id string) *Error {
 	// (APP.md §13): there are no unsaved changes to ask about.
 	c.closeForRecord(aid)
 	c.mu.Lock()
+	if !c.sameVaultLocked(m) {
+		// Another vault was selected while the archive was being closed: no
+		// record of the same archive there is forgotten.
+		e := c.elsewhereRefusalLocked()
+		c.mu.Unlock()
+		return e
+	}
 	if e := c.busyForRecordLocked(aid); e != nil {
 		c.mu.Unlock()
 		return e
@@ -334,8 +345,25 @@ func (c *Core) DeleteArchive(id string, alsoFile bool) *Error {
 	// `archive.busy` while an operation or a preview reader is live", so a
 	// running add is never killed by a delete — busyForRecordLocked answers
 	// archive.busy below and the user cancels the operation first.
+	//
+	// The vault this delete began under is marked before that close, which
+	// lets the mutex go while the handle is closed: the record whose path is
+	// read below, the file that is removed and the record that is forgotten
+	// are that vault's or nothing is done. Another vault published during the
+	// close, holding a record of the same archive, would otherwise have its
+	// own copy removed and its own record forgotten by a delete the user
+	// confirmed under this one (the vault's identity at registry writes,
+	// ruled 2026-12-11; the outside audit's finding).
+	c.mu.Lock()
+	m := c.markLocked()
+	c.mu.Unlock()
 	c.closeQuietForRecord(aid)
 	c.mu.Lock()
+	if !c.sameVaultLocked(m) {
+		e := c.elsewhereRefusalLocked()
+		c.mu.Unlock()
+		return e
+	}
 	if e := c.busyForRecordLocked(aid); e != nil {
 		c.mu.Unlock()
 		return e
@@ -410,23 +438,32 @@ func (c *Core) DeleteArchive(id string, alsoFile bool) *Error {
 	// never restarts. The barrier is met again here: a registry write it does
 	// not hold can have failed after writing meanwhile. Should it refuse, the
 	// record stays current with its file missing, read as a lost file's is,
-	// and Forget finishes it once the retirement lands.
-	e = c.publishRegistryAt(true, func(g *registry, modifiedAt int64) error {
-		rec := findRecord(g, aid)
-		if rec == nil {
-			return errNoChange // purged while the file was being removed
-		}
-		if rec.Forgotten() {
-			return errNoChange // the clock stands (A.15)
-		}
-		rec.ForgottenAt = modifiedAt
-		rec.Revision++
-		rec.LastWriter = g.DeviceID
-		return nil
-	})
+	// and Forget finishes it once the retirement lands. The forget and the
+	// presence are written only into the vault the delete began under, while
+	// it is the one selected, in one hold: under another vault, or a copy of
+	// this one's file at another place, neither is written, and the record
+	// stays current with its file gone, as a lock in between leaves it (the
+	// vault's identity at registry writes, ruled 2026-12-11).
 	c.mu.Lock()
-	if c.vault.presenceKnown != nil {
-		c.vault.presenceKnown[aid], c.vault.presence[aid] = true, false
+	if c.sameVaultLocked(m) {
+		e = c.publishRegistryAtLocked(true, func(g *registry, modifiedAt int64) error {
+			rec := findRecord(g, aid)
+			if rec == nil {
+				return errNoChange // purged while the file was being removed
+			}
+			if rec.Forgotten() {
+				return errNoChange // the clock stands (A.15)
+			}
+			rec.ForgottenAt = modifiedAt
+			rec.Revision++
+			rec.LastWriter = g.DeviceID
+			return nil
+		})
+		if c.vault.presenceKnown != nil {
+			c.vault.presenceKnown[aid], c.vault.presence[aid] = true, false
+		}
+	} else {
+		e = c.elsewhereRefusalLocked()
 	}
 	c.mu.Unlock()
 	if e != nil {

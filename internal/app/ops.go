@@ -1687,14 +1687,30 @@ func renamed(p string, n int) string {
 	return fmt.Sprintf("%s (%d)%s", strings.TrimSuffix(p, ext), n, ext)
 }
 
-// recordReceiptLocked writes a receipt to the registry or owes it. Caller
-// holds the state mutex.
+// recordReceiptLocked writes a receipt to the registry or owes it. A receipt
+// is its vault's (the vault's identity at registry writes, ruled 2026-12-11):
+// it is written only while the vault the handle was opened under is the one
+// selected, owed only to that vault at that place, and never counted as paid
+// into a record the registry does not hold. Caller holds the state mutex.
 func (c *Core) recordReceiptLocked(oa *openArchive, rec archive.Receipt, hash *[32]byte) {
-	r := owedReceipt{kid: oa.kid, seq: rec.Seq, size: rec.Size, writtenAt: rec.WrittenAt, hash: hash}
+	if !c.sameVaultLocked(oa.vault) {
+		// Another vault is selected. Written nowhere and owed to no one here
+		// (c.owed is the selected vault's): the archive's file is the
+		// receipt, adopted at its next open under its own vault
+		// (openReserved).
+		oa.receiptOwed = true
+		c.log("receipt for %s not written: its vault is not the one selected", oa.name)
+		return
+	}
+	r := owedReceipt{vault: oa.vault, kid: oa.kid, seq: rec.Seq, size: rec.Size, writtenAt: rec.WrittenAt, hash: hash}
+	missing := false
 	e := c.updateRegistryLocked(func(g *registry) error {
 		a := findRecord(g, oa.id)
 		if a == nil {
-			return nil
+			// Nothing to write: no commit, so no restamp of modified_at
+			// (FORMAT.md R35), and nothing to count as paid.
+			missing = true
+			return errNoChange
 		}
 		a.LastStoredSize, a.LastWrittenAt, a.LastSeq = r.size, r.writtenAt, r.seq
 		a.Revision++
@@ -1704,14 +1720,28 @@ func (c *Core) recordReceiptLocked(oa *openArchive, rec archive.Receipt, hash *[
 		}
 		return nil
 	})
-	if e != nil {
+	switch {
+	case e != nil:
 		c.owed[oa.id] = r
 		oa.receiptOwed = true
 		c.log("receipt owed for %s: %v", oa.name, e)
 		return
+	case missing:
+		// The vault holds no record of the archive (a file of the same vault
+		// put back from before it was created): the receipt stays pending on
+		// the handle, owed to no one, and what the registry last saw stands.
+		oa.receiptOwed = true
+		c.log("receipt for %s not written: the vault holds no record of it", oa.name)
+		return
 	}
 	oa.receiptOwed = false
 	oa.copyMismatch = false // the registry now names this copy
+	// A newer receipt of this archive is written: one still owed is
+	// superseded, the one owed to this vault's file at another place or under
+	// another name of the same file included (samePath compares text), where
+	// the archive's file is the receipt, adopted at its next open there. Kept,
+	// it would be paid over this one at a later unlock and move the record
+	// back (the vault's identity at registry writes, ruled 2026-12-11).
 	delete(c.owed, oa.id)
 }
 
@@ -1755,14 +1785,28 @@ func (c *Core) Verify(id string) (string, *Error) {
 		// handle's turn is held, so they are the ones the hash was made of.
 		seq, size := c.verifiedFigures(oa)
 		c.mu.Lock()
-		e := c.updateRegistryLocked(func(g *registry) error {
-			a := findRecord(g, oa.id)
-			if a == nil {
+		// The hash is recorded only in the vault the handle was opened under,
+		// while it is the one selected, and only into a record it holds; under
+		// another vault nothing is written or owed, as under a lock (the
+		// vault's identity at registry writes, ruled 2026-12-11).
+		var e *Error
+		missing := false
+		if !c.sameVaultLocked(oa.vault) {
+			e = c.elsewhereRefusalLocked()
+		} else {
+			e = c.updateRegistryLocked(func(g *registry) error {
+				a := findRecord(g, oa.id)
+				if a == nil {
+					missing = true
+					return errNoChange // nothing to write: no commit, no restamp
+				}
+				a.LastCiphertextHash, a.HashAtSeq, a.LastSeq, a.LastStoredSize = h, seq, seq, size
 				return nil
-			}
-			a.LastCiphertextHash, a.HashAtSeq, a.LastSeq, a.LastStoredSize = h, seq, seq, size
-			return nil
-		})
+			})
+		}
+		if e == nil && missing {
+			e = coded(CodeArchiveNotFound)
+		}
 		if e == nil {
 			oa.copyMismatch = false // the registry now names this copy
 		}
@@ -1949,6 +1993,9 @@ func (c *Core) startCompaction(oa *openArchive) string {
 		// wait for an extraction's read; after one that succeeded it is a
 		// no-op (an archive's close off the mutex, ruled 2026-12-10).
 		oa.a.Close()
+		if c.seams.compacted != nil {
+			c.seams.compacted() // a test, the file compacted and its receipt still to come
+		}
 		c.mu.Lock()
 		// Whether the page holds this archive is read here and not before:
 		// a page that opened it while the compaction ran joined this handle,
@@ -1956,6 +2003,15 @@ func (c *Core) startCompaction(oa *openArchive) string {
 		// page reopens unmounted and finishOp closes it (APP.md §2.3).
 		mounted := oa.mounted
 		c.closeArchiveLocked(oa)
+		// Another vault selected since the handle was opened: the receipt is
+		// written nowhere (recordReceiptLocked) and nothing is reopened under
+		// that vault's record; the operation answers what a commit's end
+		// answers there (the vault's identity at registry writes, ruled
+		// 2026-12-11). The compacted file is the archive's own and stands.
+		var away *Error
+		if !c.sameVaultLocked(oa.vault) {
+			away = c.elsewhereRefusalLocked()
+		}
 		if err == nil {
 			// The receipt is recorded (or owed) now, before the reopen: a
 			// reopen that fails must not lose it.
@@ -1977,6 +2033,11 @@ func (c *Core) startCompaction(oa *openArchive) string {
 			c.emitArchivesChanged()
 			c.emitState()
 			return nil, err
+		}
+		if away != nil {
+			c.emitArchivesChanged()
+			c.emitState()
+			return nil, away
 		}
 		// Reopen — for the page when the page is there, and as the core's own
 		// handle when this Compact was the Archives page's, which finishOp
@@ -2637,25 +2698,38 @@ func (c *Core) RotateKey(id string) (string, *Error) {
 		// barrier admits only with nothing owed. The key is wrapped inside
 		// the write, past the barrier's refusal of a handle a ceremony holds
 		// and under the Session the write commits with, as CreateArchive's
-		// is.
-		e := c.publishRegistryLocked(func(g *registry) error {
-			a := findRecord(g, oa.id)
-			if a == nil {
-				return errors.New("archive record missing")
-			}
-			wrapped, nonce, err := c.vault.sess.WrapArchiveKey(oa.id, kid, key)
-			if err != nil {
-				return err
-			}
-			for i := range a.Versions {
-				if a.Versions[i].State == format.VersionCurrent {
-					a.Versions[i].State, a.Versions[i].RetiredAt = format.VersionRetired, now
+		// is. The version is written only while this handle is still the
+		// installed one, and only into the vault it was opened under while
+		// that vault is the one selected: every refusal comes before the
+		// first write, so the file is re-sealed only after its own vault
+		// holds the version (the vault's identity at registry writes, ruled
+		// 2026-12-11).
+		var e *Error
+		switch {
+		case c.archives[oa.id] != oa:
+			e = coded(CodeArchiveNotOpen) // closed or let go while this waited for its turn
+		case !c.sameVaultLocked(oa.vault):
+			e = c.elsewhereRefusalLocked() // no key version for another vault's record
+		default:
+			e = c.publishRegistryLocked(func(g *registry) error {
+				a := findRecord(g, oa.id)
+				if a == nil {
+					return errors.New("archive record missing")
 				}
-			}
-			a.Versions = append(a.Versions, format.VersionRecord{KID: kid, WrappedArchiveKey: wrapped, WrapNonce: nonce, CreatedAt: now, State: format.VersionCurrent})
-			a.CurrentKID = kid
-			return nil
-		})
+				wrapped, nonce, err := c.vault.sess.WrapArchiveKey(oa.id, kid, key)
+				if err != nil {
+					return err
+				}
+				for i := range a.Versions {
+					if a.Versions[i].State == format.VersionCurrent {
+						a.Versions[i].State, a.Versions[i].RetiredAt = format.VersionRetired, now
+					}
+				}
+				a.Versions = append(a.Versions, format.VersionRecord{KID: kid, WrappedArchiveKey: wrapped, WrapNonce: nonce, CreatedAt: now, State: format.VersionCurrent})
+				a.CurrentKID = kid
+				return nil
+			})
+		}
 		c.mu.Unlock()
 		if e != nil {
 			return nil, e
@@ -2751,6 +2825,10 @@ func (c *Core) CreateArchive(p, name, method string) (string, *Error) {
 		c.mu.Unlock()
 		return "", e
 	}
+	// The vault this creation began under: its record is published there
+	// or nowhere (the vault's identity at registry writes, ruled
+	// 2026-12-11).
+	m := c.markLocked()
 	opts := archive.Options{
 		DeviceID:      sess.Registry().DeviceID,
 		NoCompression: policy&format.PolicyNoCompression != 0,
@@ -2774,21 +2852,36 @@ func (c *Core) CreateArchive(p, name, method string) (string, *Error) {
 		c.seams.created() // a test, between the file and its record
 	}
 	now := c.now().Unix()
-	if e := c.publishRegistry(func(g *registry) error {
-		// c.vault.sess is the Session this write commits with, read under
-		// the same hold of the state mutex, past the barrier.
-		wrapped, nonce, err := c.vault.sess.WrapArchiveKey(id, kid, key)
-		if err != nil {
-			return err
-		}
-		g.Archives = append(g.Archives, format.ArchiveRecord{
-			ArchiveID: id, Name: name, LastPath: p, Policy: policy, CreatedAt: now, CurrentKID: kid,
-			LastStoredSize: size, LastWrittenAt: now, LastSeq: seq, Revision: 1, LastWriter: g.DeviceID,
-			Versions: []format.VersionRecord{{KID: kid, WrappedArchiveKey: wrapped, WrapNonce: nonce, CreatedAt: now, State: format.VersionCurrent}},
+	// The record is published only into the vault the creation began under,
+	// while it is the one selected, decided in the hold that writes and
+	// before the barrier. Under another vault, or a copy of this one's file
+	// at another place, it is registered nowhere and the file is removed:
+	// an empty archive made by this call whose key exists only in this
+	// call's memory, which no vault could ever open.
+	c.mu.Lock()
+	if c.sameVaultLocked(m) {
+		e = c.publishRegistryLocked(func(g *registry) error {
+			// c.vault.sess is the Session this write commits with, read under
+			// the same hold of the state mutex, past the barrier.
+			wrapped, nonce, err := c.vault.sess.WrapArchiveKey(id, kid, key)
+			if err != nil {
+				return err
+			}
+			g.Archives = append(g.Archives, format.ArchiveRecord{
+				ArchiveID: id, Name: name, LastPath: p, Policy: policy, CreatedAt: now, CurrentKID: kid,
+				LastStoredSize: size, LastWrittenAt: now, LastSeq: seq, Revision: 1, LastWriter: g.DeviceID,
+				Versions: []format.VersionRecord{{KID: kid, WrappedArchiveKey: wrapped, WrapNonce: nonce, CreatedAt: now, State: format.VersionCurrent}},
+			})
+			return nil
 		})
-		return nil
-	}); e != nil {
-		os.Remove(p)
+	} else {
+		e = c.elsewhereRefusalLocked() // registered in no vault
+	}
+	c.mu.Unlock()
+	if e != nil {
+		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+			c.log("create: the new archive %s could not be removed: %v", filepath.Base(p), err)
+		}
 		return "", e
 	}
 	c.rememberArchiveFolder(filepath.Dir(p))
@@ -2841,28 +2934,51 @@ func (c *Core) HideArchive(id string, hidden bool) *Error {
 	return e
 }
 
-// Locate records where a moved archive file is now.
+// Locate records where a moved archive file is now: the page's own write. Its
+// first hold marks the vault selected and nothing else.
 func (c *Core) Locate(id, newPath string) *Error {
+	c.mu.Lock()
+	m := c.markLocked()
+	c.mu.Unlock()
+	_, e := c.locateFor(m, id, newPath)
+	return e
+}
+
+// locateFor is Locate for the vault m names: last_path is written only while
+// that vault is the one selected, decided in the hold that writes (the vault's
+// identity at registry writes, ruled 2026-12-11). elsewhere says the write was
+// refused because another vault, or a copy of this one's file at another
+// place, is the one selected.
+func (c *Core) locateFor(m vaultMark, id, newPath string) (elsewhere bool, e *Error) {
 	aid, ok := parseID(id)
 	if !ok || !filepath.IsAbs(newPath) {
-		return coded(CodeParams)
+		return false, coded(CodeParams)
 	}
 	if _, err := os.Stat(newPath); err != nil {
-		return coded(CodeArchiveMissing)
+		return false, coded(CodeArchiveMissing)
 	}
-	e := c.updateRegistry(func(g *registry) error {
-		a := findRecord(g, aid)
-		if a == nil {
-			return coded(CodeArchiveNotFound)
-		}
-		if a.Forgotten() {
-			return coded(CodeArchiveForgotten)
-		}
-		a.LastPath = newPath
-		return nil
-	})
+	if c.seams.locating != nil {
+		c.seams.locating() // a test, the file found and its write still to come
+	}
+	c.mu.Lock()
+	if !c.sameVaultLocked(m) {
+		elsewhere, e = true, c.elsewhereRefusalLocked()
+	} else {
+		e = c.updateRegistryLocked(func(g *registry) error {
+			a := findRecord(g, aid)
+			if a == nil {
+				return coded(CodeArchiveNotFound)
+			}
+			if a.Forgotten() {
+				return coded(CodeArchiveForgotten)
+			}
+			a.LastPath = newPath
+			return nil
+		})
+	}
+	c.mu.Unlock()
 	if e == nil {
 		c.emitArchivesChanged()
 	}
-	return e
+	return elsewhere, e
 }

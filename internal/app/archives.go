@@ -78,6 +78,12 @@ type openArchive struct {
 	// Registry facts.
 	kid        [16]byte
 	keyVersion int
+	// vault is the vault this handle was opened under, set once in
+	// openReserved before the handle enters the archives and never written
+	// again: a receipt is its vault's, written only while that vault is the
+	// one selected (the vault's identity at registry writes, ruled
+	// 2026-12-11).
+	vault vaultMark
 	// method is the archive's compression as the views name it: one of
 	// the five words of APP.md §3, read from the record's policy.
 	method      string
@@ -122,8 +128,11 @@ type openArchive struct {
 	reclaimHeld bool
 }
 
-// owedReceipt is a commit's receipt a lock stranded (APP.md §2.3).
+// owedReceipt is a commit's receipt a lock stranded (APP.md §2.3). vault is
+// the vault it is owed to, the handle's: it is paid only into that vault at
+// that place (the vault's identity at registry writes, ruled 2026-12-11).
 type owedReceipt struct {
+	vault     vaultMark
 	kid       [16]byte
 	seq       uint64
 	size      uint64
@@ -184,8 +193,8 @@ func (c *Core) ListArchives(showHidden bool) ([]ArchiveSummary, *Error) {
 				Method: methodOf(a.Policy), Hidden: a.Policy&format.PolicyHidden != 0,
 				HashBehind: a.LastSeq - a.HashAtSeq, Description: a.Description, ForgottenAt: a.ForgottenAt,
 			}
-			if _, owed := c.owed[a.ArchiveID]; owed {
-				s.ReceiptOwed = true
+			if r, owed := c.owed[a.ArchiveID]; owed && c.sameVaultLocked(r.vault) {
+				s.ReceiptOwed = true // owed to this vault at this place
 			}
 			c.decorateLocked(&s, a.ArchiveID)
 			if !s.Open && c.vault.presenceKnown[a.ArchiveID] && !c.vault.presence[a.ArchiveID] {
@@ -565,11 +574,20 @@ func (c *Core) openPathFor(aid [16]byte, path string) (OpenPathResult, *Error) {
 		res := c.reserveOpenLocked(aid, path)
 		c.mu.Unlock()
 		// The file has just proved where it is, so the record follows it —
-		// through Locate itself, which is the one place that write is made.
+		// through Locate's own write, which is the one place that write is
+		// made, and only into the vault the reservation was taken under. An
+		// OpenPath overtaken by another vault, or by a copy of this one's file
+		// at another place, answers what an open overtaken answers
+		// (openReserved), on which the page asks once more and the vault then
+		// selected decides afresh (the vault's identity at registry writes,
+		// ruled 2026-12-11).
 		relocated := false
 		if !samePlaceAs(want, last) {
-			if e := c.Locate(id, path); e != nil {
+			if elsewhere, e := c.locateFor(res.vault, id, path); e != nil {
 				c.releaseOpen(aid, res)
+				if elsewhere && e.Code == CodeArchiveNotFound {
+					return OpenPathResult{}, coded(CodeNeedsUnlock)
+				}
 				return OpenPathResult{}, e
 			}
 			relocated = true
@@ -698,6 +716,15 @@ type seams struct {
 	// free: site is publish, abort, reclaimCommitted, reclaimFailed, rotate
 	// or verify (an archive's close off the mutex, ruled 2026-12-10, part 2).
 	takingView func(oa *openArchive, site string)
+	// compacted runs at a compaction's end after the finished handle is
+	// closed and before the hold that records its receipt, the state mutex
+	// free, so a test can publish another vault in between (the vault's
+	// identity at registry writes, ruled 2026-12-11).
+	compacted func()
+	// locating runs in Locate after the new path has been found and before
+	// the hold that writes it, the state mutex free, so a test can select
+	// another vault in between (the same ruling).
+	locating func()
 }
 
 // fail is failAt's answer for point, nil when no test set the seam.
@@ -714,15 +741,21 @@ func (s *seams) fail(point string) error {
 // waits for it instead of opening a second handle — and can ask which
 // file it is, which is what OpenPath answers about before any handle
 // exists (APP.md §2.3, §14).
+//
+// vault is the vault the open began under, marked in the hold that reserved
+// it, in which both callers have read a live session: the open is installed
+// only under that vault, and OpenPath's move of last_path is written only
+// into it (the vault's identity at registry writes, ruled 2026-12-11).
 type opening struct {
-	path string
-	done chan struct{}
+	path  string
+	done  chan struct{}
+	vault vaultMark
 }
 
 // reserveOpenLocked installs a reservation for aid. The caller holds the
 // state mutex and must release the reservation on every way out.
 func (c *Core) reserveOpenLocked(aid [16]byte, path string) *opening {
-	res := &opening{path: path, done: make(chan struct{})}
+	res := &opening{path: path, done: make(chan struct{}), vault: c.markLocked()}
 	c.opening[aid] = res
 	return res
 }
@@ -876,9 +909,16 @@ func (c *Core) openReserved(aid [16]byte, mounted bool, res *opening) (ArchiveSt
 		c.mu.Unlock()
 		return ArchiveStat{}, e
 	}
-	// The vault whose session gave the keys: the install below is decided
-	// again against it (the selection's races, ruled 2026-12-10, member 2).
-	vid := c.vault.vaultID
+	// The vault the open began under, marked with the reservation: the keys
+	// are read only from it, and the install below is decided again against
+	// it (the selection's races, ruled 2026-12-10, member 2; with its path,
+	// the vault's identity at registry writes, ruled 2026-12-11). A copy of
+	// its file selected at another path is not it.
+	m := res.vault
+	if !c.sameVaultLocked(m) {
+		c.mu.Unlock()
+		return ArchiveStat{}, coded(CodeNeedsUnlock)
+	}
 	rec := findRecord(sess.Registry(), aid)
 	if rec == nil {
 		c.mu.Unlock()
@@ -905,7 +945,7 @@ func (c *Core) openReserved(aid [16]byte, mounted bool, res *opening) (ArchiveSt
 		}
 		return ArchiveStat{}, c.fail("open archive", err)
 	}
-	oa := &openArchive{id: aid, path: path, name: name, a: a, kid: kid, keyVersion: nv, method: method, lastSavedAt: lastAt, gone: make(chan struct{})}
+	oa := &openArchive{id: aid, path: path, name: name, vault: m, a: a, kid: kid, keyVersion: nv, method: method, lastSavedAt: lastAt, gone: make(chan struct{})}
 	oa.token = newToken()
 	oa.refreshSnapshot()
 	if c.seams.opened != nil {
@@ -917,8 +957,9 @@ func (c *Core) openReserved(aid [16]byte, mounted bool, res *opening) (ArchiveSt
 	// or another vault unlocked, that landed during archive.Open is answered
 	// as a fresh open would be answered now, and the handle is closed after
 	// the mutex is released (the selection's races, ruled 2026-12-10, member
-	// 2).
-	if _, e = c.sessionLocked(); e == nil && c.vault.vaultID != vid {
+	// 2), and since 2026-12-11 by the whole mark, the vault's place with its
+	// ID.
+	if _, e = c.sessionLocked(); e == nil && !c.sameVaultLocked(m) {
 		e = coded(CodeNeedsUnlock)
 	}
 	if e != nil {

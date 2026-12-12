@@ -764,9 +764,17 @@ it, against what identifies its vault at that site:
   path, against one counter of publications, which the open alone reads and which names no
   vault, no unlock and no session;
 - an archive's open, where it is installed, against a usable session of the same vault — the
-  vault ID it began with, so a lock and an unlock of that vault in between let it land — and
+  vault ID it began with at its path, so a lock and an unlock of that vault in between let it
+  land — and
   a ceremony's result — a merge's converted records included — against its latch and its
   cancel;
+- a registry write an act on an archive ends with — a receipt, a verification's hash, a
+  rotation's key version, a new archive's record, a deleted or forgotten record, a moved path —
+  against the vault the act began under, its vault ID at its path, carried by the handle, the
+  reservation, the owed receipt or the act (ruled 2026-12-11, `DECISIONS.md`, the vault's
+  identity at registry writes; `research/vault-identity.md` is the specification): a lock and
+  an unlock of that vault, or a re-key, let it land; under any other vault, a copy of its file
+  at another path included, it is written nowhere;
 - `settings.json` by one writer lock, taken before the mutex and never under it, so that once
   every writer has finished the file is memory as it stands if the last write landed, and the
   warning for a selection that could not be saved follows the writes in their order;
@@ -1000,7 +1008,9 @@ Correct in this document, and easy to lose during implementation.
 21. **Re-key the registry before the archive, never after.** An archive re-sealed under a key
     that only exists in RAM is lost on the next crash; a registry that holds a key the archive
     has not adopted yet is harmless, because the reader tries every kid it knows (`FORMAT.md`
-    R33). The same shape as trap 18: the irreversible write goes last.
+    R33). The same shape as trap 18: the irreversible write goes last. The registry is the one
+    the archive was opened under, and only while its handle is the installed one (ruled
+    2026-12-11).
 
 22. **A reused token key must have exactly the policies we would generate: touch *always*, PIN
     *once* or *always*.** The reject list ("RSA, P-256, touch=never" since `FORMAT.md` Revision

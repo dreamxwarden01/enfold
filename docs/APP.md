@@ -674,7 +674,14 @@ Closed ──Open──▶ Open ──operation──▶ Busy ──commit / abo
   inside the ~2 s suspend budget, or a slot-change ceremony holding the handle leaves a
   **receipt owed**, held in memory, applied when the ceremony ends or at the next unlock before
   any archive is opened (dropped if the record's kid moved), shown as "saved; vault record
-  pending". On reopen a file whose `last_seq` is **behind** the record's is reported as an older copy
+  pending". A receipt is its vault's (ruled 2026-12-11): the handle carries the vault it was
+  opened under, its vault ID at its path; a receipt that comes due while another vault is
+  selected, or a copy of that vault's file at another path, is written nowhere and owed to no
+  one, the handle shows it pending, and the file is the receipt, adopted at the archive's next
+  open under its own vault; a receipt owed is paid only into the vault at the place it was owed
+  to, and a newer receipt of the archive written first supersedes it, so that the record never
+  moves back; and a record the registry does not hold is never counted as paid.
+  On reopen a file whose `last_seq` is **behind** the record's is reported as an older copy
   restored, never adopted silently; one **ahead** of it is a receipt that was lost (a crash before
   the next unlock) and is adopted, the next registry write recording it; the file's size is not
   compared — an aborted transaction's tail leaves the file larger at the same `seq`, and the
@@ -854,7 +861,10 @@ which takes it to the tray and destroys it, §2.4 — calls `LeaveAll` in the sh
   "Compacted Photos 2024: 2.9 GB given back", or "Compacted Photos 2024" at 0 (§6, *The foot*).
 - **RotateKey** is registry-first (FORMAT R33, DESIGN trap 21): gate (open, writable, clean,
   readers drained); new key and kid; registry write #1 — append the current version, retire the
-  old with `RetiredAt`, move `CurrentKID`, in one update; `archive.RotateKey`; registry write #2
+  old with `RetiredAt`, move `CurrentKID`, in one update, made only while the handle is still the
+  installed one (`archive.not_open`) and only into the vault the archive was opened under
+  (`archive.not_found` while another vault is unlocked; ruled 2026-12-11), so that the file is
+  re-sealed only after its own vault holds the version; `archive.RotateKey`; registry write #2
   — the receipt, performed even when the rotation returns a receipt with `EnvelopeStale`, which
   is then reported with `RepairEnvelope` offered. Rule A: content and layout publish to the file
   first and the registry records the receipt after. Rule B: key changes publish to the registry
@@ -1217,13 +1227,18 @@ sentinel of every package with a catch-all `internal` — and services are regis
   name, noCompression)`, `Hide(id)`, `Unhide(id)`, `Locate(id, newPath)`, `Compact(id) opID` (§2.3: `archive.compact_no_space`, with `Needed`, `Free` and `Volume`, when the drive has less free than the fresh copy needs), `ReclaimSpace(id) opID` (§2.3:
   the user's in-place run for an open archive — `archive.not_open` when it is not, `archive.nothing_to_reclaim` when its last
   whole plan says nothing comes back, `archive.busy` while a reclaim of it is registered),
-  `RotateKey(id) opID`, `Verify(id) opID`, `CloseAll()`, `OpenPath(path) OpenPathResult{ArchiveID, Relocated}` (§14: the archive whose envelope's `archive_id` names a record is opened as a double-click would, its `last_path` moved to this path when it differs — the same write as `Locate` — with `archive.key_not_in_vault` when no record has the id, `archive.not_an_archive` when the file is not one or is not there, `needs_unlock` while the vault is Locked) — `Create(path, name, method)` takes the
+  `RotateKey(id) opID`, `Verify(id) opID`, `CloseAll()`, `OpenPath(path) OpenPathResult{ArchiveID, Relocated}` (§14: the archive whose envelope's `archive_id` names a record is opened as a double-click would, its `last_path` moved to this path when it differs — the same write as `Locate` — with `archive.key_not_in_vault` when no record has the id, `archive.not_an_archive` when the file is not one or is not there, `needs_unlock` while the vault is Locked;
+  the move is written only while the vault the call began under is the one selected, its vault
+  ID at its path, and a call overtaken by another selection answers `needs_unlock` (a vault
+  then lost or broken answers its own state), on which the page asks once more, ruled
+  2026-12-11) — `Create(path, name, method)` takes the
   compression method, `store` · `fastest` · `normal` · `better` · `best`, written into the
   record's policy (FORMAT §7.1 bits 2–5) and applied to every later open of the archive on any
   machine; `ArchiveSummary.Method` and `ArchiveDetails.Method` carry it back (they replace
   `NoCompression`); a path where a file already exists is refused with `archive.exists` — the
   archive layer creates with `O_EXCL`, Enfold never overwrites a file it did not make (DESIGN
-  trap 28) — and the inspector's `Rename`,
+  trap 28); the new archive is registered in the vault the creation began under, while it is
+  the one selected, or its file is removed (ruled 2026-12-11) — and the inspector's `Rename`,
   `SetDescription`, `Details`, `Forget`, `Restore`, `Delete` and `CheckFiles() CheckReport{Probed,
   Missing}` of §13 (it answered only an error until 2026-10-18; it now answers once its pass has
   ended, with what the pass measured and what it found), where
@@ -5645,7 +5660,15 @@ handle this process is holding — the open archive is closed first, after the c
 while an operation or a preview reader is live. Four outcomes, and only two touch the record.
 **`archive_id` matches**: the file is removed first, and only then is the record forgotten; if
 the removal fails the record is *not* forgotten and the page says the file could not be removed
-(`archive.delete_failed`). **Demonstrably not this archive** — the parent folder opened and the
+(`archive.delete_failed`). The record forgotten is the one of the vault the delete began under,
+its vault ID at its path, marked before the open archive is closed (ruled 2026-12-11): another
+vault selected while that close is on its way is answered as Forget is, with nothing removed;
+a lock or another vault selected after that, while the file this vault's record names is being
+removed, leaves the record current with its file gone (`archive.delete_failed`); and no other
+vault's record of the same archive is forgotten, nor the file it names removed. The same holds
+for Forget, which answers
+`archive.not_found` when another vault is unlocked by the time it writes.
+**Demonstrably not this archive** — the parent folder opened and the
 leaf was not in it, or the envelope parsed and holds another `archive_id`: nothing is removed,
 the page says so and asks once more before forgetting. **The path could not be reached** — the
 volume, share or folder is not there: `archive.file_unreachable`, nothing removed, nothing
@@ -6359,7 +6382,10 @@ file **by its envelope's `archive_id`**, never by name: a record with that id op
 row had been double-clicked — the vault unlocked first when it is locked, the lock scene, saying
 "Unlock to open <file>" with a × that forgets the request (§6, the lock screen; ruled
 2026-10-18), and then the archive — and the record's `last_path` moves to this path when it differs, the file
-having just proved where it is, the same write *Locate…* makes (decision 4); no record with
+having just proved where it is, the same write *Locate…* makes (decision 4), written only
+while the vault the open began under is the one selected, its vault ID at its path: overtaken
+by another selection, it answers `vault.needs_unlock` (a vault then lost or broken answers its
+own state) and the page asks once more (ruled 2026-12-11); no record with
 that id → the page says "This archive is not in your vault." with *Import archives from a
 backup…* as the way on (ruled 2026-10-17: "key" there was the archive key, a technical word),
 the file is not touched, and a merge taken from there that succeeds opens the file once its

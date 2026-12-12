@@ -378,6 +378,46 @@ func (c *Core) knownIDLocked() [16]byte {
 	return c.vault.lostID
 }
 
+// vaultMark names the vault an act began under: its vault ID and the place of
+// its file. A lock and an unlock, a re-key, a Busy or a None in between leave
+// both as they are; only another file's publication moves either. An act that
+// ends with a registry write takes it in its first hold, and the hold that
+// writes compares it with the vault selected then (the vault's identity at
+// registry writes, ruled 2026-12-11).
+type vaultMark struct {
+	id   [16]byte
+	path string
+}
+
+// markLocked is the mark of the vault selected now. Caller holds the state
+// mutex.
+func (c *Core) markLocked() vaultMark {
+	return vaultMark{id: c.knownIDLocked(), path: c.vault.path}
+}
+
+// sameVaultLocked reports that the vault selected now, in whatever state, is
+// the one m names: the same vault ID, at the same place as samePath compares
+// it. The zero mark names none. Caller holds the state mutex.
+func (c *Core) sameVaultLocked(m vaultMark) bool {
+	return m.id != ([16]byte{}) && m.id == c.knownIDLocked() && samePath(m.path, c.vault.path)
+}
+
+// elsewhereRefusalLocked answers an act whose vault is not the one selected:
+// the state's own refusal, as sessionLocked words it, and archive.not_found
+// while another vault is unlocked. It never reads the handle, which a
+// ceremony may hold. Caller holds the state mutex.
+func (c *Core) elsewhereRefusalLocked() *Error {
+	switch c.vault.state {
+	case StateUnlocked:
+		return coded(CodeArchiveNotFound)
+	case StateBroken:
+		return coded(CodeVaultBroken)
+	case StateNone:
+		return coded(CodeNoVault)
+	}
+	return coded(CodeNeedsUnlock)
+}
+
 // otherVaultLocked is what another vault's file, opened or unlocked, ends of
 // the previous one: receipts owed to it do not carry over, its clean
 // archives are closed, and what was measured or read for its records is
@@ -933,13 +973,6 @@ func (c *Core) publishRegistryAtLocked(allowForgotten bool, fn func(g *registry,
 // mutex.
 func (c *Core) publishRegistryLocked(fn func(g *registry) error) *Error {
 	return c.publishRegistryAtLocked(false, func(g *registry, _ int64) error { return fn(g) })
-}
-
-// publishRegistry takes the state mutex itself, as updateRegistry does.
-func (c *Core) publishRegistry(fn func(g *registry) error) *Error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.publishRegistryLocked(fn)
 }
 
 // forgottenRecords copies the forgotten records of g, versions included, so
@@ -1550,14 +1583,34 @@ func (c *Core) purgeForgottenLocked() {
 var errNoChange = errors.New("app: the registry write changes nothing")
 
 // applyOwedLocked writes receipts stranded by a lock before any archive is
-// opened under the new session. Caller holds the state mutex.
+// opened under the new session. Only the receipts owed to the vault selected,
+// at its place, are paid: one owed to the same vault at another place (a copy
+// of its file selected elsewhere) stays owed, untouched, until that vault is
+// selected there again or a newer receipt of the archive is written
+// (recordReceiptLocked; the vault's identity at registry writes, ruled
+// 2026-12-11). Caller holds the state mutex.
 func (c *Core) applyOwedLocked() {
 	if len(c.owed) == 0 {
 		return
 	}
-	owed := c.owed
-	c.owed = map[[16]byte]owedReceipt{}
+	owed := map[[16]byte]owedReceipt{}
+	for id, r := range c.owed { // deleting while ranging is defined
+		if c.sameVaultLocked(r.vault) {
+			owed[id] = r
+			delete(c.owed, id)
+		}
+	}
+	if len(owed) == 0 {
+		return
+	}
+	// paid holds the entries a record took. One whose record is gone, whose
+	// kid moved or which was forgotten is dropped and never counted as paid
+	// (its handle still shows it pending), and a batch no record took makes
+	// no commit, so modified_at stands (FORMAT.md R35; the vault's identity
+	// at registry writes, ruled 2026-12-11).
+	paid := map[[16]byte]bool{}
 	e := c.updateRegistryLocked(func(g *registry) error {
+		clear(paid) // the function may be run again on a fresh registry
 		for id, r := range owed {
 			for i := range g.Archives {
 				a := &g.Archives[i]
@@ -1576,7 +1629,11 @@ func (c *Core) applyOwedLocked() {
 				if r.hash != nil {
 					a.LastCiphertextHash, a.HashAtSeq = *r.hash, r.seq
 				}
+				paid[id] = true
 			}
+		}
+		if len(paid) == 0 {
+			return errNoChange // nothing written: no commit, no restamp
 		}
 		return nil
 	})
@@ -1588,7 +1645,7 @@ func (c *Core) applyOwedLocked() {
 		return
 	}
 	for id := range owed {
-		if oa := c.archives[id]; oa != nil {
+		if oa := c.archives[id]; oa != nil && paid[id] && c.sameVaultLocked(oa.vault) {
 			oa.receiptOwed = false
 		}
 	}

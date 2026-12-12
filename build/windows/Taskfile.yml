@@ -95,17 +95,12 @@ tasks:
         sh: 'wails3 tool docker-mounts'
 
   package:
-    summary: Packages the application as an NSIS installer (the only installer; docs/DECISIONS.md 2026-09-06)
+    summary: Packages the application as an Inno Setup installer (the only installer)
     # Per user, no elevation: %LOCALAPPDATA%\Programs\Enfold, no UAC prompt
-    # (docs/APP.md 14, decision 1). A machine-wide install is not offered in 1.0;
-    # INSTALL_SCOPE=machine still works for an experiment, and project.nsi
-    # defaults to "user" on its own so a bare makensis run agrees with this.
+    # (docs/APP.md 14, decision 1). The script, build/windows/inno/enfold.iss,
+    # says so itself (PrivilegesRequired=lowest): there is no scope to pass.
     cmds:
-      - task: create:nsis:installer
-        vars:
-          INSTALL_SCOPE: '{{.INSTALL_SCOPE | default "user"}}'
-    vars:
-      INSTALL_SCOPE: '{{.INSTALL_SCOPE | default "user"}}'
+      - task: create:inno:installer
 
   generate:syso:
     summary: Generates Windows `.syso` file
@@ -115,27 +110,37 @@ tasks:
     vars:
       ARCH: '{{.ARCH | default ARCH}}'
 
-  create:nsis:installer:
-    summary: Creates an NSIS installer
-    dir: build/windows/nsis
+  create:inno:installer:
+    summary: Creates bin/enfold-amd64-installer.exe with Inno Setup 7.1.1
+    # ISCC is found on PATH, then where Inno Setup 7 installs for the current
+    # user (%LOCALAPPDATA%\Programs\Inno Setup 7, winget's --scope user too),
+    # then under Program Files (x86) and Program Files; ISCC=<path> names it
+    # outright, and a path given that is not there stops the task instead of
+    # falling back. The script refuses a compiler older than 7.1.1. The wizard's
+    # pictures come from common:generate:icons, which build depends on.
+    dir: build/windows/inno
     deps:
+      # amd64 and nothing else, whatever the host: the script allows native x64
+      # Windows only (ArchitecturesAllowed=x64os) and names its output amd64.
       - task: build
-    preconditions:
-      - sh: '[ "{{.INSTALL_SCOPE}}" = "user" ] || [ "{{.INSTALL_SCOPE}}" = "machine" ]'
-        msg: "INSTALL_SCOPE must be 'user' or 'machine', got '{{.INSTALL_SCOPE}}'"
-    cmds:
-      # Create the Microsoft WebView2 bootstrapper if it doesn't exist
-      - wails3 generate webview2bootstrapper -dir "{{.ROOT_DIR}}/build/windows/nsis"
-      - |
-        {{if eq OS "windows"}}
-        makensis {{if eq .INSTALL_SCOPE "user"}}-DWAILS_INSTALL_SCOPE=user -DREQUEST_EXECUTION_LEVEL=user {{end}}-DARG_WAILS_{{.ARG_FLAG}}_BINARY="{{.ROOT_DIR}}\{{.BIN_DIR}}\{{.APP_NAME}}.exe" project.nsi
-        {{else}}
-        makensis {{if eq .INSTALL_SCOPE "user"}}-DWAILS_INSTALL_SCOPE=user -DREQUEST_EXECUTION_LEVEL=user {{end}}-DARG_WAILS_{{.ARG_FLAG}}_BINARY="{{.ROOT_DIR}}/{{.BIN_DIR}}/{{.APP_NAME}}.exe" project.nsi
-        {{end}}
+        vars:
+          ARCH: amd64
     vars:
-      ARCH: '{{.ARCH | default ARCH}}'
-      ARG_FLAG: '{{if eq .ARCH "amd64"}}AMD64{{else}}ARM64{{end}}'
-      INSTALL_SCOPE: '{{.INSTALL_SCOPE | default "user"}}'
+      ISCC:
+        sh: |
+          given="{{.ISCC | default ""}}"
+          if [ -n "$given" ]; then if [ -f "$given" ]; then echo "$given"; fi; exit 0; fi
+          for c in "$(command -v ISCC.exe 2>/dev/null)" "$LOCALAPPDATA/Programs/Inno Setup 7/ISCC.exe" "C:/Program Files (x86)/Inno Setup 7/ISCC.exe" "C:/Program Files/Inno Setup 7/ISCC.exe"; do
+            if [ -n "$c" ] && [ -f "$c" ]; then echo "$c"; exit 0; fi
+          done
+    preconditions:
+      - sh: '[ -n "{{.ISCC}}" ]'
+        msg: "ISCC.exe not found on PATH, in %LOCALAPPDATA%\\Programs\\Inno Setup 7, or under Program Files (x86) or Program Files: install Inno Setup 7.1.1, or pass ISCC=<path>."
+    cmds:
+      # Microsoft's WebView2 bootstrapper, copied out of the Wails CLI module when absent
+      - wails3 generate webview2bootstrapper -dir "{{.ROOT_DIR}}/build/windows/inno"
+      # No -q: it hides the compiler's warnings, and a hint about the script is a finding.
+      - '"{{.ISCC}}" "-dExeSource={{.ROOT_DIR}}\{{.BIN_DIR}}\{{.APP_NAME}}.exe" enfold.iss'
 
   run:
     cmds:
@@ -156,17 +161,13 @@ tasks:
       - wails3 tool sign --input "{{.BIN_DIR}}/{{.APP_NAME}}.exe" {{if .SIGN_CERTIFICATE}}--certificate "{{.SIGN_CERTIFICATE}}"{{end}} {{if .SIGN_THUMBPRINT}}--thumbprint "{{.SIGN_THUMBPRINT}}"{{end}} {{if .TIMESTAMP_SERVER}}--timestamp "{{.TIMESTAMP_SERVER}}"{{end}}
 
   sign:installer:
-    summary: Signs the NSIS installer
+    summary: Signs the installer
     desc: |
-      Creates and signs the NSIS installer.
+      Creates and signs bin/enfold-amd64-installer.exe.
       Set SIGN_CERTIFICATE or SIGN_THUMBPRINT to override the certificate
       configured globally via `wails3 setup` (~/.config/wails/defaults.yaml).
       Password is retrieved from system keychain (run: wails3 setup signing)
     deps:
-      - task: create:nsis:installer
-        vars:
-          INSTALL_SCOPE: '{{.INSTALL_SCOPE | default "user"}}'
-    vars:
-      INSTALL_SCOPE: '{{.INSTALL_SCOPE | default "user"}}'
+      - task: create:inno:installer
     cmds:
-      - wails3 tool sign --input "build/windows/nsis/{{.APP_NAME}}-installer.exe" {{if .SIGN_CERTIFICATE}}--certificate "{{.SIGN_CERTIFICATE}}"{{end}} {{if .SIGN_THUMBPRINT}}--thumbprint "{{.SIGN_THUMBPRINT}}"{{end}} {{if .TIMESTAMP_SERVER}}--timestamp "{{.TIMESTAMP_SERVER}}"{{end}}
+      - wails3 tool sign --input "{{.BIN_DIR}}/{{.APP_NAME}}-amd64-installer.exe" {{if .SIGN_CERTIFICATE}}--certificate "{{.SIGN_CERTIFICATE}}"{{end}} {{if .SIGN_THUMBPRINT}}--thumbprint "{{.SIGN_THUMBPRINT}}"{{end}} {{if .TIMESTAMP_SERVER}}--timestamp "{{.TIMESTAMP_SERVER}}"{{end}}

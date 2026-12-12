@@ -6300,26 +6300,33 @@ refused, so the vault was never re-keyed); a Save dialog cancelled at the press 
 *Ruled 2026-09-21 (the user's "do it this way" on every point); the decisions are marked where
 they are taken.*
 
-**One installer, per user, no elevation.** The NSIS installer (`build/windows/nsis`, the only
-installer — DECISIONS 2026-09-06) installs for the current user alone: `%LOCALAPPDATA%\Programs\Enfold`,
-`REQUEST_EXECUTION_LEVEL user`, `WAILS_INSTALL_SCOPE user`, no UAC prompt (decision 1). An unsigned
+**One installer, per user, no elevation.** The installer, built with Inno Setup
+(`build/windows/inno/enfold.iss`, the only installer — DECISIONS 2026-09-06, amended 2026-12-12)
+installs for the current user alone: `%LOCALAPPDATA%\Programs\Enfold`, `PrivilegesRequired=lowest`,
+no UAC prompt (decision 1). An unsigned
 binary behind a UAC prompt is the worst first impression an unsigned binary can make; the vault
 is per user already (§2.1); and DESIGN §2 accepts the same-user attacker, so the write
 protection of Program Files buys nothing the design counts on. A machine-wide install is not
-offered in 1.0. The installer's pages are Welcome, the files, and Finish with *Run Enfold* — no
+offered in 1.0. The installer's pages are *Install Enfold* (what is installed and where), the
+progress, and Finish with *Run Enfold* — no
 directory page, since there is one place and the one path the product lets a user choose is
 the vault's, inside the application, and no licence page (decision 2). It writes `enfold.exe`,
-`uninstall.exe` and a Start-menu shortcut; no desktop shortcut — Enfold lives in the tray, and a
-shortcut is a right-click away for whoever wants one (decision 2). The uninstall entry (HKCU)
-carries the version from `build/config.yml`, which is the release's.
+`icon.ico`, Inno's uninstaller (normally `unins000.exe`) with its log, and a Start-menu
+shortcut; no desktop
+shortcut — Enfold lives in the tray, and a
+shortcut is a right-click away for whoever wants one (decision 2). The uninstall entry (HKCU,
+`com.dreamxwarden01.enfold_is1`) carries the `ProductVersion` of `enfold.exe`, which the build
+takes from `build/windows/info.json`, and `common:update:build-assets` rewrites that file from
+`info.version` in `build/config.yml`, which is the release's.
 
 **WebView2.** Before the files, the Evergreen runtime is looked for — the machine's key, then
 the user's, a version of `0.0.0.0` counting as absent — and Microsoft's bootstrapper is run when it is absent, online only, as SCOPE says — **with its
 own window**, not silently: the first VM test watched tens of seconds of an installer that
 showed nothing while the runtime downloaded, so the bootstrapper's own window, with its
 progress bar and its *Cancel*, is what the user sees (a cancel there is a failed run, and ends
-as one), and the installer's details say that the window is Microsoft's — first as the user (a per-user runtime, no prompt), its exit code written into the
-installer's details, **unless Microsoft Edge's machine-level updater is on the computer**
+as one), and the wizard's page says that the window is Microsoft's — first as the user (a
+per-user runtime, no prompt), its exit code written into Setup's log, **unless Microsoft Edge's
+machine-level updater is on the computer**
 (its `path` under `HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate`): then the run as the user
 is skipped, since it cannot succeed and, run with its window, the bootstrapper asks for the
 machine's rights by itself — the fourth VM test saw Microsoft's prompt, then Enfold's
@@ -6332,34 +6339,51 @@ WebView2 Runtime. Install it now? Windows will ask for permission — it is Micr
 installer." with a message box's *Yes* and *No* (its buttons cannot be renamed, and the question reads as
 one); the elevated run is the one UAC prompt the install can show, and it is Microsoft's signed
 bootstrapper's, not Enfold's. *No*, or a runtime still absent after the elevated run (declined, or an installer that failed — its exit code shown),
-ends on a **page of its own, the finish page's shape** — no progress bar, no log, since a
+ends on **Inno's Preparing page, rewritten** — no progress bar, no details list, since a
 progress page left standing reads as a hang (the user's second test, 2026-09-30) — titled
-*Enfold was not installed*: the text says that nothing was installed — which is true, the
-check running before any file, key or shortcut is written — and why, in the words of what
+*Enfold was not installed*: the text says that nothing was installed — which is true of
+Enfold, the check running before any file, key or shortcut of Enfold's is written — and why,
+in the words of what
 happened: the permission declined in Windows' prompt (the elevated run never started —
 there is no exit code then), or an account that cannot grant it (Windows asks such an account
 for an administrator's credentials; without them the same page says that the runtime is
 machine-wide, that an administrator installs it once from Microsoft's address, and that any
-account can install Enfold after that), or Microsoft's installer ran and failed (the as-user run's exit code shown, in hexadecimal as
-Microsoft documents them; the elevated run's is not reported — NSIS's `ExecShellWait` throws it
-away — and the details say so); Microsoft's download address in every case, no *Run Enfold* box, and the one button says
-*Close*. It is the finish page with its fields rewritten: the section, stopping before the
-first file, writes nothing and lets the wizard run on (the progress page closes itself), and
-the finish page's pre-function swaps the title, the text and the box when the stop is
-recorded — a stop after the first file is written keeps Modern UI's own *Installation Aborted*,
-which is then the truth. The uninstaller ends the same way when it cannot proceed (Enfold
-running and *Cancel* chosen; a folder it cannot write): its finish page titled *Enfold was not
-removed*, the reason, *Close*. A silent
-install (`/S`) is not offered in 1.0. Windows 11 ships the runtime; a
+account can install Enfold after that), or Microsoft's installer ran and failed (its exit code
+shown, in hexadecimal as Microsoft documents them: the elevated run's, or, when that one has
+none, the as-user run's); Microsoft's download address in every case, no *Run Enfold* box, and
+the one button says *Close*. The script's `PrepareToInstall` returns the reason before Setup's
+first step, so nothing of Enfold's has been written (Microsoft's installer may by then have
+installed the runtime; and Setup's own switch `/LOG=` writes the file it is given before any
+check, as `/SAVEINF=` does once the checks have passed — Inno's, and no directive turns them
+off); an error raised while Setup
+gets ready (the
+bootstrapper that cannot be unpacked, for one) is caught and is a stop of the same kind, *Setup
+could not get ready:* with the error's own words, because Inno left to itself would show a box
+and then let *Next* go on to the files (the reviews' finding, 2026-12-12), and Setup's first
+step refuses to begin unless `PrepareToInstall` returned its empty string; a failure after the
+files have started is Inno's own
+error, and Inno undoes what this run created, as far as it can — a file replaced in an upgrade
+stays replaced, and a late failure of an upgrade can take the shortcut and the uninstall entry
+with it, which the installer run again puts back; the
+class `Enfold.efd` and `.efd` are written only after the last step that can fail, so a rollback
+never leaves `.efd` pointing at nothing. The uninstaller ends the same way when it cannot proceed
+(Enfold running and *Cancel* chosen; a folder it cannot write): a message box saying *Enfold was
+not removed*, the reason, and that nothing was removed. A silent install (`/SILENT`,
+`/VERYSILENT`) is not offered in 1.0. Windows 11 ships the runtime; a
 Windows 10 machine may not, and the clean-machine test below is that path.
 
 **A running Enfold.** The installer never kills the process: an operation may be running — a
-commit is crash-safe, a staged drag is nobody else's to end, and a kill is not an exit. Before it writes, it opens `enfold.exe` for appending — a write handle that changes nothing;
+commit is crash-safe, a staged drag is nobody else's to end, and a kill is not an exit; no file
+it installs is handed to Windows' Restart Manager (`CloseApplicationsFilterExcludes`), so not even
+`/CLOSEAPPLICATIONS` can close it. Before it
+writes, it opens `enfold.exe` for writing, without creating or truncating it — a write handle
+that changes nothing;
 a sharing violation means Enfold is running (the executable of a running process cannot be
 opened for writing), and the installer says "Enfold is running. Quit it from the tray icon, then
 Retry." with *Retry* and *Cancel*; an access denied is not that — a stopped executable the user
-cannot write is a permissions problem, and the installer says so ("Enfold's folder cannot be
-written. Check the permissions on <folder>.") and stops rather than asking for a quit that
+cannot write is a permissions problem, and the installer says so on its stop page ("Enfold's
+folder cannot be written:", the folder on a line of its own, then "Check the permissions on
+that folder, then run this installer again.") and stops rather than asking for a quit that
 would change nothing. The uninstaller does the same
 before it removes anything.
 
@@ -6370,8 +6394,9 @@ that a vault or an archive written by a newer format refuses to open under the o
 which is FORMAT.md's rule (§10), not the installer's.
 
 **`.efd` belongs to Enfold** (decision 3). The installer registers `.efd` for the user — the class `Enfold.efd` (a ProgID has no spaces),
-shown as "Enfold archive", the application's icon; the registry view the 64-bit Explorer reads,
-since the installer is a 32-bit image — and the uninstaller unregisters it, restoring what was there before — the association that was
+shown as "Enfold archive", the application's icon; the registry view the 64-bit Explorer reads
+(`HKCU64` in the script) — and the uninstaller unregisters it, restoring what was
+there before — the association that was
 the user's before the first install, which an upgrade must not overwrite with Enfold's own (the
 backup is taken only when the current default is not `Enfold.efd`); the open command quotes the
 executable's path, since a per-user install path carries the user's name and its spaces; and a
@@ -6427,13 +6452,15 @@ and the WebView2 profile at `%LOCALAPPDATA%\Enfold\WebView2` — recreatable, an
 nothing decrypted: every response is `no-store`, the profile is swept at start and removed at
 exit, and inspecting it after a preview is a release gate (§4) — and **nothing else under
 `%LOCALAPPDATA%\Enfold`** (decision 5):
-the vault, the settings and the log stay, and the uninstaller's last page says so: "Your vault
+the vault at its default place, `settings.json` and the log stay, and the uninstaller's last
+message says so: "Your vault
 and settings stay in %LOCALAPPDATA%\Enfold. Delete that folder yourself if you mean to." — the path
-shown expanded, since it is a folder the reader may go and find. `%TEMP%\Enfold` is left to the
-temp folder's own life. Nothing is removed that the user could not recreate. The uninstaller removes itself too: an NSIS uninstaller copies itself to the temporary folder
-and runs from there by default — the manual's `_?=` switch exists to turn that off — so the file
-it deletes is never the running image, and the folder really is gone afterwards (verified
-2026-09-21 against the stub; the script must never pass `_?=`).
+left unexpanded, as Inno's last message has it (ruled 2026-12-12; Explorer's address bar opens
+it as typed). The profile folder is removed whole: a file the user put inside it goes with it.
+`%TEMP%\Enfold` is left to the temp folder's own life. Beyond the profile, nothing is removed that
+the user could not recreate. The uninstaller removes itself too: Inno's uninstaller runs from a
+temporary copy and removes itself, and the program folder is gone afterwards — unless the user
+put a file of their own in it, which stays, and the folder with it.
 
 **Distribution** (decision 6). GitHub Releases, one asset per release — `enfold-amd64-installer.exe` —
 with its SHA-256 in the release notes, and the notes saying that the binaries are unsigned
@@ -6443,23 +6470,27 @@ in `%LOCALAPPDATA%` regardless, and can be a second asset later. Not in 1.0 (dec
 with Windows (a settings switch writing the user's Run key, later), a machine-wide install,
 languages other than English.
 
-**The clean-machine test** — a VMware guest with Windows 10 and no WebView2 runtime: install
-(the bootstrapper runs), first run and a vault created, an `.efd` double-clicked from Explorer,
-the installer run again over the running instance (refused, then accepted after a quit from
-the tray), uninstall with the vault still in place and the uninstaller saying so, reinstall
-opening the same vault. And, on the same guest, the broad test of the application itself.
+**The clean-machine test** — a VMware guest with Windows 10 and no WebView2 runtime, the passes
+T1 to T16 of `docs/research/installer-inno.md` §5: install (the bootstrapper runs; its question
+answered *No*; its prompt declined), first run and a vault created, an `.efd` double-clicked from
+Explorer, the installer run again over the running instance (refused, then accepted after a quit
+from the tray), uninstall with the vault still in place and the uninstaller saying so, reinstall
+opening the same vault, the `.efd` backup, a downgrade, the takeover of an NSIS install, light
+and dark, a silent run, an elevated one, and last the owner's own machine. And, on the same
+guest, the broad test of the application itself.
 
 **Maintenance — the next release's, designed now** (the user's ask, 2026-09-21: "a mode that
 detects the installed version and offers update, repair and uninstall"). The same installer
 file serves all three, so nothing else has to be shipped or found. At start it reads the
 uninstall entry (HKCU, `DisplayVersion`) and, when one is there, opens on a maintenance page
-instead of the welcome: the installer newer than what is installed → *Update* (the ordinary
+instead of the first page: the installer newer than what is installed → *Update* (the ordinary
 run, the page saying which version becomes which); the same version → *Repair* (the ordinary
 run: the files written again, the shortcut, the association and the entry rewritten) or
-*Uninstall* (the installed `uninstall.exe` run and waited for, the installer then closing);
+*Uninstall* (the installed uninstaller run and waited for, the installer then closing);
 the installer older → the page says so and offers to install this version over the newer one
 anyway, the caveat being FORMAT.md's — a file written by the newer program refuses to open —
-and nothing the installer does. The uninstall entry gains `ModifyPath` pointing at the
+and nothing the installer does. The uninstall entry gains `ModifyPath`, set through Inno's
+`AppModifyPath`, pointing at the
 installer's own place, so that *Apps & features* shows *Modify* beside *Uninstall* and opens the
 same page (the installer copies itself to the program folder for that; the copy is what the
 uninstaller removes). In 1.0 the installer over an existing install simply installs — the Update

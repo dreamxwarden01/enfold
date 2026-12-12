@@ -1,9 +1,10 @@
 # Build output
 /bin/
-/build/windows/nsis/MicrosoftEdgeWebview2Setup.exe
-# The application's icon, drawn by tools/appicon before every build
+/build/windows/inno/MicrosoftEdgeWebview2Setup.exe
+# The application's icon and the installer's wizard pictures, drawn by tools/appicon before every build
 /build/appicon.png
 /build/windows/icon.ico
+/build/windows/inno/wizard-*.png
 .task/
 *.exe
 *.exe~

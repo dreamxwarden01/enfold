@@ -19,7 +19,7 @@ tasks:
       - task: windows:build
 
   package:
-    summary: Packages a production build as an NSIS installer (the only installer)
+    summary: Packages a production build as an Inno Setup installer (the only installer)
     cmds:
       - task: windows:package
 

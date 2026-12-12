@@ -19,30 +19,37 @@ first run of each release with *"Windows protected your PC"* — click **More in
 then names the file and says *Unknown publisher*), then **Run anyway**. That is the whole of
 it: two clicks, once per release.
 
-The installer is per user and asks for no administrator rights, so there is no UAC prompt. It
+The installer is per user and asks for no administrator rights: Enfold's installer shows no UAC
+prompt, though Microsoft's WebView2 installer may, once, on a machine without the runtime. It
 writes `%LOCALAPPDATA%\Programs\Enfold`, a Start-menu shortcut and the `.efd` file association, and
 it installs Microsoft's Edge WebView2 runtime if the machine does not already have it. There is no
 directory page: the one path Enfold lets you choose is the vault's, and you choose it inside the
 application. Running the installer again upgrades in place. If Enfold is running it says so and
 waits for you to quit it from the tray icon — it never kills the process.
 
-Your vault, `settings.json` and the log live in `%LOCALAPPDATA%\Enfold`, apart from the program.
+Your vault (at its default place), `settings.json` and the log live in `%LOCALAPPDATA%\Enfold`,
+apart from the program.
 **Uninstalling keeps them.** It removes the program folder, the shortcut, the association, the
 uninstall entry and the WebView2 profile, and nothing else under `%LOCALAPPDATA%\Enfold` — the
-last page of the uninstaller says as much. Delete that folder yourself if you mean to.
+uninstaller's last message says as much. Delete that folder yourself if you mean to.
 
 ## Building
 
 Windows, Go 1.26, Node 24 and the `wails3` CLI (v3.0.0-beta.20, the version `go.mod` pins).
 `wails3 build` produces `bin/enfold.exe` (production: security headers on, no debug logging);
-`wails3 task package` wraps it in an NSIS installer at `bin/enfold-amd64-installer.exe`, the only
-installer — it needs [NSIS](https://nsis.sourceforge.io) 3.x on `PATH`, and it is per user because
-`build/windows/Taskfile.yml` defaults `INSTALL_SCOPE` to `user`. The executable also runs on its
+`wails3 task package` wraps it in an Inno Setup installer at `bin/enfold-amd64-installer.exe`, the
+only installer — it needs [Inno Setup](https://jrsoftware.org/isinfo.php) 7.1.1's `ISCC.exe` on
+`PATH` (or in Inno Setup's own folder, or named with `ISCC=<path>`), and it is per user because
+the script, `build/windows/inno/enfold.iss`, says so. The executable also runs on its
 own from anywhere, and the vault never lives beside it (`docs/APP.md` §2.1). The version the
-installer stamps into the uninstall entry is `info.version` in `build/config.yml`, which the
-release bumps; `build/config.yml` also declares the `.efd` association, and
-`wails3 task common:update:build-assets` is what carries it into
-`build/windows/nsis/wails_tools.nsh`. `wails3 dev` runs a development build with DevTools and debug logging on —
+installer stamps into the uninstall entry is the `ProductVersion` of `bin/enfold.exe`, which the
+build takes from `build/windows/info.json`; the release bumps `info.version` in
+`build/config.yml` and runs `wails3 task common:update:build-assets`, which rewrites `info.json`
+from it (mind that task's side effects, listed in `build/Taskfile.yml`) — changing
+`build/config.yml` alone changes nothing. `build/config.yml` also declares the `.efd`
+association, and the script's `Associate` procedure (its `[Code]`) must match it by hand.
+`wails3 dev` runs a development build with DevTools and debug
+logging on —
 point it only at a throwaway vault, and set `ENFOLD_DATA_DIR` to keep its settings and WebView2
 profile away from the real ones. The TypeScript bindings under `frontend/bindings` are generated
 and committed; a diff there is a change to the API the page can call.

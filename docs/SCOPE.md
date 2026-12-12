@@ -236,7 +236,8 @@ from a normal terminal before drawing conclusions from it.
 **That workaround must never become user-facing advice.** A release cannot ask people to whitelist
 it. The standard answer — with one deferral, ruled 2026-09-13: **code signing is not bought for
 this release.** This is a personal project distributed from GitHub, which is also why the
-installer is NSIS; a certificate's cost is not justified yet. The release notes say the
+installer is built with a free tool, Inno Setup; a certificate's cost is not justified yet. The
+release notes say the
 binaries are unsigned and what SmartScreen will show; the rest of the list stands:
 
 - **Authenticode code signing** of every shipped executable and installer — *deferred* (above).

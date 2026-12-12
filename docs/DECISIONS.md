@@ -7961,3 +7961,112 @@ named when the call was made, where a fresh call would answer `archive.open_else
 race detector; the whole suite, the race run, the 2590 page tests and the tour pass. Four
 product files changed (`session.go`, `archives.go`, `ops.go`, `records.go`), no page file,
 no bound type, no code, no setting, no file format.
+
+## 2026-12-12 — The installer is Inno Setup's: the modern wizard, every behaviour kept, never run
+
+The owner, with two screenshots of the Visual Studio Code installer: "Can we change the
+installer to this style? Many new open-source projects use this kind of installer too; it does
+not look like a throwback to the XP / Windows 7 era." That look is Inno Setup's modern wizard,
+and NSIS's Modern UI cannot be made into it without a second UI toolkit. **2026-09-06's "the
+installer is NSIS only" is amended: the installer is Inno Setup only**, version 7.1.1. Its
+reason then, a personal project distributed from GitHub, holds as it stands; MSIX stays out.
+
+The study came first and built nothing (`research/installer-inno.md`: a map of the NSIS
+installer as built and ruled, Inno Setup read from its help and its source, other projects'
+scripts, one design, a judge). The owner ruled it the same day, each point as it recommends:
+the four shapes Inno's wizard changes are accepted (the first page is *Install Enfold*, Inno's
+Ready page, not a Welcome page; a stop is the Preparing page rewritten, not the finish page's
+shape; the uninstaller asks first and speaks in message boxes; its last words show
+`%LOCALAPPDATA%\Enfold` unexpanded); the wizard follows Windows' dark mode (`modern dynamic`)
+with Enfold's mark alone on the Finished page; an install made by the NSIS installer is taken
+over. The owner installed the compiler; nothing was downloaded by the build.
+
+**What it is.** `build/windows/inno/enfold.iss`, hand-kept as `project.nsi` was, which is
+removed with `wails_tools.nsh`. Per user and never elevated (`PrivilegesRequired=lowest`; the
+compiled Setup's manifest says `asInvoker`); a 32-bit Setup in 64-bit install mode, so that a
+32-bit Windows gets a sentence and not a refusal to start. The pages are *Install Enfold*,
+Setup's own Preparing page in three states, *Installing*, *Finished*; no tasks page, because
+the record leaves nothing optional. The wizard's fourteen pictures are drawn by
+`tools/appicon -wizard` from `internal/brand` and never committed, like the icon. All
+thirty-two behaviours the map lists are kept, and the fourteen differences the specification's
+section 4 names are the only ones the user can see.
+
+**Where the script departs from the specification, and why.** The specification was written
+by reading; the compiler, two reviews of ours and the outside audit then read the script.
+
+- `PrepareToInstall` is wrapped in `try..except`. Inno runs it in `try..finally` only: an
+  error raised there (the bootstrapper that cannot be unpacked) showed a box and left the
+  Preparing page with *Next* enabled, and *Next* went on to the files without the runtime
+  check and without the running check. It is a stop now, with a seventh text the
+  specification does not have: *Setup could not get ready:* and the error's own words.
+- A second barrier behind it: a flag set only when `PrepareToInstall` returns nothing, and
+  `Abort` at the first install step when it is not set, before any file, key or shortcut.
+- The class `Enfold.efd` is written by `[Code]` after the last step that can fail, not by a
+  `[Registry]` line: a rollback of a failed upgrade deleted the class an earlier install had
+  registered and left `.efd` naming nothing. It is deleted at uninstall after `.efd` has been
+  given back.
+- `CloseApplicationsFilterExcludes` names Enfold's files. `CloseApplications=no` alone is
+  overridden by `/CLOSEAPPLICATIONS` with `/FORCECLOSEAPPLICATIONS`, and Restart Manager could
+  then close an Enfold started after the running check: "never killed" has no exception for a
+  switch.
+- The running check opens `enfold.exe` directly; only "file not found" and "path not found"
+  mean it is not there. Asking first whether the file exists took a failed query, or a folder
+  of that name, for absence.
+- Results are read: a previous owner of `.efd` that cannot be saved or cannot be read, or a
+  class that cannot be written, means `.efd` is not claimed; `.efd` that cannot be given back
+  keeps its backup; the
+  NSIS entry goes only when NSIS's `uninstall.exe` is gone, and is tried again at the next run
+  otherwise. The class's name is compared without case, as `project.nsi` compared it.
+- The build chain: ISCC is looked for on `PATH`, then where a per-user install puts it
+  (`%LOCALAPPDATA%\Programs\Inno Setup 7`), then under Program Files, and a path given that is
+  not there stops the task; the package task shows the compiler's warnings; it builds amd64
+  and nothing else; the fourteen pictures are listed one by one, so a deleted one is redrawn.
+
+**Never run.** No agent may run an installer, so every behaviour was read against Inno Setup
+7.1.1's help and its source at the tag, and compiled (exit code 0, no warning, the output the
+same bytes on every compile). The complete chain, `wails3 task package`, was run once: an
+installer of 8,899,827 bytes (the last NSIS one was 8,321,061), version 0.1.0, unsigned.
+What only a run can show waits for the owner's passes on the guest (the specification's T1 to
+T16): that Windows' prompt shows for the elevated bootstrapper and how a decline and an exit
+code come back; a negative code printed as Microsoft writes it; the pages in light and dark,
+the transparent pictures, the labels painting while Microsoft's installer runs, the stop with
+one *Close*; the exit codes; a rollback; the takeover on a machine with the NSIS install; and
+how SmartScreen and antivirus treat an unsigned Inno Setup installer. Two passes are added to
+the sixteen: a build with an error forced in `PrepareToInstall` (never the shipped one), and
+Setup started with `/CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS` while Enfold runs.
+
+**Left, said plainly.** `/DIR=` and `/LOADINF=` can move the install folder, and `/LOG=`
+writes the file it is given before any check: Inno's own switches, which no directive turns
+off. Inno's shortcut step also clears `Enfold.url` and `Enfold.pif` in the Start menu. Between
+the running check and the first file there is still an instant, and a copy of Enfold running
+from another folder is not seen; a check of the application's own mutex would be a new
+behaviour, the owner's to rule. Setup started with *Run as administrator* installs for that
+account and its uninstaller asks for elevation. A failed start of the elevated bootstrapper is
+always worded as a declined permission, the owner's words as NSIS had them. The uninstaller's
+last message says everything was removed even when the profile folder could not be. ISCC found
+first on `PATH` may be older; the script then refuses to compile. Nothing checks at build time
+that the bootstrapper packed is Microsoft's signed file; today's is. And from the audit's second
+pass, each Inno's own way or NSIS's before it: a file error during the copy still offers to
+skip the file, and the install then finishes with the executable it had; `/VERYSILENT` without
+`/NORESTART`, on a machine where Windows holds a pending rename of Enfold's files, restarts
+Windows (a silent install is not offered); `.efd` that cannot be given back at uninstall is
+left naming a class that is removed; NSIS's `uninstall.exe` that could not be deleted keeps its
+entry until the next run, and that entry, used meanwhile, removes the folder as it always did.
+
+**Found in passing, older, the next change.** The application empties its WebView2 profile
+folder at every start and at exit, and the uninstaller removes it whole, but nothing refuses a
+vault created or selected inside it. The owner, the same day: "do that task too", once this is
+committed.
+
+**How it was checked, and what went wrong on the way.** Our harm review (Mythos) found the
+open failure of `PrepareToInstall`; our other review held every text against the
+specification, character by character. The outside audit (Astra, two passes) then found what
+both had missed or passed as notes: the Restart Manager switch, the rollback, the running
+check's false absence, the ignored results, the mislabelled architecture; its second pass held
+the corrections right, and the one guard taken from it (a default of `.efd` that cannot be
+read is not replaced) was made by hand after it and compiled, not audited again. One of our
+reviewers
+compiled once without naming an output folder: the script's own is `bin/`, and the compiler
+deleted the last NSIS installer there, a build product that is not in the repository. One was
+rebuilt from the removed script with makensis for the takeover pass. Every compile by an agent
+now names its output folder, and the rule says why.

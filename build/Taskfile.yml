@@ -62,21 +62,39 @@ tasks:
       - wails3 generate bindings -f '{{.BUILD_FLAGS}}' -clean=true -ts -i
 
   generate:icons:
-    summary: Draws the application's icon from internal/brand into build/windows/icon.ico and build/appicon.png
-    # Both files are generated and ignored, never kept in the repository: a
-    # fresh clone makes them on its first build. tools/appicon writes the .ico
-    # itself, every size drawn for its own pixels, so `wails3 generate icons`
-    # (which scaled one 1024 px PNG down to each entry) is no longer used.
+    summary: Draws the application's icon from internal/brand into build/windows/icon.ico and build/appicon.png, and the installer's fourteen wizard pictures into build/windows/inno
+    # All of these files are generated and ignored, never kept in the
+    # repository: a fresh clone makes them on its first build. tools/appicon
+    # writes the .ico itself, every size drawn for its own pixels, so `wails3
+    # generate icons` (which scaled one 1024 px PNG down to each entry) is no
+    # longer used. -wizard writes wizard-small-<n>.png and
+    # wizard-large-<w>x<h>.png, the pictures of Inno Setup's modern wizard at
+    # 100 to 250 per cent (the installer on Inno Setup, ruled 2026-12-12).
     run: once
     sources:
       - internal/brand/*.go
       - exclude: internal/brand/*_test.go
       - tools/appicon/*.go
+      - exclude: tools/appicon/*_test.go
     generates:
       - build/appicon.png
       - build/windows/icon.ico
+      - build/windows/inno/wizard-small-58.png
+      - build/windows/inno/wizard-small-77.png
+      - build/windows/inno/wizard-small-97.png
+      - build/windows/inno/wizard-small-116.png
+      - build/windows/inno/wizard-small-124.png
+      - build/windows/inno/wizard-small-143.png
+      - build/windows/inno/wizard-small-159.png
+      - build/windows/inno/wizard-large-202x386.png
+      - build/windows/inno/wizard-large-269x515.png
+      - build/windows/inno/wizard-large-336x643.png
+      - build/windows/inno/wizard-large-403x772.png
+      - build/windows/inno/wizard-large-430x824.png
+      - build/windows/inno/wizard-large-498x953.png
+      - build/windows/inno/wizard-large-534x1022.png
     cmds:
-      - go run ./tools/appicon -ico build/windows/icon.ico -png build/appicon.png
+      - go run ./tools/appicon -ico build/windows/icon.ico -png build/appicon.png -wizard build/windows/inno
 
   dev:frontend:
     summary: Runs Vite in development mode
@@ -88,16 +106,18 @@ tasks:
 
   update:build-assets:
     summary: Regenerates the build assets from build/config.yml
-    # This is how `fileAssociations:` in config.yml reaches the wails.associateFiles
-    # macro in windows/nsis/wails_tools.nsh. Mind three side effects, all verified
+    # Nothing of the installer comes from here any more: windows/inno/enfold.iss
+    # is not a template, and the Associate procedure in its [Code] must match config.yml's
+    # `fileAssociations:` by hand. Mind three side effects, all verified
     # against wails3 beta.16/beta.20 (the templates are identical between them):
     #   * it extracts the WHOLE template tree, so it creates build/darwin,
-    #     build/ios and build/linux, which this Windows-only repo does not keep --
-    #     delete them again afterwards;
+    #     build/ios and build/linux, which this Windows-only repo does not keep,
+    #     and windows/nsis/wails_tools.nsh, which the Inno Setup installer
+    #     replaced -- delete them, and windows/nsis, again afterwards;
     #   * it overwrites windows/info.json, replacing FileDescription "Enfold" with
     #     config.yml's long `description`, and drops both that file's and
     #     wails.exe.manifest's trailing newline -- revert those two;
-    #   * windows/nsis/project.nsi is NOT a template and is never touched.
+    #   * windows/inno/enfold.iss is NOT a template and is never touched.
     dir: build
     cmds:
       - wails3 update build-assets -name "{{.APP_NAME}}" -binaryname "{{.APP_NAME}}" -config config.yml -dir .

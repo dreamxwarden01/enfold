@@ -8159,3 +8159,22 @@ outside audit for this one." The standing rule stands for the changes after it.
 `main_windows_test.go`; the whole suite, the race run and 2591 page tests pass. Nineteen
 files changed, three of them new; one generated line in the bindings, one sentence in the
 page's strings.
+
+## 2026-12-13 — Yesterday's words and scope stand; a test build for the stop page
+
+The owner, of what the two entries of 2026-12-12 left to them: "the wording and the scope both
+stay as they are now." So the sentence of `swept_place` stands as written, and the rule
+covers every place Enfold clears, not the profile alone. It is read as covering the
+installer's seventh stop text too, *Setup could not get ready:* with the error's own words,
+which was put to the owner beside them; if that was not meant, it is one line of the script.
+
+The stop that an error in `PrepareToInstall` ends in cannot be reached on demand, and it is
+one of the two passes added to the guest's sixteen. The script therefore carries a switch for
+a test build: compiled with `-dForcePrepareError`, the runtime step raises an error before it
+reads or runs anything. Without the define the compiled installer is the same bytes as
+before the switch existed (the same SHA-256 as the packaged one, checked). A test build is
+made by hand, into a folder of its own, under a name that says what it is
+(`enfold-amd64-installer-TEST-forced-error.exe`); the package task never defines the switch.
+Expected on the guest: the page *Enfold was not installed*, the text *Setup could not get
+ready:* with "A forced error, for the test of the stop page.", one *Close*, exit code 7, and
+nothing written.

@@ -259,6 +259,12 @@ var
   Rc: Integer;
 begin
   Result := '';
+#ifdef ForcePrepareError
+  { A test build only (ISCC -dForcePrepareError; never the shipped installer):
+    the error PrepareToInstall must turn into a stop, raised before anything
+    is read or run, so that the stop page can be seen on any machine. }
+  RaiseException('A forced error, for the test of the stop page.');
+#endif
   if RuntimePresent then
     Exit;
   ShowStep('Installing the WebView2 Runtime',

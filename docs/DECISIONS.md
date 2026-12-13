@@ -8178,3 +8178,42 @@ made by hand, into a folder of its own, under a name that says what it is
 Expected on the guest: the page *Enfold was not installed*, the text *Setup could not get
 ready:* with "A forced error, for the test of the stop page.", one *Close*, exit code 7, and
 nothing written.
+
+## 2026-12-13 — The installer on real machines: the first passes, and a verdict that went away
+
+What the owner ran, and what was read afterwards.
+
+- **The stop for an error while Setup gets ready** (the forced-error build), light mode: the
+  page as designed. *Enfold was not installed*, *Nothing was installed on this computer.*, the
+  error mark, *Setup could not get ready:* with the forced text, *Click Close to leave
+  Setup.*, one *Close*, the mark at the top right.
+- **Over the NSIS install, on the owner's own machine** (the sixteenth pass, done first). Read
+  afterwards: the uninstall entry is Inno's alone (0.1.0, `unins000.exe`); NSIS's entry and
+  its `uninstall.exe` are gone; the folder holds the packaged executable, the icon and Inno's
+  two files; `.efd` names `Enfold.efd` with the NSIS install's backup value kept (empty); the
+  class's command and icon name the folder; the shortcut names the installed executable.
+  Kaspersky there did not react, at the install or on a scan.
+- **On a Windows 11 machine with Defender alone**, downloaded from the owner's site:
+  SmartScreen's unknown-publisher box, *Run anyway*, installed and ran.
+- **On the guest (Windows 10 LTSC 2021; Defender with cloud protection and sample submission
+  on) the download was deleted as `Trojan:Win32/Wacatac.B!ml`**, and a plain copy of the same
+  file was refused afterwards. It was a verdict on that one file at its first sight anywhere,
+  not on the kind of file. The forced-error build, the same package but for a few bytes,
+  fetched the same way, passed on both machines. The guest's Defender is the newer of the two
+  (platform 4.18.26110.10 against 4.18.26100.4). The second machine fetched the very file
+  minutes later and met no verdict. And once the guest's dynamic signatures were removed
+  (`MpCmdRun -RemoveDefinitions -DynamicSignatures`) the same file passed there too. So the
+  cloud judged a never-seen unsigned download, took the sample, and no longer blocked it
+  minutes later; the guest had kept its copy of the first answer. Nothing in the package was
+  changed for it.
+
+**What it means for a release.** An unsigned build that nobody has fetched before can meet
+this once, on the first machine that fetches it. A step for the release path, proposed and
+not yet ruled: fetch each published file once on a machine with Defender's cloud protection
+on, and give out the link after it passes. Signing stays out for 1.0 (2026-09-13). Fifteen
+variant packages were compiled to look for a trigger inside the package and were not needed;
+they are not in the repository.
+
+Still owed on the guest: the runtime absent (the question, the one prompt, the three stops),
+the uninstaller, dark mode and scaling, the running check with and without the closing
+switches, and the old NSIS install that stands there.

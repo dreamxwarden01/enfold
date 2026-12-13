@@ -8217,3 +8217,43 @@ they are not in the repository.
 Still owed on the guest: the runtime absent (the question, the one prompt, the three stops),
 the uninstaller, dark mode and scaling, the running check with and without the closing
 switches, and the old NSIS install that stands there.
+
+## 2026-12-13 — A desktop shortcut, when asked for; and the rest of the guest's passes
+
+**More of the guest.** Over the installation the September NSIS installer had left there: one
+Enfold in *Apps and features*, the archive on the desktop under the new icon. The vault that
+installation had made reads *Personal vault could not be opened* under today's build: nothing
+is frozen before 1.0 and the version stays 1, so a vault of September's layout is not one
+today's build reads; the installer does not touch the data folder. Then, from the snapshot
+without the runtime: the page *Installing the WebView2 Runtime*, the question, *Yes*, one
+permission prompt and Microsoft's, the install, the application at its first vault. The owner:
+"the UAC prompt appeared once and it was Microsoft's; the other behaviours were as expected."
+
+**The ruling.** The owner, of that fresh install: "it seems no desktop shortcut was made this
+time, and it did not ask at the start; that may be a point to improve." None was made by
+design (*no desktop shortcut: Enfold lives in the tray*, 2026-09-21, decision 2), and the
+NSIS installer made none either. Asked whether to add the page of the installer they had
+shown, with one box: **add it, unticked by default.** Decision 2 is amended, and so is
+2026-12-12's "no tasks page, because the record leaves nothing optional".
+
+**What changed.** Inno's *Select Additional Tasks* page now comes first, with one box, *Create
+a desktop shortcut*, in Inno's own words, unticked. Ticked, a shortcut is made on the user's
+own desktop, the *Install Enfold* page lists it, and the uninstaller removes it through its
+log. An upgrade shows the box as it was left; unticking it then leaves a shortcut already
+made where it is, until the uninstall. `/TASKS=` and `/MERGETASKS=` can name the task in a
+silent install, which is still not offered. The message boxes of Setup carry the installer's
+name, *Enfold Setup*, where the owner's screenshot of the runtime question showed *Setup*
+(the NSIS boxes had the name); the uninstaller's early error boxes say *Enfold Uninstall*, as
+its later ones already did. Nothing else of the script moved: the checks, the stops, the
+association, the takeover and the test switch are as they were.
+
+Compiled, reviewed (Mythos, against Inno's source: the delta is these lines and no more;
+`PrepareToInstall` still runs once; the stop page still hides *Back*), packaged, never run.
+For the next pass on a machine: the new page in light and dark, the shortcut made and
+removed, the remembered box on an upgrade, the boxes' captions.
+
+**Asked the same day, being designed:** the runtime step itself. The owner: when the user
+declines the prompt or the install, "the message that comes back looks very crude, and it
+lacks an explanation and an option for the user to launch the install again; since we moved
+to the new installer it should have a UI and wording that are friendly and easy to
+understand."

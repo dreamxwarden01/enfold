@@ -6339,14 +6339,17 @@ no UAC prompt (decision 1). An unsigned
 binary behind a UAC prompt is the worst first impression an unsigned binary can make; the vault
 is per user already (§2.1); and DESIGN §2 accepts the same-user attacker, so the write
 protection of Program Files buys nothing the design counts on. A machine-wide install is not
-offered in 1.0. The installer's pages are *Install Enfold* (what is installed and where), the
+offered in 1.0. The installer's pages are, in order, Inno's *Select Additional Tasks* (one box,
+*Create a desktop shortcut*, unticked), *Install Enfold* (what is installed and where), the
 progress, and Finish with *Run Enfold* — no
 directory page, since there is one place and the one path the product lets a user choose is
 the vault's, inside the application, and no licence page (decision 2). It writes `enfold.exe`,
 `icon.ico`, Inno's uninstaller (normally `unins000.exe`) with its log, and a Start-menu
-shortcut; no desktop
-shortcut — Enfold lives in the tray, and a
-shortcut is a right-click away for whoever wants one (decision 2). The uninstall entry (HKCU,
+shortcut; a desktop shortcut, on the user's own desktop, only when its box is ticked — unticked
+by default (ruled 2026-12-13, amending decision 2's "no desktop shortcut" after the owner's
+clean-machine test looked for one); an upgrade preselects the box as the last install left it
+(Inno's `UsePreviousTasks`), and a silent install, still not offered, could name the task,
+`desktopicon`, with `/TASKS=` or `/MERGETASKS=`. The uninstall entry (HKCU,
 `com.dreamxwarden01.enfold_is1`) carries the `ProductVersion` of `enfold.exe`, which the build
 takes from `build/windows/info.json`, and `common:update:build-assets` rewrites that file from
 `info.version` in `build/config.yml`, which is the release's.
@@ -6420,7 +6423,9 @@ would change nothing. The uninstaller does the same
 before it removes anything.
 
 **Upgrade** is the installer run again: the files replaced in place, the shortcut and the
-association rewritten, the uninstall entry's version updated, and nothing under the data folder
+association rewritten (the desktop shortcut too while its box stays ticked; unticked, one made
+before is left until the uninstall), the uninstall entry's version updated, and nothing under
+the data folder
 touched. A downgrade is the same run — nothing in the program folder is versioned data — except
 that a vault or an archive written by a newer format refuses to open under the older program,
 which is FORMAT.md's rule (§10), not the installer's.
@@ -6479,7 +6484,8 @@ showing before it opens another, and takes down the previous request's dialog wh
 a new one; the envelope is read from a handle that has passed §3's opened-source check, so a
 hard link to the vault answers `archive.source_is_vault`.
 
-**Uninstall** removes the program folder, the shortcut, the association, the uninstall entry
+**Uninstall** removes the program folder, the shortcut (and the desktop one, when one was made:
+Setup logged it), the association, the uninstall entry
 and the WebView2 profile at `%LOCALAPPDATA%\Enfold\WebView2` — recreatable, and meant to hold
 nothing decrypted: every response is `no-store`, the profile is swept at start and removed at
 exit, and inspecting it after a preview is a release gate (§4) — and **nothing else under

@@ -51,7 +51,13 @@ VersionInfoDescription=Enfold Installer
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
+; The caption of every message box Setup shows with no caption of its own (the
+; script's MsgBox, Inno's own errors, the loader's); the window keeps SetupWindowTitle.
+SetupAppTitle=Enfold Setup
 SetupWindowTitle=Enfold Setup
+; The uninstaller's boxes before it has read its log; afterwards they read
+; UninstallAppFullTitle, "%1 Uninstall", which is Enfold Uninstall already.
+UninstallAppTitle=Enfold Uninstall
 WizardReady=Install Enfold
 ReadyLabel1=Setup installs Enfold {#AppVersion} for your Windows account only.
 ReadyLabel2a=Click Install to continue. A vault and settings you already have are not changed.
@@ -81,8 +87,14 @@ Source: "MicrosoftEdgeWebview2Setup.exe"; Flags: dontcopy notimestamp
 Source: "{#ExeSource}"; DestDir: "{app}"; DestName: "enfold.exe"; Flags: ignoreversion notimestamp
 Source: "..\icon.ico"; DestDir: "{app}"; Flags: ignoreversion notimestamp
 
+; One box on Inno's Select Additional Tasks page, unticked (ruled 2026-12-13). An
+; upgrade preselects the last choice (UsePreviousTasks, Inno's default).
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
 [Icons]
 Name: "{userprograms}\Enfold"; Filename: "{app}\enfold.exe"
+Name: "{userdesktop}\Enfold"; Filename: "{app}\enfold.exe"; Tasks: desktopicon
 
 ; No [Registry]: the class Enfold.efd and .efd both belong to [Code] (Associate,
 ; Unassociate; S18, S22). A [Registry] entry would be undone by a rollback, and a
@@ -353,10 +365,13 @@ end;
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
   MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
 begin
+  { MemoTasksInfo is left out: the desktop shortcut is named here, in this list. }
   Result := MemoDirInfo + NewLine + NewLine +
             'Also set up:' + NewLine +
-            Space + 'A Start menu shortcut' + NewLine +
-            Space + '.efd archives open with Enfold';
+            Space + 'A Start menu shortcut' + NewLine;
+  if WizardIsTaskSelected('desktopicon') then
+    Result := Result + Space + 'A desktop shortcut' + NewLine;
+  Result := Result + Space + '.efd archives open with Enfold';
   if RuntimeMissing then
     Result := Result + NewLine + NewLine +
               'Installed first:' + NewLine +

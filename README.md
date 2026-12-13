@@ -21,7 +21,8 @@ it: two clicks, once per release.
 
 The installer is per user and asks for no administrator rights: Enfold's installer shows no UAC
 prompt, though Microsoft's WebView2 installer may, once, on a machine without the runtime. It
-writes `%LOCALAPPDATA%\Programs\Enfold`, a Start-menu shortcut and the `.efd` file association, and
+writes `%LOCALAPPDATA%\Programs\Enfold`, a Start-menu shortcut (and a desktop one if you tick
+its box) and the `.efd` file association, and
 it installs Microsoft's Edge WebView2 runtime if the machine does not already have it. There is no
 directory page: the one path Enfold lets you choose is the vault's, and you choose it inside the
 application. Running the installer again upgrades in place. If Enfold is running it says so and

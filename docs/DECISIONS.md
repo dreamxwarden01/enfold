@@ -8257,3 +8257,59 @@ declines the prompt or the install, "the message that comes back looks very crud
 lacks an explanation and an option for the user to launch the install again; since we moved
 to the new installer it should have a UI and wording that are friendly and easy to
 understand."
+
+## 2026-12-13 — The runtime step asks, explains, and gives a second chance
+
+The owner, after the guest's passes: when the user declines the permission prompt or the
+install, "the message that comes back looks very crude, and it lacks an explanation and an
+option for the user to launch the install again; since we moved to the new installer it
+should have a UI and wording that are friendly and easy to understand." The step had come
+over from NSIS as it was: a system box with *Yes* and *No*, and after any no an immediate
+*Enfold was not installed*, to be closed and begun again. `research/installer-runtime-flow.md`
+is the specification: what Inno Setup 7.1.1 gives, two designs (dialogs; a page of the
+wizard's own), a judge. The dialogs were taken: a page would have put the consent on a wizard
+button that Enter presses.
+
+**The rulings.** Shown the three states (the question, the dialog after a decline, the last
+page) and asked the tone: the shorter; then, "the third needs no change, it is just right;
+the first two can be shorter", and of the shortened words, "the wording is fine". The stop
+page keeps *Back* for the runtime's stops, which amends "one *Close*" of 2026-09-30; the
+other stops keep their one *Close*. Microsoft's address is the page it names for end users.
+
+**What it is now.** Still inside `PrepareToInstall`, with the runtime found absent:
+
+- A dialog, *Enfold needs the WebView2 Runtime*: one paragraph on what it is and why Windows
+  will ask, and two named choices, *Install it* (with Windows' shield) and *Do not install
+  it*, each with a line under it saying what follows.
+- After a try that did not install it, a second dialog, *The WebView2 Runtime is not
+  installed yet*, in the words of what happened: the prompt declined; Microsoft's installer
+  ran and the runtime is still missing, with a hint and its code; Windows could not start it.
+  Three choices: *Try again*, *Open Microsoft's download page*, *Stop Setup*.
+- *Enfold was not installed* only when the user chose to stop, with the reason, a link to
+  Microsoft's page, and *Back*: *Install* can be clicked again without starting over.
+
+**What stays true, and was the first thing reviewed.** Setup is never elevated. Microsoft's
+bootstrapper is started with `runas` at one place, reached only after the runtime was read
+absent right before and the user chose *Install it* or *Try again* in a dialog of that very
+try. Both dialogs are ones no switch answers. Every error in the step is a stop; a stop
+writes nothing; the running check is still last; with Edge's machine-level updater the user
+meets one question and one prompt. Opening Microsoft's page starts the user's browser and
+elevates nothing.
+
+**Where the script departs from the specification.** One place: its pseudo-code wrapped the
+dialogs' labels onto lines that begin with `[`, and the compiler reads any such line as a
+section tag; the bracket ends the line before. After the reviews, by hand: the bootstrapper
+is unpacked again before a try if it is gone, since security software can remove it between
+tries and every *Try again* would then only say that Windows could not start it.
+
+**Never run.** Compiled (no warning, no hint), reviewed twice by us against Inno's source
+(the harm review found nothing above a note; every ruled word is in the script, checked by
+a script), packaged. The specification's section 6 lists sixteen passes for the guest's
+snapshot without the runtime; this machine has the runtime and cannot show the step. What
+those passes settle: the Windows error of a declined prompt (1223 expected); Microsoft's
+exit codes for a cancel, no network and a policy block, which Microsoft does not document
+(the hints follow the numbering of the updater it is built on; a wrong guess shows the
+general hint); which choice has the focus and how the dialogs and the link look in dark
+mode; *Back* then *Install* as a clean second pass; a silent run waiting at each dialog.
+Left: Setup started with *Run as administrator* also starts the browser elevated, as it
+already started Enfold so; Enter takes the first choice, as it took *Yes* before.

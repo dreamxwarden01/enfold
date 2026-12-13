@@ -20,7 +20,8 @@ then names the file and says *Unknown publisher*), then **Run anyway**. That is 
 it: two clicks, once per release.
 
 The installer is per user and asks for no administrator rights: Enfold's installer shows no UAC
-prompt, though Microsoft's WebView2 installer may, once, on a machine without the runtime. It
+prompt, though Microsoft's WebView2 installer may on a machine without the runtime: once, after
+Setup asks you, and once more for each *Try again* you choose. It
 writes `%LOCALAPPDATA%\Programs\Enfold`, a Start-menu shortcut (and a desktop one if you tick
 its box) and the `.efd` file association, and
 it installs Microsoft's Edge WebView2 runtime if the machine does not already have it. There is no

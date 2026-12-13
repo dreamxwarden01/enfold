@@ -6358,8 +6358,8 @@ takes from `build/windows/info.json`, and `common:update:build-assets` rewrites 
 the user's, a version of `0.0.0.0` counting as absent — and Microsoft's bootstrapper is run when it is absent, online only, as SCOPE says — **with its
 own window**, not silently: the first VM test watched tens of seconds of an installer that
 showed nothing while the runtime downloaded, so the bootstrapper's own window, with its
-progress bar and its *Cancel*, is what the user sees (a cancel there is a failed run, and ends
-as one), and the wizard's page says that the window is Microsoft's — first as the user (a
+progress bar and its *Cancel*, is what the user sees (a cancel there is a failed run, and is
+treated as one), and the wizard's page says that the window is Microsoft's — first as the user (a
 per-user runtime, no prompt), its exit code written into Setup's log, **unless Microsoft Edge's
 machine-level updater is on the computer**
 (its `path` under `HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate`): then the run as the user
@@ -6369,24 +6369,30 @@ question, then the prompt again — so the user meets one question and one promp
 the runtime is still absent after a run as the user, once more **elevated** — the first clean-machine test (2026-09-30)
 found the per-user run failing on a machine that has Microsoft Edge, because Edge's machine-
 level updater takes over a per-user install and needs the machine's rights (Microsoft's
-distribution notes say so) — but only after asking (the user's ruling, 2026-09-30): "Enfold needs the Microsoft Edge
-WebView2 Runtime. Install it now? Windows will ask for permission — it is Microsoft's
-installer." with a message box's *Yes* and *No* (its buttons cannot be renamed, and the question reads as
-one); the elevated run is the one UAC prompt the install can show, and it is Microsoft's signed
-bootstrapper's, not Enfold's. *No*, or a runtime still absent after the elevated run (declined, or an installer that failed — its exit code shown),
-ends on **Inno's Preparing page, rewritten** — no progress bar, no details list, since a
+distribution notes say so) — but only after asking (the user's ruling, 2026-09-30; its shape
+and words ruled on 2026-12-13): a task dialog, *Enfold needs the WebView2 Runtime*, that says
+what the runtime is and why Windows will ask, with two choices named by what they do,
+*Install it*, which carries Windows' shield, and *Do not install it*; each elevated run shows
+one UAC prompt, Microsoft's signed bootstrapper's, not Enfold's: one in an install that goes
+well, and one more for each *Try again* the user chooses. A declined prompt, an installer that
+ran and failed, or one that Windows could not start brings a second task dialog, *The WebView2
+Runtime is not installed yet*: what happened, in plain words, and three choices, *Try again*
+(Setup looks for the runtime first, then runs Microsoft's installer elevated once more), *Open
+Microsoft's download page* (the browser, as the user) and *Stop Setup*. *Do not install it* or
+*Stop Setup* ends on **Inno's Preparing page, rewritten** — no progress bar, no details list,
+since a
 progress page left standing reads as a hang (the user's second test, 2026-09-30) — titled
 *Enfold was not installed*: the text says that nothing was installed — which is true of
 Enfold, the check running before any file, key or shortcut of Enfold's is written — and why,
-in the words of what
-happened: the permission declined in Windows' prompt (the elevated run never started —
-there is no exit code then), or an account that cannot grant it (Windows asks such an account
-for an administrator's credentials; without them the same page says that the runtime is
-machine-wide, that an administrator installs it once from Microsoft's address, and that any
-account can install Enfold after that), or Microsoft's installer ran and failed (its exit code
-shown, in hexadecimal as Microsoft documents them: the elevated run's, or, when that one has
-none, the as-user run's); Microsoft's download address in every case, no *Run Enfold* box, and
-the one button says *Close*. The script's `PrepareToInstall` returns the reason before Setup's
+in the words of the last thing that happened: the user's own no; the permission not given (an
+account that cannot give it is told that an administrator of the PC installs the runtime once,
+and that any account can install Enfold after that); Microsoft's installer ran and failed (a
+hint where its exit code is known, the code shown in hexadecimal: the elevated run's, or, when
+that one has none, the as-user run's); or Windows could not start it (Windows' own error).
+Microsoft's page for end users is a link on the page in every case; no *Run Enfold* box; *Back*
+leads to *Install Enfold*, where Install runs the checks again, and *Close* leaves. The stops
+that are not about the runtime keep one *Close*.
+The script's `PrepareToInstall` returns the reason before Setup's
 first step, so nothing of Enfold's has been written (Microsoft's installer may by then have
 installed the runtime; and Setup's own switch `/LOG=` writes the file it is given before any
 check, as `/SAVEINF=` does once the checks have passed — Inno's, and no directive turns them
@@ -6404,7 +6410,8 @@ class `Enfold.efd` and `.efd` are written only after the last step that can fail
 never leaves `.efd` pointing at nothing. The uninstaller ends the same way when it cannot proceed
 (Enfold running and *Cancel* chosen; a folder it cannot write): a message box saying *Enfold was
 not removed*, the reason, and that nothing was removed. A silent install (`/SILENT`,
-`/VERYSILENT`) is not offered in 1.0. Windows 11 ships the runtime; a
+`/VERYSILENT`) is not offered in 1.0. Run all the same, both dialogs wait for a person: no
+switch answers them. Windows 11 ships the runtime; a
 Windows 10 machine may not, and the clean-machine test below is that path.
 
 **A running Enfold.** The installer never kills the process: an operation may be running — a

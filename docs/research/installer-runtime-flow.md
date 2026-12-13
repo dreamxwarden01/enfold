@@ -4,12 +4,35 @@
 step as it stood: the message after a decline "looks very crude, and it lacks an explanation
 and an option for the user to launch the install again". The three questions of section 9:
 
-1. **The tone: shorter everywhere.** Where two tones are set out, the shorter binds. For the
-   question dialog and for the *Install Enfold* page's list that is the wording of section
-   3.3 ("Q, shorter"; the list as today), not the fuller one of 3.2; for the what-happened
-   dialog, its choices and the stop page it is the wording of 3.2, and 3.3's fuller
-   variants of those are not used. The text mocks of 3.4 show the fuller question: the
-   ruled words replace it there.
+1. **The tone.** Asked which tone, the owner chose the shorter, and then said of the three
+   states they had been shown (the question, the dialog after a decline, the last page):
+   "the third needs no change, it is just right; the first two can be shorter." So the
+   stop page keeps the words of 3.2, and the two dialogs take the words below, which
+   replace those of 3.2, 3.3 and the mocks of 3.4 wherever they differ. The *Install Enfold*
+   page's list stays as today (3.3). Hints, codes and Windows' own error text are as in 3.2.
+
+   The question. Instruction: `Enfold needs the WebView2 Runtime`. Text: `Microsoft's
+   WebView2 Runtime draws Enfold's window, and this PC does not have it. Microsoft's
+   installer adds it for the whole PC, so Windows asks for permission.` After the run as the
+   user, between the two sentences: `A try for your account alone did not work.` Choices:
+   `Install it` (the shield; note `Windows asks for permission next.`) and `Do not install
+   it` (note `Setup stops. Nothing is installed.`).
+
+   After a try that did not install it. Instruction: `The WebView2 Runtime is not installed
+   yet`, and from the second time `The WebView2 Runtime is still not installed`. Text, by
+   what happened: the prompt declined, `Windows did not get permission, so Microsoft's
+   installer did not run. On a standard account, Windows asks for an administrator's
+   password.`; a run that left it missing, `Microsoft's installer ran, but the runtime is
+   still missing. {hint}` and, with a code, `It reported code {code}.` (`It reported code
+   {code} when it ran for your account alone.` when only that run has one); Windows could
+   not start it, `Windows could not start Microsoft's installer (Windows error {n}):`,
+   Windows' own text, then `This PC's settings or its security software may block it.`;
+   after the page was opened, `Microsoft's page is open in your browser. Install the
+   runtime there, then choose Try again.`; the browser did not open, `The browser did not
+   open. Microsoft's page is at:`, the address, then `Install the runtime from there, then
+   choose Try again.` Choices: `Try again` (the shield; note `Windows asks for permission
+   again.`), `Open Microsoft's download page` (note `Install the runtime there, then choose
+   Try again.`), `Stop Setup` (note `Nothing of Enfold's has been installed.`).
 2. **The stop page keeps *Back* for the runtime's stops**, as recommended; the other stops
    keep their one *Close*. This amends "one *Close*" of 2026-09-30.
 3. **Microsoft's address is the end-user page**,

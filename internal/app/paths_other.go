@@ -25,3 +25,14 @@ func finalPath(f *os.File) (string, bool) { return "", false }
 // canonicalPath has no reparse points to resolve that filepath.EvalSymlinks
 // does not already resolve, so the caller falls back on that.
 func canonicalPath(p string) (string, bool) { return "", false }
+
+// streamOwner is p: a colon is an ordinary character in a name here, and
+// no file carries a second stream a path could name (swept.go).
+func streamOwner(p string) string { return p }
+
+// ntSpelling is p: \??\ is an ordinary name here, not a door into another
+// namespace (swept.go).
+func ntSpelling(p string) string { return p }
+
+// verbatim is false: no prefix turns the parsing of a path off here.
+func verbatim(p string) bool { return false }

@@ -8070,3 +8070,92 @@ compiled once without naming an output folder: the script's own is `bin/`, and t
 deleted the last NSIS installer there, a build product that is not in the repository. One was
 rebuilt from the removed script with makensis for the takeover pass. Every compile by an agent
 now names its output folder, and the rule says why.
+
+## 2026-12-12 — Nothing kept goes where Enfold clears: one predicate, asked before the lock
+
+The outside audit of the installer said of the vault: "The application accepts a chosen vault
+path. Its reserved-name check does not exclude the WebView2 directory." Enfold empties that
+folder at every start and at exit, and the uninstaller removes it whole; a vault made in it
+was removed when that same run exited. The owner: "do that task too", once the installer was
+committed, and "just open a workflow". `research/swept-folders.md` is the specification: a
+map of what Enfold clears and of every path of the user's that reaches something it keeps,
+one design, a judge. Its three questions went ahead on their defaults, as the owner asked the
+task to go straight on, and are theirs to amend: the sentence below as written; the rule in
+its full scope; an archive kept elsewhere in the data folder left as it is.
+
+**The rule.** Nothing the user keeps through Enfold — a vault, a vault backup, an archive —
+is created at, selected at or moved to a place Enfold clears by itself: the WebView2 profile
+(this run's, and the installed application's, which `ENFOLD_DATA_DIR` does not move), the
+drag staging root, `settings.json` and its `.tmp`, the log's two files. The map found the
+last four: a vault created at `settings.json` was written over by the settings in the same
+call. The shell names its own places to the core (`Deps.Swept`); the core adds the ones it
+clears. What is only read stays readable there: importing a file out of such a place is the
+way out of it. What can be recreated (an extraction, a drag, the recovery key's text) is not
+covered, nor is `%TEMP%` at large.
+
+**The predicate.** `sweptPlace` (`internal/app/swept.go`) reads the disk, so it is asked
+before the first hold of the state mutex at nine calls (creating and selecting a vault,
+exporting a backup, the five acts that write one, creating an archive) and between holds in
+`Locate`, which `OpenPath`'s move of the last path goes through. It judges the path part by
+part up to its volume, each part three ways: by its resolved spelling, by the name the file
+system reached it by, and by file identity against each swept place. The answer is one new
+code, `swept_place`: "Enfold clears out that place by itself, so a file kept there would be
+lost. Choose somewhere else." No page code changed.
+
+**A backup anywhere in the data folder is refused**, which the contract has said since
+2026-09-07 and the code did not keep: it refused the folder itself and let a subfolder
+through.
+
+**No barrier in the shell, and nothing to rescue.** The sweep is not taught to spare a vault:
+by the time a start sweeps, a vault made there in an earlier run is already gone, and a rule
+in two places is two rules.
+
+**Where the predicate departs from the specification.** The specification compared spellings
+and identities after `filepath.Abs`. Our reviews walked around that four times, each with a
+file really written into the profile, and each is closed:
+
+- the NT prefix (`\??\D:\...`), which `filepath.Abs` does not know and Windows opens;
+- a drive's name further along a device path (`\\?\Global\D:\...`,
+  `\\?\GLOBALROOT\??\D:\...`), which the specification's cut of stream names took for a
+  stream: its sentence "no element of a Windows path holds a colon otherwise" is wrong;
+- the volume's other local names (`\\?\Volume{...}\`, `\\?\GLOBALROOT\Device\...`) with a
+  junction inside, or naming a swept file that is not there: each part is now also judged by
+  the name the file system reached it by;
+- a junction whose own name ends in a dot, under `\\?\`: `filepath.Abs` trims the dot and
+  Windows opens the name as written, so a verbatim path is walked both ways.
+
+A link whose target is not there is judged by its own text. That is strictness beyond need
+(Go's exclusive create does not follow a link) and it stays, since it does not rest on the
+create's flags staying as they are.
+
+**Left, said plainly.** The time of the check: a folder turned into a junction into a swept
+place between the check and the write is not seen. A share's spelling of this disk that
+passes a junction into a folder inside a swept place, or names one of the four files while
+it is not there. Symbolic links are checked by reading only: this machine holds no privilege
+to make one, and their two tests skip here (junctions run the same code and are tested).
+`resolveLinks` itself puts a `\\?\` path through `filepath.Abs`, so the older refusal of the
+data folder by name does not see it through a junction named with a trailing dot: a change
+of its own. An archive created or located elsewhere in the data folder is accepted, while
+`OpenPath` refuses it: it opens from the list and not by a double-click, and nothing is lost.
+The data folder's refusal of a backup answers `params`, not a code of its own. A long tail
+that is not there, beneath a loop of junctions made on purpose, takes seconds; no lock is
+held meanwhile. Not tried: a `subst` drive, a file system that gives every file one identity
+(a guard drops such an identity), and what the Save dialog can and cannot return.
+
+**How it was checked, and what was not.** The builder ran the tests against the code before
+each fix: every row the specification predicted held. One test settled two things reading
+could not: Go's `os.SameFile` does match through the loopback share and through the volume's
+GUID name, on this machine. Our security review (Mythos) and the mutation review each walked
+around the predicate with the NT spellings above; the re-review found the dotted junction;
+the confirmation ran the old predicate against the new over 19,545 spellings (none refused
+before and allowed now) and 7,668 legitimate ones (none refused). Two corrections from the
+confirmation were made by hand afterwards and checked by a mutant each. **There was no
+outside audit of this change.** The request was refused twice by the provider's filter as a
+possible cybersecurity risk, once as written and once reworded as a correctness review; the
+code is full of unusual Windows path forms, which is the likely cause. The owner: "skip the
+outside audit for this one." The standing rule stands for the changes after it.
+
+**Gates.** `internal/app/swept_test.go` and `swept_windows_test.go`, with the shell's tests in
+`main_windows_test.go`; the whole suite, the race run and 2591 page tests pass. Nineteen
+files changed, three of them new; one generated line in the bindings, one sentence in the
+page's strings.

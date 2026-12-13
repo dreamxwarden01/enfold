@@ -602,6 +602,9 @@ func (c *Core) OpenVaultFile(path, displayName string) *Error {
 	if reservedName(path) {
 		return coded(CodeParams)
 	}
+	if c.sweptPlace(path) { // on the disk: before the first hold (R4)
+		return coded(CodeSweptPlace)
+	}
 	gate := func() *Error { return c.openRefusalLocked(path) }
 	c.mu.Lock()
 	e := gate()

@@ -927,6 +927,8 @@ Correct in this document, and easy to lose during implementation.
     `EnabledFeatures`, `DisabledFeatures` and `AdditionalBrowserArgs`), and Chromium flags are
     unsupported in production per Microsoft. The profile lives in a directory the app owns
     (`%LOCALAPPDATA%\Enfold\WebView2`), swept at startup and deleted best-effort at exit;
+    the core keeps nothing of the user's inside it (`APP.md` §3, `swept_place`, ruled
+    2026-12-12);
     nothing clears it at lock. Inspecting that directory after a preview is a release gate,
     re-run whenever the pinned beta moves — and due again since the move to beta.20, which no
     inspection on record has covered.

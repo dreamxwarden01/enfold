@@ -81,6 +81,13 @@ type Deps struct {
 	// Tests inject a temporary directory: the scavenge deletes folders
 	// under it.
 	DragRoot string
+	// Swept are the places the shell clears by itself: the WebView2 profile
+	// it empties at every start and at exit, the installed application's own
+	// profile, and the log's two files (main_windows.go, sweptByShell).
+	// Nothing of the user's that Enfold keeps may be put in one, or in the
+	// core's own (swept.go). Empty is DataDir\WebView2, where the shell puts
+	// the profile; tests name a temporary directory.
+	Swept []string
 }
 
 // Core is the application state. One per process. Every method is safe

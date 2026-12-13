@@ -817,6 +817,11 @@ describe("copy table", () => {
       expect(unknownCodeParts(codeText(code)), code).toBeNull();
     }
   });
+  // Nothing kept goes where Enfold clears, ruled 2026-12-12: the one thing a
+  // user sees of that rule, word for word.
+  it("says why a place Enfold clears is refused", () => {
+    expect(codeText(Code.CodeSweptPlace)).toBe("Enfold clears out that place by itself, so a file kept there would be lost. Choose somewhere else.");
+  });
   it("names an unknown code rather than inventing, and says where the log is", () => {
     expect(codeText("something.new")).toBe("Something went wrong (something.new). The log in the data folder has the details.");
   });

@@ -99,6 +99,9 @@ func (c *Core) SetEntangled(on, rekey bool, backupPath string, withRecoveryKey b
 	if !on && (rekey || backupPath != "") {
 		return coded(CodeParams)
 	}
+	if c.sweptPlace(backupPath) { // "" is no backup and is never swept
+		return coded(CodeSweptPlace)
+	}
 	c.mu.Lock()
 	unlocked, can := c.vault.state == StateUnlocked, c.vault.canEnable
 	frozen := c.vault.tampered != nil
@@ -157,6 +160,9 @@ func (c *Core) SetEntangled(on, rekey bool, backupPath string, withRecoveryKey b
 // backupPath, when not empty, is a backup written after both (ruled
 // 2026-10-27); withRecoveryKey proves with a recovery key.
 func (c *Core) ChangeEntangledPassword(rekey bool, backupPath string, withRecoveryKey bool) *Error {
+	if c.sweptPlace(backupPath) { // "" is no backup and is never swept
+		return coded(CodeSweptPlace)
+	}
 	c.mu.Lock()
 	on, unlocked := c.vault.entangled, c.vault.state == StateUnlocked
 	frozen := c.vault.tampered != nil
@@ -1849,6 +1855,9 @@ func (c *Core) RemoveSlot(recipientID string, rekey bool, backupPath string, wit
 	if !ok {
 		return coded(CodeParams)
 	}
+	if c.sweptPlace(backupPath) { // "" is no backup and is never swept
+		return coded(CodeSweptPlace)
+	}
 	o := actOpts{rekey: rekey, recoveryProof: withRecoveryKey}
 	c.mu.Lock()
 	var e *Error
@@ -2019,6 +2028,9 @@ func (c *Core) renameAct(rid [16]byte, label, name string, pub []byte) func(cer 
 // retirement, at the new key (ruled 2026-10-27); withRecoveryKey proves with
 // a recovery key.
 func (c *Core) RotateNow(backupPath string, withRecoveryKey bool) *Error {
+	if c.sweptPlace(backupPath) { // "" is no backup and is never swept
+		return coded(CodeSweptPlace)
+	}
 	c.mu.Lock()
 	var e *Error
 	if c.vault.state == StateUnlocked && c.vault.tampered != nil {
@@ -2367,9 +2379,12 @@ func recoveryHex(slots []keystore.SlotInfo) []string {
 }
 
 // backupPlaceOK is where a backup may be written: not under a staging name,
-// and not into the data folder, which is Enfold's to sweep.
+// and nowhere in the data folder, which is Enfold's own. A place Enfold
+// clears is refused before this, with its own code (swept.go). Textual, as
+// SaveRecoveryKey compares the same folder: it reads no disk, so it stays
+// sound under the hold backupRefusalLocked calls it in.
 func (c *Core) backupPlaceOK(path string) bool {
-	return !reservedName(path) && !samePath(filepath.Dir(path), c.deps.DataDir)
+	return !reservedName(path) && !insideDir(c.deps.DataDir, path)
 }
 
 // backupRefusalLocked is what every act with a backup refuses before its
@@ -2471,6 +2486,9 @@ func (c *Core) backUpAfter(cer *ceremony, unl *keystore.Unlocked, path string) {
 // still owes a retirement would carry what the owed change withdrew.
 // withRecoveryKey proves with a recovery key.
 func (c *Core) ExportBackup(path string, withRecoveryKey bool) *Error {
+	if c.sweptPlace(path) { // on the disk: before the first hold (R4)
+		return coded(CodeSweptPlace)
+	}
 	if !c.backupPlaceOK(path) {
 		return coded(CodeParams)
 	}
@@ -2530,6 +2548,9 @@ func (c *Core) recordExport(gen uint64, recovery []string) {
 // protector that shows each new key again is still required, and replaceWith
 // decides it again from the handle, with the freeze, before any key is drawn.
 func (c *Core) ReplaceRecoveryKeys(backupPath string, withRecoveryKey bool) *Error {
+	if c.sweptPlace(backupPath) { // "" is no backup and is never swept
+		return coded(CodeSweptPlace)
+	}
 	c.mu.Lock()
 	var e *Error
 	if c.vault.state == StateUnlocked {
@@ -2823,6 +2844,9 @@ func (c *Core) CreateVault(path, displayName string, first EnrollOptions, replac
 	}
 	if reservedName(path) || first.Kind != EnrollToken && first.Kind != EnrollPassword || keystore.CheckLabel(first.Label) != nil {
 		return coded(CodeParams)
+	}
+	if c.sweptPlace(path) { // on the disk: before the first hold (R4)
+		return coded(CodeSweptPlace)
 	}
 	if first.Kind == EnrollToken && c.deps.Cards == nil {
 		return coded(CodeTokenNoService)

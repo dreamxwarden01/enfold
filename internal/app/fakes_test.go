@@ -1045,6 +1045,15 @@ func newHarness(t *testing.T, cards *fakeCards, hwPub []byte) *harness {
 // is never entangled — so it is the hardware harness this is for.
 func newHarnessEntangled(t *testing.T, cards *fakeCards, hwPub []byte, password string) *harness {
 	t.Helper()
+	return newHarnessTuned(t, cards, hwPub, password, nil)
+}
+
+// newHarnessTuned is newHarnessEntangled with tune, when not nil, given the
+// core's Deps before New: a test that needs what the application has and
+// the harness names nothing for (a drag staging root outside the data
+// folder, say) sets it there.
+func newHarnessTuned(t *testing.T, cards *fakeCards, hwPub []byte, password string, tune func(*Deps)) *harness {
+	t.Helper()
 	dir := t.TempDir()
 	// Before the core's Close is registered, so that it runs after it
 	// (tempdir_test.go).
@@ -1077,7 +1086,11 @@ func newHarnessEntangled(t *testing.T, cards *fakeCards, hwPub []byte, password 
 	if cards != nil {
 		cs = cards
 	}
-	c, err := New(Deps{Cards: cs, Events: h.rec, Clock: h.clk, DataDir: filepath.Join(dir, "data"), Log: h.log})
+	deps := Deps{Cards: cs, Events: h.rec, Clock: h.clk, DataDir: filepath.Join(dir, "data"), Log: h.log}
+	if tune != nil {
+		tune(&deps)
+	}
+	c, err := New(deps)
 	if err != nil {
 		t.Fatal(err)
 	}

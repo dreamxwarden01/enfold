@@ -2790,6 +2790,9 @@ func (c *Core) CreateArchive(p, name, method string) (string, *Error) {
 	if !filepath.IsAbs(p) {
 		return "", coded(CodeParams)
 	}
+	if c.sweptPlace(p) { // on the disk: before the first hold (R4)
+		return "", coded(CodeSweptPlace)
+	}
 	// The same rule a rename applies (records.go, FORMAT §7.1): the name is the
 	// trusted one and the typed consent for Forget and Delete, so it is bounded
 	// before a file exists for it.
@@ -2953,6 +2956,15 @@ func (c *Core) locateFor(m vaultMark, id, newPath string) (elsewhere bool, e *Er
 	aid, ok := parseID(id)
 	if !ok || !filepath.IsAbs(newPath) {
 		return false, coded(CodeParams)
+	}
+	// Between holds: Locate has let go of its marking hold, and OpenPath of
+	// the mutex (its reservation stands, and it releases that on this
+	// refusal), so the disk is read under no hold (R4). OpenPath's move into
+	// a swept place is refused here, and not the file: a record that
+	// already names one still opens (nothing kept goes where Enfold clears,
+	// ruled 2026-12-12).
+	if c.sweptPlace(newPath) {
+		return false, coded(CodeSweptPlace)
 	}
 	if _, err := os.Stat(newPath); err != nil {
 		return false, coded(CodeArchiveMissing)

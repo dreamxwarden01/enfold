@@ -4,6 +4,8 @@ package app
 
 import (
 	"os"
+	"path/filepath"
+	"strings"
 	"syscall"
 
 	"golang.org/x/sys/windows"
@@ -139,3 +141,54 @@ func finalPathOf(h windows.Handle) (string, bool) {
 		buf = make([]uint16, n+1)
 	}
 }
+
+// streamOwner is p, absolute, without the stream names NTFS lets a path
+// carry (file:stream, folder:stream:$TYPE). A stream goes when its owner
+// goes, so the owner is what a place is judged by: C:\x\WebView2:v.eks is a
+// stream of the folder WebView2. The volume's own colon (C:, \\?\C:) is left
+// alone, and so is an element that is only a drive's name: a device path
+// carries one further along (\\?\Global\C:\x, \\?\GLOBALROOT\??\C:\x), where
+// Go's volume name ends before it, and cutting its colon would leave a path
+// that names nothing, which the predicate would then allow (the security
+// review of swept_place, 2026-12-12).
+func streamOwner(p string) string {
+	vol := filepath.VolumeName(p)
+	rest := p[len(vol):]
+	if !strings.Contains(rest, ":") {
+		return p
+	}
+	parts := strings.Split(rest, `\`)
+	for i, s := range parts {
+		if len(s) == 2 && s[1] == ':' && 'a' <= s[0]|0x20 && s[0]|0x20 <= 'z' {
+			continue
+		}
+		if j := strings.IndexByte(s, ':'); j >= 0 {
+			parts[i] = s[:j]
+		}
+	}
+	return filepath.Clean(vol + strings.Join(parts, `\`))
+}
+
+// ntSpelling is p with the NT namespace's own prefix, \??\, written as
+// \\?\, which names the same directory of the object manager. CreateFile
+// takes \??\ as it is and Go's filepath.IsAbs accepts it, but
+// GetFullPathName, which filepath.Abs is, does not know it and answers
+// C:\??\C:\x, a path that names nothing: a swept place spelled so would be
+// allowed while the write still landed in it (nothing kept goes where
+// Enfold clears, ruled 2026-12-12). /??/ with forward slashes reaches
+// nothing and is left as it is.
+func ntSpelling(p string) string {
+	if strings.HasPrefix(p, `\??\`) {
+		return `\\?\` + p[len(`\??\`):]
+	}
+	return p
+}
+
+// verbatim reports a path Windows opens exactly as it is written: one under
+// the prefix that turns its own parsing off (ntSpelling has written the NT
+// prefix that way already). GetFullPathName, which filepath.Abs is, still
+// rewrites such a path: it takes a trailing dot off each name, so a
+// junction whose own name ends in a dot, which only this prefix can make or
+// reach, would be judged by a name that is not there while the write went
+// through it (the re-review of swept_place, 2026-12-12).
+func verbatim(p string) bool { return strings.HasPrefix(p, `\\?\`) }

@@ -55,6 +55,14 @@ const (
 	dragSweepBudget = time.Second
 )
 
+// The two names the shell gives in the data folder, and that the core is
+// told of (sweptByShell): a name changed here moves the place the core
+// refuses with it.
+const (
+	profileName = "WebView2"   // the WebView2 user-data folder, in the data folder
+	logName     = "enfold.log" // the log; logName + ".1" is the one before it
+)
+
 // Warnings the shell raises.
 const (
 	warnLockDetection app.Code = "shell.lock_detection_unavailable"
@@ -144,6 +152,7 @@ func main() {
 	keystore.Log = logger.printf  // a scrub that failed after its flip, or a predicate read short at Open (R41)
 
 	s := &shell{log: logger.printf}
+	profile := filepath.Join(dataDir, profileName)
 	core, err := app.New(app.Deps{
 		Cards:    pivcards.New(),
 		Events:   s,
@@ -152,6 +161,10 @@ func main() {
 		DataDir:  dataDir,
 		Drag:     s.beginDrag,
 		DragRoot: dragStagingRoot(),
+		// Nothing kept goes where Enfold clears (APP.md §3, ruled
+		// 2026-12-12): the core refuses these as a vault's, a backup's or
+		// an archive's place.
+		Swept: sweptByShell(dataDir, profile),
 	})
 	if err != nil {
 		fatal(err)
@@ -183,7 +196,6 @@ func main() {
 		StageGreen: s.stageGreen,
 	})
 
-	profile := filepath.Join(dataDir, "WebView2")
 	s.profile = profile
 	opts := application.Options{
 		Name:        appName,
@@ -362,6 +374,19 @@ func dataDirectory() string {
 // left there is simply no longer ours to take.
 func dragStagingRoot() string {
 	return filepath.Join(os.TempDir(), appName, "drag")
+}
+
+// sweptByShell is what this shell, and the installed application, clear
+// without asking (app.Deps.Swept): this run's WebView2 profile, emptied at
+// every start and at exit; the log's two files, which openLog rotates; and
+// the installed application's own profile, which it and its uninstaller
+// empty wherever ENFOLD_DATA_DIR has sent this run.
+func sweptByShell(dataDir, profile string) []string {
+	swept := []string{profile, filepath.Join(dataDir, logName), filepath.Join(dataDir, logName+".1")}
+	if base := os.Getenv("LOCALAPPDATA"); base != "" {
+		swept = append(swept, filepath.Join(base, appName, profileName))
+	}
+	return swept
 }
 
 // sweepProfile empties the WebView2 user-data folder before the first
@@ -2122,7 +2147,7 @@ type fileLog struct {
 }
 
 func openLog(dir string) *fileLog {
-	path := filepath.Join(dir, "enfold.log")
+	path := filepath.Join(dir, logName)
 	// Appended, so what went wrong in the previous run survives a restart;
 	// past 2 MiB the file becomes enfold.log.1 and a new one starts, so the
 	// most recent window is never the one thrown away.

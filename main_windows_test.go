@@ -3,9 +3,15 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/printer"
+	"go/token"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -66,6 +72,281 @@ func TestTheStagingRootIsUnderTemp(t *testing.T) {
 	// and an old %LOCALAPPDATA%\Enfold\drag is not this program's to touch.
 	if _, err := os.Stat(root); !os.IsNotExist(err) {
 		t.Fatalf("naming the staging root created it: %v", err)
+	}
+}
+
+// TestWhatTheShellSweepsIsNamed: the core refuses a place only if the shell
+// names it (app.Deps.Swept; nothing kept goes where Enfold clears, ruled
+// 2026-12-12), so the list is this run's profile, the log's two files and,
+// when LOCALAPPDATA is known, the installed application's own profile; and
+// the log openLog writes is the first of the two it names. LOCALAPPDATA is a
+// temporary directory: the real one is never read.
+func TestWhatTheShellSweepsIsNamed(t *testing.T) {
+	data := t.TempDir()
+	base := t.TempDir()
+	profile := filepath.Join(data, profileName)
+	t.Setenv("LOCALAPPDATA", base)
+	want := []string{
+		profile,
+		filepath.Join(data, "enfold.log"),
+		filepath.Join(data, "enfold.log.1"),
+		filepath.Join(base, "Enfold", "WebView2"),
+	}
+	if got := sweptByShell(data, profile); !reflect.DeepEqual(got, want) {
+		t.Fatalf("with LOCALAPPDATA the shell names %q, want %q", got, want)
+	}
+	t.Setenv("LOCALAPPDATA", "")
+	if got := sweptByShell(data, profile); !reflect.DeepEqual(got, want[:3]) {
+		t.Fatalf("without LOCALAPPDATA the shell names %q, want %q", got, want[:3])
+	}
+
+	l := openLog(data)
+	defer l.close()
+	if l.f == nil {
+		t.Fatal("openLog made no file")
+	}
+	if _, err := os.Stat(want[1]); err != nil {
+		t.Fatalf("the log is not the file the list names: %v", err)
+	}
+}
+
+// TestTheSweptProfileIsTheProfileUsed: the mutation review of swept_place
+// (nothing kept goes where Enfold clears, ruled 2026-12-12) found that
+// nothing held main's wiring: the profile the core is told of
+// (Deps.Swept) must be the one folder WebView2 is given, sweepProfile
+// empties and the exit removes. main cannot run in a test, so its source
+// is read: one profile variable, made from profileName, never assigned
+// again, and that variable in each of the four places.
+func TestTheSweptProfileIsTheProfileUsed(t *testing.T) {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "main_windows.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fn *ast.FuncDecl
+	for _, d := range f.Decls {
+		if d, ok := d.(*ast.FuncDecl); ok && d.Name.Name == "main" && d.Recv == nil {
+			fn = d
+		}
+	}
+	if fn == nil {
+		t.Fatal("no func main in main_windows.go")
+	}
+	text := func(n ast.Node) string {
+		var b bytes.Buffer
+		printer.Fprint(&b, fset, n)
+		return b.String()
+	}
+	seen := map[string]int{}
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.AssignStmt:
+			for _, l := range n.Lhs {
+				if id, ok := l.(*ast.Ident); ok && id.Name == "profile" {
+					seen["assign: "+text(n)]++
+				}
+			}
+			if s := text(n); s == "s.profile = profile" {
+				seen[s]++
+			}
+		case *ast.KeyValueExpr:
+			switch s := text(n); s {
+			case "Swept: sweptByShell(dataDir, profile)", "WebviewUserDataPath: profile":
+				seen[s]++
+			}
+		case *ast.CallExpr:
+			if s := text(n); s == "sweepProfile(profile)" {
+				seen[s]++
+			}
+		}
+		return true
+	})
+	for _, want := range []string{
+		"assign: profile := filepath.Join(dataDir, profileName)",
+		"Swept: sweptByShell(dataDir, profile)",
+		"s.profile = profile",
+		"WebviewUserDataPath: profile",
+		"sweepProfile(profile)",
+	} {
+		if seen[want] != 1 {
+			t.Errorf("main has %q %d times, want once (all: %v)", want, seen[want], seen)
+		}
+	}
+	assigns := 0
+	for k, n := range seen {
+		if len(k) > 8 && k[:8] == "assign: " {
+			assigns += n
+		}
+	}
+	if assigns != 1 {
+		t.Errorf("profile is assigned %d times in main, want once: %v", assigns, seen)
+	}
+}
+
+// TestWhatTheSweepDoesInsideTheProfile settles by a run what the
+// specification's section 2 has by reading only: sweepProfile's RemoveAll
+// does not descend a junction (the folder it points at keeps its file, the
+// junction itself goes), takes a read-only file, and leaves a file another
+// handle holds without sharing delete, which is how the keystore's open
+// handle keeps a vault while Enfold runs and nothing keeps it after. Only
+// the first is asserted, since it is the one the rule leans on (a path
+// through such a junction is refused although its file would stay); the
+// rest is logged.
+func TestWhatTheSweepDoesInsideTheProfile(t *testing.T) {
+	dir := t.TempDir()
+	profile, outside := filepath.Join(dir, "data", profileName), filepath.Join(dir, "outside")
+	for _, d := range []string{profile, outside} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kept := filepath.Join(outside, "kept.eks")
+	readOnly, held, plain := filepath.Join(profile, "read-only.eks"), filepath.Join(profile, "held.eks"), filepath.Join(profile, "plain.eks")
+	for _, f := range []string{kept, readOnly, held, plain} {
+		if err := os.WriteFile(f, []byte("a file"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(readOnly, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(profile, "out")
+	if err := exec.Command("cmd", "/c", "mklink", "/J", link, outside).Run(); err != nil {
+		t.Skipf("this machine will not make a junction: %v", err)
+	}
+	h, err := os.Open(held) // shares read and write, not delete, as Go's opens do
+	if err != nil {
+		t.Fatal(err)
+	}
+	sweepProfile(profile)
+	there := func(p string) bool {
+		_, err := os.Lstat(p)
+		return err == nil
+	}
+	if !there(kept) {
+		t.Errorf("the sweep followed a junction out of the profile and took %s", kept)
+	}
+	t.Logf("after the sweep: the junction is there %v; the read-only file %v; the plain file %v; the file a handle holds %v",
+		there(link), there(readOnly), there(plain), there(held))
+	h.Close()
+	sweepProfile(profile)
+	t.Logf("after the handle closed and a second sweep: the file it held is there %v", there(held))
+	if !there(kept) {
+		t.Errorf("the second sweep took %s", kept)
+	}
+}
+
+// The shell's side of "nothing kept goes where Enfold clears" (ruled
+// 2026-12-12), from its security review: what sweptByShell names under each
+// environment, and that what the shell clears is exactly what it names.
+// LOCALAPPDATA and ENFOLD_DATA_DIR are set to temporary directories or to
+// nothing: the real ones are never read, and nothing is written outside
+// t.TempDir().
+
+// TestWhatTheShellNamesUnderEachEnvironment: the installed
+// application's profile is named whenever LOCALAPPDATA is known, also when
+// ENFOLD_DATA_DIR has moved this run's data folder; without ENFOLD_DATA_DIR
+// the two profiles are one path, named twice; without LOCALAPPDATA only
+// this run's places are named, and the data folder is then a relative one.
+func TestWhatTheShellNamesUnderEachEnvironment(t *testing.T) {
+	moved, base := t.TempDir(), t.TempDir()
+	installed := filepath.Join(base, "Enfold", "WebView2")
+
+	t.Setenv("ENFOLD_DATA_DIR", moved)
+	t.Setenv("LOCALAPPDATA", base)
+	data := dataDirectory()
+	if data != moved {
+		t.Fatalf("the data folder is %q, want ENFOLD_DATA_DIR %q", data, moved)
+	}
+	profile := filepath.Join(data, profileName)
+	got := sweptByShell(data, profile)
+	want := []string{profile, filepath.Join(moved, "enfold.log"), filepath.Join(moved, "enfold.log.1"), installed}
+	if len(got) != len(want) {
+		t.Fatalf("with both set the shell names %q, want %q", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("with both set the shell names %q, want %q", got, want)
+		}
+	}
+
+	t.Setenv("ENFOLD_DATA_DIR", "")
+	data = dataDirectory()
+	profile = filepath.Join(data, profileName)
+	got = sweptByShell(data, profile)
+	if data != filepath.Join(base, "Enfold") || got[0] != installed || got[len(got)-1] != installed {
+		t.Fatalf("without ENFOLD_DATA_DIR the data folder is %q and the shell names %q, want this run's profile and the installed one to be %q", data, got, installed)
+	}
+
+	// Without LOCALAPPDATA: os.UserCacheDir reads the same variable, so the
+	// data folder falls back on a relative "Enfold", and the installed
+	// application's profile is not named. Said, not asserted beyond what
+	// the list holds: a process without LOCALAPPDATA is not one Windows
+	// starts.
+	t.Setenv("LOCALAPPDATA", "")
+	data = dataDirectory()
+	got = sweptByShell(data, filepath.Join(data, profileName))
+	if len(got) != 3 {
+		t.Fatalf("without LOCALAPPDATA the shell names %q, want this run's three places", got)
+	}
+	t.Logf("without LOCALAPPDATA the data folder is %q (absolute: %v) and the shell names %q", data, filepath.IsAbs(data), got)
+
+	// A relative LOCALAPPDATA is taken as it is: a relative place, which
+	// the core resolves against the working directory of the moment.
+	t.Setenv("LOCALAPPDATA", "relative")
+	got = sweptByShell(moved, filepath.Join(moved, profileName))
+	t.Logf("with a relative LOCALAPPDATA the installed profile is named %q", got[len(got)-1])
+}
+
+// TestTheShellClearsWhatItNames: sweepProfile empties the first
+// place of the list and nothing beside it, and openLog's rotation removes
+// and writes over the second and the third: the list is what is cleared.
+func TestTheShellClearsWhatItNames(t *testing.T) {
+	data := t.TempDir()
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	profile := filepath.Join(data, profileName)
+	named := sweptByShell(data, profile)
+	beside := filepath.Join(data, profileName+"x")
+	for _, dir := range []string{named[0], beside} {
+		if err := os.MkdirAll(filepath.Join(dir, "sub"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "sub", "kept.eks"), []byte("a file"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	vault := filepath.Join(data, "vault.eks")
+	if err := os.WriteFile(vault, []byte("the one place"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sweepProfile(named[0])
+	if entries, err := os.ReadDir(named[0]); err != nil || len(entries) != 0 {
+		t.Fatalf("after the sweep the profile holds %d entries (%v), want it there and empty", len(entries), err)
+	}
+	for _, p := range []string{filepath.Join(beside, "sub", "kept.eks"), vault} {
+		if _, err := os.Stat(p); err != nil {
+			t.Fatalf("the sweep took %s, which the list does not name: %v", p, err)
+		}
+	}
+
+	// The log past 2 MiB: the one before it is removed and this one renamed
+	// onto its name, then a new one begun.
+	if err := os.WriteFile(named[1], make([]byte, 2<<20+1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(named[2], []byte("the log before"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l := openLog(data)
+	defer l.close()
+	if fi, err := os.Stat(named[2]); err != nil || fi.Size() != 2<<20+1 {
+		t.Fatalf("the rotation did not write over %s: %v", named[2], err)
+	}
+	if fi, err := os.Stat(named[1]); err != nil || fi.Size() != 0 {
+		t.Fatalf("the rotation did not begin %s again: %v", named[1], err)
+	}
+	if _, err := os.Stat(vault); err != nil {
+		t.Fatalf("the rotation took the vault: %v", err)
 	}
 }
 

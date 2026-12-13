@@ -190,7 +190,10 @@ core opens the keystore or starts a goroutine before `application.New` returns.
 override is `settings.vaultPath` — a vault kept elsewhere, chosen through "keep it elsewhere" when
 creating or "use it where it is" when importing — and it is empty in the normal case; at start an
 empty override with a `vault.eks` present adopts that file, so a copy put there by hand works
-(accepted, not recommended; an override set wins over such a file, which then lies shadowed). A
+(accepted, not recommended; an override set wins over such a file, which then lies shadowed).
+Neither a vault created elsewhere nor one used where it is may lie in a place Enfold clears by
+itself: `CreateVault` and `OpenVaultFile` refuse it with `swept_place` before any gate (§3, *A
+place Enfold clears*; ruled 2026-12-12). A
 configured vault that cannot be opened at start is `MissingPath` on the status and the first-run
 screen names it, never "no vault yet": nothing invites a second vault over a mislaid one.
 
@@ -279,7 +282,8 @@ already be gone — the one window left, documented rather than closed. Every st
 fresh name (`vault.incoming-<id>.eks` beside its destination, `vault.inspect-<id>.eks` in the
 data folder), so stagings may overlap and nothing of the user's is ever removed to make room;
 those names can never be the vault or an export (`OpenVaultFile`, `CreateVault` and
-`ExportBackup` refuse them, and an export into the data folder), a staged copy is bounded (64
+`ExportBackup` refuse them, and an export anywhere in the data folder; a place Enfold clears by
+itself is refused apart, with `swept_place`, §3, ruled 2026-12-12), a staged copy is bounded (64
 MiB, regular files only) by the copy itself, and start sweeps what an interrupted one left in
 the data folder. A fresh open of a file clears the tampered warning, which only an unlock can
 raise. "Use it where it is" (`OpenVaultFile`)
@@ -1237,7 +1241,11 @@ sentinel of every package with a catch-all `internal` — and services are regis
   machine; `ArchiveSummary.Method` and `ArchiveDetails.Method` carry it back (they replace
   `NoCompression`); a path where a file already exists is refused with `archive.exists` — the
   archive layer creates with `O_EXCL`, Enfold never overwrites a file it did not make (DESIGN
-  trap 28); the new archive is registered in the vault the creation began under, while it is
+  trap 28); a path in a place Enfold clears by itself is refused with `swept_place` before
+  anything is created, and `Locate` refuses one the same way, so an `OpenPath` whose move of
+  `last_path` would put the record there answers `swept_place` and opens nothing (§3, *A place
+  Enfold clears*, ruled 2026-12-12); the new archive is registered in the vault the creation
+  began under, while it is
   the one selected, or its file is removed (ruled 2026-12-11) — and the inspector's `Rename`,
   `SetDescription`, `Details`, `Forget`, `Restore`, `Delete` and `CheckFiles() CheckReport{Probed,
   Missing}` of §13 (it answered only an error until 2026-10-18; it now answers once its pass has
@@ -1975,8 +1983,10 @@ sentinel of every package with a catch-all `internal` — and services are regis
   "Export" of earlier drafts) — a `backupPath` that is not empty exports a backup inside the
   act's own ceremony after its change and its retiring commit, skipped while that retirement is
   still owed (§2.1), and the act still ends done when that export fails or is skipped; every
-  backup, the export's own included, is refused before any ceremony with `params` for a place in
-  the data folder or under a staging name, and with `vault.no_recovery_slot` where the vault
+  backup, the export's own included, is refused before any ceremony with `swept_place` for a
+  place Enfold clears by itself (ruled 2026-12-12), with `params` for any other place in the
+  data folder, at any depth, or under a staging name, and with `vault.no_recovery_slot` where
+  the vault
   would keep no recovery key after the act — and `VerifyBackup(path)` (§2.1: a staged copy
   opened with the recovery key, nothing kept). What a backup is and whether it is this vault is
   `Vault.InspectFile`; restoring archive records from a backup — the `RestoreArchiveRecord` of
@@ -2076,6 +2086,26 @@ read for the reparse attribute first, and a junction there is refused (`file.des
 the item and its subtree, reported once at its top), since a junction named
 `Enfold` in an allowed destination would carry an archive's `Enfold\vault.eks` straight into
 the data folder.
+
+**A place Enfold clears.** Nothing the user keeps through Enfold — a vault, a vault backup, an
+archive — is created at, selected at or moved to a place Enfold clears by itself (ruled
+2026-12-12): the WebView2 profile, which is emptied at every start and at exit and removed by
+the uninstaller; the installed application's own profile, when `ENFOLD_DATA_DIR` has moved
+this run's; the drag-out staging root; and four files of the data folder that Enfold removes or
+writes over, `settings.json`, `settings.json.tmp`, `enfold.log` and `enfold.log.1`. The shell
+names its own of these to the core (`Deps.Swept`). `CreateVault`, `OpenVaultFile`,
+`ExportBackup`, every act's `backupPath`, `Archives.Create` and `Locate` answer `swept_place`
+for such a path, before any gate and any ceremony, with nothing created and nothing recorded.
+The path is judged part by part, from itself up to its volume: each part as the file system
+reaches it, against each place resolved the same way, and each part that exists by its
+identity (`SameFile`) against the place's, so that a link, a junction in either direction, a
+short name, a prefix, a share or a volume name that spells the same disk, and a stream of a
+swept folder are all the place itself. It is decided outside the state mutex, from nothing but
+the path. A source that is only read is not refused — importing a file out of such a place is
+the way out of it — and neither is anything that takes no path: `Start`, `Reopen`, `Open(id)`.
+Not closed: a folder turned into a link into such a place after the check; a share's spelling
+that passes a junction into a folder inside such a place, or names one of the four files while
+it is not there.
 
 **Shell** — `ShowWindow`, `CloseWindow`, `CloseDecided(action, remember)` (the close question's
 answer: `tray` or `quit`; with `remember` the setting is written first; the shell then closes
@@ -2180,7 +2210,9 @@ in-private option (measured on beta.16; still so on beta.20, pinned since 2026-0
 Chromium flags are not supported in production, so `no-store` on every response — the preview's
 and the page's own — is the whole defence. The user-data folder is `%LOCALAPPDATA%\Enfold\WebView2`,
 swept and recreated at startup before the first window and deleted best-effort at exit;
-nothing clears it at lock. Inspecting that directory after a preview is a release gate.
+nothing clears it at lock. Nothing Enfold keeps for the user can be put there through Enfold
+(`swept_place`, §3, ruled 2026-12-12). Inspecting that directory after a preview is a release
+gate.
 
 ## 5. Lock triggers on a zero-window process
 
@@ -6457,6 +6489,8 @@ message says so: "Your vault
 and settings stay in %LOCALAPPDATA%\Enfold. Delete that folder yourself if you mean to." — the path
 left unexpanded, as Inno's last message has it (ruled 2026-12-12; Explorer's address bar opens
 it as typed). The profile folder is removed whole: a file the user put inside it goes with it.
+By hand, that is: Enfold refuses to create or select a vault, a backup or an archive there
+(`swept_place`, §3, ruled 2026-12-12).
 `%TEMP%\Enfold` is left to the temp folder's own life. Beyond the profile, nothing is removed that
 the user could not recreate. The uninstaller removes itself too: Inno's uninstaller runs from a
 temporary copy and removes itself, and the program folder is gone afterwards — unless the user

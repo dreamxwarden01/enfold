@@ -668,6 +668,7 @@ export const codeCopy: Record<CodeKey, string> = {
   [Code.CodeDragBusy]: "Another drag is still running.",
   [Code.CodeParams]: "Enfold refused the request.",
   [Code.CodeIO]: "A file could not be read or written.",
+  [Code.CodeSweptPlace]: "Enfold clears out that place by itself, so a file kept there would be lost. Choose somewhere else.",
 };
 
 // Shell warnings are codes the core does not define.

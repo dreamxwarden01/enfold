@@ -899,6 +899,16 @@ export enum Code {
     CodeDragBusy = "drag.busy",
     CodeParams = "params",
     CodeIO = "io",
+
+    /**
+     * CodeSweptPlace: a vault, a backup or an archive was to be kept at a
+     * place Enfold clears by itself: the WebView2 profile, the drag-out
+     * staging root, or a file Enfold rewrites in its data folder (swept.go;
+     * APP.md §3, ruled 2026-12-12). Refused before any gate, and nothing is
+     * created. "Enfold clears out that place by itself, so a file kept there
+     * would be lost."
+     */
+    CodeSweptPlace = "swept_place",
 };
 
 /**

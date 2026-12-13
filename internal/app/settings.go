@@ -140,6 +140,8 @@ var settingsHook atomic.Pointer[func()]
 // the selection's races, ruled 2026-12-10, member 13). One temp name serves
 // every write: the writes are serialised (Core.settingsMu), so it cannot
 // tear. Called only by persistSettings and commitSettings, under that lock.
+// Both names are swept places (swept.go sweptPlaces): a name added here is
+// added there.
 func saveSettings(dir string, s settingsFile) error {
 	if h := settingsHook.Load(); h != nil {
 		(*h)()

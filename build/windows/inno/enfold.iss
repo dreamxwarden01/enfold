@@ -108,13 +108,15 @@ Filename: "{app}\enfold.exe"; Description: "Run Enfold"; Flags: postinstall nowa
 Type: filesandordirs; Name: "{localappdata}\Enfold\WebView2"
 
 [Code]
-{ The behaviours with a decision in them (docs/APP.md 14). Nothing here writes
-  before Setup's first step: PrepareToInstall only reads the registry, runs
-  Microsoft's bootstrapper from Setup's own temporary folder (deleted when
-  Setup exits), may open Microsoft's page in the user's browser and opens
-  enfold.exe with OPEN_EXISTING, which neither creates nor truncates. A
-  non-empty string from PrepareToInstall is a stop: Setup stays on its
-  Preparing page, before ssInstall, and exits with code 7 when it is closed. }
+{ The behaviours with a decision in them (docs/APP.md 14). Nothing of
+  Enfold's is written before Setup's first step. The runtime page, shown only
+  on a PC without the WebView2 Runtime, runs Microsoft's bootstrapper from
+  Setup's own temporary folder (deleted when Setup exits) when the user
+  presses its button, and may open Microsoft's page in the user's browser.
+  PrepareToInstall only reads the registry and opens enfold.exe with
+  OPEN_EXISTING, which neither creates nor truncates. A non-empty string from
+  PrepareToInstall is a stop: Setup stays on its Preparing page, before
+  ssInstall, and exits with code 7 when it is closed. }
 
 const
   WV2Client = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
@@ -128,29 +130,26 @@ const
   NsisKey   = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\dreamxwarden01Enfold';
   CRLF      = #13#10;
   Para      = #13#10#13#10;
-  { A command link's label, then its note: a line feed alone. Inno's styled
-    (dark) dialog cuts the label at the line feed and keeps anything before
-    it, a carriage return included, in the label. }
-  NoteSep      = #10;
   ErrCancelled = 1223;      { ERROR_CANCELLED: Windows' prompt was declined }
 
-  { The runtime step's words (docs/research/installer-runtime-flow.md; the two
-    dialogs' words ruled by the owner on 2026-12-13). The Preparing page: }
-  AskTitle = 'Enfold needs the WebView2 Runtime';
-  AskLine  = 'Setup is waiting for your answer.';
+  { The runtime page's words (docs/research/installer-runtime-page.md): the
+    owner's words of 2026-12-13 wherever they fit a page. The question: }
+  QTitle       = 'Enfold needs the WebView2 Runtime';
+  AskLine      = 'Setup is waiting for your answer.';
+  QWhat        = 'Microsoft''s WebView2 Runtime draws Enfold''s window, and this PC does not have it.';
+  QTried       = 'A try for your account alone did not work.';
+  QWhy         = 'Microsoft''s installer adds it for the whole PC, so Windows asks for permission.';
+  QUser        = 'Microsoft''s installer first tries to add it for your account alone, which ' +
+                 'needs no permission.';
+  QInstall     = 'Install it';
+  QInstallNote = 'Windows asks for permission next.';
+  QUserNote    = 'Windows does not ask for permission for this try.';
+  QLeave       = 'Or click Cancel to leave Setup. Nothing is installed.';
+  { While Microsoft's installer runs. }
   RunTitle = 'Installing the WebView2 Runtime';
   RunLine  = 'Microsoft''s installer shows its progress in its own window.';
   RunBody  = 'Enfold needs Microsoft''s WebView2 Runtime to draw its window. Setup goes on ' +
              'when Microsoft''s installer has finished.';
-  { The question. }
-  QInstruction = 'Enfold needs the WebView2 Runtime';
-  QWhat        = 'Microsoft''s WebView2 Runtime draws Enfold''s window, and this PC does not have it.';
-  QTried       = 'A try for your account alone did not work.';
-  QWhy         = 'Microsoft''s installer adds it for the whole PC, so Windows asks for permission.';
-  QInstall     = 'Install it';
-  QInstallNote = 'Windows asks for permission next.';
-  QDont        = 'Do not install it';
-  QDontNote    = 'Setup stops. Nothing is installed.';
   { What happened. }
   WFirst       = 'The WebView2 Runtime is not installed yet';
   WAgain       = 'The WebView2 Runtime is still not installed';
@@ -161,22 +160,30 @@ const
                  'choose Try again.';
   WPageNotOpen = 'The browser did not open. Microsoft''s page is at:' + CRLF + WV2Url + Para +
                  'Install the runtime from there, then choose Try again.';
+  WError       = 'Setup could not run Microsoft''s installer:';
   WTry         = 'Try again';
   WTryNote     = 'Windows asks for permission again.';
   WOpen        = 'Open Microsoft''s download page';
   WOpenNote    = 'Install the runtime there, then choose Try again.';
-  WStop        = 'Stop Setup';
-  WStopNote    = 'Nothing of Enfold''s has been installed.';
-  { Both: a run that left the runtime missing, before its hint. }
+  WLeave       = 'Or click Cancel to leave Setup. Nothing of Enfold''s has been installed.';
+  { A run that left the runtime missing, before its hint. }
   RanMissing   = 'Microsoft''s installer ran, but the runtime is still missing. ';
-  { The stop page's reasons and lines; the silent run's text. }
-  ReasonNo       = 'You chose not to install the WebView2 Runtime.';
-  ReasonDeclined = 'Windows did not get permission, so Microsoft''s installer did not run. If ' +
-                   'this account cannot give permission, an administrator of this PC can ' +
-                   'install the runtime once. After that, any account can install Enfold.';
+  { The runtime came. }
+  DoneTitle    = 'The WebView2 Runtime is installed';
+  DoneLine     = 'Enfold itself is not installed yet. Click Next to continue.';
+  DoneElevated = 'Microsoft''s installer added it for the whole PC.';
+  DoneUser     = 'Microsoft''s installer added it for your account alone, so Windows did not ' +
+                 'ask for permission.';
+  DoneFound    = 'Setup looked again and found it on this PC.';
+  { Cancel, once the runtime came in this run: Setup's own question says that
+    nothing was changed. }
+  LeaveAfter   = 'Setup has not installed Enfold yet. If you leave now, only the WebView2 ' +
+                 'Runtime stays installed.' + Para + 'Leave Setup?';
+  { The stop page's reason and lines; the silent run's text. }
+  ReasonAbsent = 'The WebView2 Runtime is not installed.';
   NeedsLine = 'Enfold needs Microsoft''s WebView2 Runtime to draw its window. ';
-  BackLine  = 'Click Back to try again. Or install the runtime from Microsoft''s page, then ' +
-              'run this installer again:';
+  BackLine  = 'Click Back twice to try again. Or install the runtime from Microsoft''s page, ' +
+              'then run this installer again:';
   AgainLine = 'Install the runtime from Microsoft''s page, then run this installer again:';
   GenericWrite   = $40000000;
   ShareAll        = 7;      { FILE_SHARE_READ or FILE_SHARE_WRITE or FILE_SHARE_DELETE }
@@ -189,22 +196,41 @@ const
   ErrSharing      = 32;
 
 type
-  { How an elevated try ended without the runtime. }
-  TOutcome = (ocDeclined, ocNotStarted, ocFailed);
+  { What the runtime page shows. }
+  TView = (vQuestion, vRunning, vHappened, vInstalled);
 
 var
   Stopped: Boolean;         { PrepareToInstall returned a reason }
   Prepared: Boolean;        { PrepareToInstall returned the empty string; ssInstall needs it }
   NothingLine: String;      { the stop page's line under its title }
-  RuntimeStop: Boolean;     { the stop came from the runtime step: Back and the link }
+  RuntimeStop: Boolean;     { the stop came from the runtime check: Back and the link }
   StopReason: String;       { a runtime stop's reason, the stop page's first paragraph }
   StopLink: TNewLinkLabel;  { Microsoft's address on the Preparing page; hidden but there }
+  { The runtime page (between Select Additional Tasks and Install Enfold). }
+  RuntimePage: TWizardPage;
+  BodyText, LeaveText: TNewStaticText;
+  ShieldButton: TNewButton; { the elevated run; it carries Windows' shield from its creation on }
+  UserButton: TNewButton;   { the run as the user; never a shield }
+  PageButton: TNewButton;   { Microsoft's page in the browser }
+  View: TView;
+  HappenedText: String;     { the text of vHappened }
+  DoneText: String;         { the text of vInstalled }
+  UserTried: Boolean;       { the run as the user was made in this Setup }
+  UserCode: String;         { its exit code, when it had one }
+  Failures: Integer;        { how often vHappened was shown: the second says "still" }
+  RuntimeCame: Boolean;     { the runtime was absent on the page and came in this run }
+  Busy: Boolean;            { a handler of the page is at work }
+  PaintedAt: DWORD;         { the tick at which PaintPage last drew the page }
 
 function CreateFile(Name: String; Access, Share: Cardinal; Security: NativeInt;
   Creation, Flags: Cardinal; Template: NativeInt): NativeInt;
   external 'CreateFileW@kernel32.dll stdcall';
 function CloseHandle(Handle: NativeInt): BOOL;
   external 'CloseHandle@kernel32.dll stdcall';
+function GetTickCount: DWORD;
+  external 'GetTickCount@kernel32.dll stdcall';
+function GetDoubleClickTime: DWORD;
+  external 'GetDoubleClickTime@user32.dll stdcall';
 
 { Is a WebView2 Evergreen runtime installed? (S7) Microsoft, "Detect if a
   WebView2 Runtime is already installed": a `pv` that is empty or 0.0.0.0 is
@@ -302,19 +328,6 @@ begin
             Para + 'Check the permissions on that folder, then run ' + Who + ' again.';
 end;
 
-{ The Preparing page's own title, line and text. Labels, not a progress page:
-  a custom page's Hide returns through the ordinary page change, which shows
-  Back and Next while PrepareToInstall still runs. }
-procedure ShowStep(const Title, Line, Body: String);
-begin
-  WizardForm.PageNameLabel.Caption := Title;
-  WizardForm.PageDescriptionLabel.Caption := Line;
-  WizardForm.PreparingLabel.Caption := Body;
-  WizardForm.PreparingLabel.Visible := Body <> '';
-  if Body <> '' then
-    WizardForm.AdjustLabelHeight(WizardForm.PreparingLabel);
-end;
-
 { 259 (STILL_ACTIVE) and -1 are what Setup leaves in the code when no
   process handle or no exit code was to be had: no code to show. }
 function HasCode(Rc: Integer): Boolean;
@@ -363,16 +376,6 @@ begin
             '):' + CRLF + Trim(SysErrorMessage(Rc));
 end;
 
-function OutcomeName(Outcome: TOutcome): String;
-begin
-  case Outcome of
-    ocDeclined: Result := 'declined';
-    ocNotStarted: Result := 'not started';
-  else
-    Result := 'failed';
-  end;
-end;
-
 { A runtime stop: the reason is kept for the page (CurPageChanged); the text
   returned is what a silent run shows and what Setup logs, so it carries the
   address itself. }
@@ -402,151 +405,350 @@ begin
     Log('The browser did not open (Windows error ' + IntToStr(Err) + ').');
 end;
 
-{ The question, before the first elevated run. True only for Install it; a
-  dialog that fails returns 0, and that, Escape and X are a no. A task dialog,
-  which no command-line switch answers. }
-function AskFirst(AfterUserTry: Boolean): Boolean;
-var
-  Text: String;
+{ Is the next run of Microsoft's installer the elevated one? With Edge's
+  machine-level updater the run as the user cannot work (S9), and that run is
+  made once at most. }
+function NextRunElevated: Boolean;
 begin
-  ShowStep(AskTitle, AskLine, '');
-  if AfterUserTry then
-    Text := QWhat + ' ' + QTried + ' ' + QWhy
-  else
-    Text := QWhat + ' ' + QWhy;
-  { No line of [Code] may begin with an opening bracket: ISCC reads it as a
-    section tag. }
-  Result := TaskDialogMsgBox(QInstruction, Text, mbConfirmation, MB_OKCANCEL, [
-              QInstall + NoteSep + QInstallNote, QDont + NoteSep + QDontNote], IDOK) = IDOK;
+  Result := EdgeMachineUpdater or UserTried;
 end;
 
-{ What happened, after an elevated try that left the runtime absent. True
-  only for Try again; Open Microsoft's download page brings it back with the
-  page's words; Stop Setup, Escape, X and a failed dialog (0) are a stop. }
-function AskAfter(Outcome: TOutcome; Rc: Integer; const UserCode: String;
-  Tries: Integer): Boolean;
-var
-  Choice: Integer;
-  Instruction, Text: String;
-  Icon: TMsgBoxType;
+{ The focus, where the control can take it. }
+procedure FocusOn(C: TWinControl);
 begin
-  ShowStep(AskTitle, AskLine, '');
-  if Tries > 1 then
-    Instruction := WAgain
-  else
-    Instruction := WFirst;
-  case Outcome of
-    ocDeclined: Text := WDeclined;
-    ocNotStarted: Text := NotStartedText(Rc) + Para + WBlocked;
-  else
-    Text := FailedText(Rc, UserCode);
+  try
+    if C.CanFocus then
+      WizardForm.ActiveControl := C;
+  except
+    Log('The focus could not be set: ' + GetExceptionMessage);
   end;
-  if Outcome = ocDeclined then
-    Icon := mbInformation
-  else
-    Icon := mbError;
-  repeat
-    Choice := TaskDialogMsgBox(Instruction, Text, Icon, MB_YESNOCANCEL, [
-                WTry + NoteSep + WTryNote, WOpen + NoteSep + WOpenNote,
-                WStop + NoteSep + WStopNote], IDYES);
-    if Choice = IDNO then begin
-      if OpenMicrosoftPage then
-        Text := WPageOpen
-      else
-        Text := WPageNotOpen;
-    end;
-  until Choice <> IDNO;
-  Result := Choice = IDYES;
 end;
 
-{ The runtime (S8 to S12): as the user where that can work, then - asked -
-  elevated, and again on each Try again. Empty when it is present or was
-  installed, else the stop's text. Both runs are without /silent, so
-  Microsoft's window shows its progress. The elevation is the one ShellExec
-  with runas below, reached only with the runtime found absent right before
-  it and, in this very try, Install it at the question or Try again in what
-  happened: each elevated run shows one UAC prompt, Microsoft's. }
-function InstallRuntime: String;
+{ The runtime page, drawn from View and what is kept beside it: the one place
+  that sets its words, its buttons and, while it is the current page, the
+  wizard's own buttons. Exactly one of ShieldButton and UserButton shows, by
+  NextRunElevated; the shield itself never moves. Next shows only once the
+  runtime is there; Back and Cancel are greyed while Microsoft's installer
+  runs, since Setup greys nothing on a page of the script's. }
+procedure PaintPage;
 var
-  Setup, UserCode: String;
-  Rc, Tries: Integer;
-  UserTried: Boolean;
-  Outcome: TOutcome;
+  Asking, Shield: Boolean;
+  Y: Integer;
+begin
+  Asking := (View = vQuestion) or (View = vHappened);
+  Shield := NextRunElevated;
+  case View of
+    vQuestion:
+      begin
+        RuntimePage.Caption := QTitle;
+        RuntimePage.Description := AskLine;
+        if UserTried then
+          BodyText.Caption := QWhat + ' ' + QTried + ' ' + QWhy
+        else if Shield then
+          BodyText.Caption := QWhat + ' ' + QWhy
+        else
+          BodyText.Caption := QWhat + ' ' + QUser;
+      end;
+    vRunning:
+      begin
+        RuntimePage.Caption := RunTitle;
+        RuntimePage.Description := RunLine;
+        BodyText.Caption := RunBody;
+      end;
+    vHappened:
+      begin
+        if Failures > 1 then
+          RuntimePage.Caption := WAgain
+        else
+          RuntimePage.Caption := WFirst;
+        RuntimePage.Description := AskLine;
+        BodyText.Caption := HappenedText;
+      end;
+  else
+    begin
+      RuntimePage.Caption := DoneTitle;
+      RuntimePage.Description := DoneLine;
+      BodyText.Caption := DoneText;
+    end;
+  end;
+  BodyText.AdjustHeight;
+  Y := BodyText.Top + BodyText.Height + ScaleY(12);
+
+  ShieldButton.Visible := Asking and Shield;
+  UserButton.Visible := Asking and not Shield;
+  PageButton.Visible := View = vHappened;
+  LeaveText.Visible := Asking;
+  if Asking then begin
+    if View = vQuestion then begin
+      ShieldButton.Caption := QInstall;
+      ShieldButton.CommandLinkHint := QInstallNote;
+      UserButton.Caption := QInstall;
+      LeaveText.Caption := QLeave;
+    end else begin
+      ShieldButton.Caption := WTry;
+      ShieldButton.CommandLinkHint := WTryNote;
+      UserButton.Caption := WTry;
+      LeaveText.Caption := WLeave;
+    end;
+    if Shield then begin
+      ShieldButton.Top := Y;
+      ShieldButton.AdjustHeightIfCommandLink;
+      Y := Y + ShieldButton.Height;
+    end else begin
+      UserButton.Top := Y;
+      UserButton.AdjustHeightIfCommandLink;
+      Y := Y + UserButton.Height;
+    end;
+    if View = vHappened then begin
+      PageButton.Top := Y + ScaleY(4);
+      PageButton.AdjustHeightIfCommandLink;
+      Y := PageButton.Top + PageButton.Height;
+    end;
+    LeaveText.Top := Y + ScaleY(12);
+    LeaveText.AdjustHeight;
+  end;
+
+  if WizardForm.CurPageID = RuntimePage.ID then begin
+    WizardForm.NextButton.Visible := View = vInstalled;
+    WizardForm.BackButton.Enabled := View <> vRunning;
+    WizardForm.CancelButton.Enabled := View <> vRunning;
+  end;
+  PaintedAt := GetTickCount;
+end;
+
+{ Drawn now, before a call that does not return for a while: Windows' prompt
+  stands in front until it is answered, and only afterwards does Setup's wait
+  handle messages. }
+procedure PaintNow;
+begin
+  WizardForm.PageNameLabel.Update;
+  WizardForm.PageDescriptionLabel.Update;
+  RuntimePage.Surface.Update;
+  BodyText.Update;
+  WizardForm.BackButton.Update;
+  WizardForm.CancelButton.Update;
+  WizardForm.Update;
+end;
+
+procedure ShowQuestion;
+begin
+  View := vQuestion;
+  PaintPage;
+end;
+
+procedure ShowRunning;
+begin
+  View := vRunning;
+  PaintPage;
+  PaintNow;
+end;
+
+procedure ShowHappened(const Text: String);
+begin
+  Failures := Failures + 1;
+  HappenedText := Text;
+  View := vHappened;
+  PaintPage;
+end;
+
+procedure ShowInstalled(const Text: String);
+begin
+  RuntimeCame := True;
+  DoneText := Text;
+  View := vInstalled;
+  PaintPage;
+end;
+
+{ An error raised in a handler of the page: shown as what happened, with the
+  error's own words. It raises nothing itself. }
+procedure ShowError(const Msg: String);
+begin
+  try
+    Log('The runtime page: ' + Msg);
+    ShowHappened(WError + CRLF + Msg);
+  except
+    Log('The runtime page could not be drawn: ' + GetExceptionMessage);
+  end;
+end;
+
+{ After a handler: Next when the runtime came; else the button that was
+  pressed, when it still shows; else Cancel. Setup never moves the focus onto
+  the shield by itself: only a press of ShieldButton leaves it there. }
+procedure FocusAfter(Pressed: TWinControl);
+begin
+  if View = vInstalled then
+    FocusOn(WizardForm.NextButton)
+  else if Pressed.CanFocus then
+    FocusOn(Pressed)
+  else
+    FocusOn(WizardForm.CancelButton);
+end;
+
+{ Microsoft's bootstrapper in Setup's temporary folder, unpacked when it is
+  not there (security software can remove it between tries). It raises on
+  any failure. }
+function Bootstrapper: String;
+begin
+  Result := ExpandConstant('{tmp}\') + WV2Setup;
+  if not FileExists(Result) then
+    ExtractTemporaryFile(WV2Setup);
+end;
+
+{ A press of a button that runs Microsoft's installer counts only when the
+  page has stood as it is for the time of a double click. A click made
+  before the page changed - the second click of a double click, or one that
+  waited in the queue while a handler ran - was made on what stood there
+  before: the button without the shield, or Install it before its outcome
+  was shown. It is never a press of the button that stands there now; an
+  ignored press starts nothing. }
+function Armed: Boolean;
+begin
+  Result := (GetTickCount - PaintedAt) >= GetDoubleClickTime;
+  if not Result then
+    Log('The runtime page: a press made before the page had settled was ignored.');
+end;
+
+{ ShieldButton: Install it, or Try again, with Windows' shield. THE ONE
+  ELEVATION of the whole script is the ShellExec with runas below. It is
+  reached only from here, the OnClick of the button that carries the shield -
+  which Setup never presses, in no mode, and which the script never calls -
+  on the runtime page, not in a silent run, and with the runtime read absent
+  on the line before. Without /silent, so Microsoft's window shows; one UAC
+  prompt, Microsoft's, for each press. }
+procedure ElevatedClick(Sender: TObject);
+var
+  Setup: String;
+  Rc: Integer;
+begin
+  try
+    if not Busy and not WizardSilent and (WizardForm.CurPageID = RuntimePage.ID)
+       and Armed then begin
+      Busy := True;
+      try
+        Log('The runtime page: ' + ShieldButton.Caption + ' was chosen (the elevated run).');
+        if RuntimePresent then begin
+          Log('The WebView2 Runtime is present; nothing was run.');
+          ShowInstalled(DoneFound);
+        end else begin
+          Setup := Bootstrapper;
+          ShowRunning;
+          if RuntimePresent then begin
+            Log('The WebView2 Runtime is present; nothing was run.');
+            ShowInstalled(DoneFound);
+          end else if ShellExec('runas', Setup, '/install', '', SW_SHOWNORMAL, ewWaitUntilTerminated, Rc) then begin
+            Log('WebView2 bootstrapper (elevated) exit code: ' + Hex(Rc));
+            if RuntimePresent then
+              ShowInstalled(DoneElevated)
+            else
+              ShowHappened(FailedText(Rc, UserCode));
+          end else begin
+            Log('The elevated run did not start (Windows error ' + IntToStr(Rc) + ').');
+            if Rc = ErrCancelled then
+              ShowHappened(WDeclined)
+            else
+              ShowHappened(NotStartedText(Rc) + Para + WBlocked);
+          end;
+        end;
+      finally
+        Busy := False;
+        WizardForm.BackButton.Enabled := True;
+        WizardForm.CancelButton.Enabled := True;
+      end;
+      FocusAfter(ShieldButton);
+    end;
+  except
+    ShowError(GetExceptionMessage);
+    FocusAfter(ShieldButton);
+  end;
+end;
+
+{ UserButton: Install it, or Try again, with no shield. The run as the user,
+  never elevated, once at most: it can work only without Edge's machine-level
+  updater, and then with no prompt at all. When it leaves the runtime missing
+  the page asks again, now with the shield; the elevated run never follows by
+  itself. }
+procedure UserClick(Sender: TObject);
+var
+  Setup: String;
+  Rc: Integer;
+begin
+  try
+    if not Busy and not WizardSilent and (WizardForm.CurPageID = RuntimePage.ID)
+       and Armed then begin
+      Busy := True;
+      try
+        Log('The runtime page: ' + UserButton.Caption + ' was chosen (the run as the user).');
+        if RuntimePresent then begin
+          Log('The WebView2 Runtime is present; nothing was run.');
+          ShowInstalled(DoneFound);
+        end else begin
+          Setup := Bootstrapper;
+          ShowRunning;
+          if RuntimePresent then begin
+            Log('The WebView2 Runtime is present; nothing was run.');
+            ShowInstalled(DoneFound);
+          end else begin
+            if Exec(Setup, '/install', '', SW_SHOWNORMAL, ewWaitUntilTerminated, Rc) then begin
+              Log('WebView2 bootstrapper (as user) exit code: ' + Hex(Rc));
+              if HasCode(Rc) then
+                UserCode := Hex(Rc);
+            end else
+              Log('WebView2 bootstrapper (as user) did not start: ' + SysErrorMessage(Rc));
+            UserTried := True;
+            if RuntimePresent then
+              ShowInstalled(DoneUser)
+            else
+              ShowQuestion;
+          end;
+        end;
+      finally
+        Busy := False;
+        WizardForm.BackButton.Enabled := True;
+        WizardForm.CancelButton.Enabled := True;
+      end;
+      FocusAfter(UserButton);
+    end;
+  except
+    ShowError(GetExceptionMessage);
+    FocusAfter(UserButton);
+  end;
+end;
+
+{ PageButton: Microsoft's page in the browser, as the user. Nothing is
+  elevated and nothing is installed by Setup; the title and the count stay. }
+procedure OpenClick(Sender: TObject);
+begin
+  try
+    if not Busy and not WizardSilent and (WizardForm.CurPageID = RuntimePage.ID) then begin
+      if OpenMicrosoftPage then
+        HappenedText := WPageOpen
+      else
+        HappenedText := WPageNotOpen;
+      PaintPage;
+    end;
+  except
+    ShowError(GetExceptionMessage);
+  end;
+end;
+
+{ The runtime, looked for once more before the files: the runtime page comes
+  before Install Enfold and is the only place that installs it, so a normal
+  run arrives here with the runtime in place. A silent run skips that page -
+  nobody can answer it - and stops here, as a run does whose runtime went
+  away in between. Empty when it is present, else the stop's text. }
+function RuntimeCheck: String;
 begin
   Result := '';
 #ifdef ForcePrepareError
   { A test build only (ISCC -dForcePrepareError; never the shipped installer):
     the error PrepareToInstall must turn into a stop, raised before anything
-    is read or run, so that the stop page can be seen on any machine. }
+    is read, so that the stop page can be seen on any machine. }
   RaiseException('A forced error, for the test of the stop page.');
 #endif
-  if RuntimePresent then
-    Exit;
-  { A second Install after Back finds the file already there. }
-  Setup := ExpandConstant('{tmp}\') + WV2Setup;
-  if not FileExists(Setup) then
-    ExtractTemporaryFile(WV2Setup);
-  UserCode := '';
-  UserTried := not EdgeMachineUpdater;
-  if not UserTried then
-    Log('Edge''s machine-level updater is present: the run as the user is skipped.')
-  else begin
-    ShowStep(RunTitle, RunLine, RunBody);
-    if Exec(Setup, '/install', '', SW_SHOWNORMAL, ewWaitUntilTerminated, Rc) then begin
-      Log('WebView2 bootstrapper (as user) exit code: ' + Hex(Rc));
-      if HasCode(Rc) then
-        UserCode := Hex(Rc);
-    end else
-      Log('WebView2 bootstrapper (as user) did not start: ' + SysErrorMessage(Rc));
-    if RuntimePresent then
-      Exit;
+  if not RuntimePresent then begin
+    Log('Stopped: the WebView2 Runtime is not installed.');
+    Result := StopText(ReasonAbsent);
   end;
-
-  if not AskFirst(UserTried) then begin
-    Log('Stopped: the WebView2 Runtime was not installed (Do not install it was chosen).');
-    Result := StopText(ReasonNo);
-    Exit;
-  end;
-  Log('The question: Install it was chosen.');
-
-  Tries := 0;
-  repeat
-    { Reached only from Install it above or Try again below. }
-    if RuntimePresent then begin
-      Log('The WebView2 Runtime is present; no elevated run.');
-      Exit;
-    end;
-    Tries := Tries + 1;
-    ShowStep(RunTitle, RunLine, RunBody);
-    { Unpacked again if it is gone (security software can remove it between
-      tries): else every Try again would only say Windows could not start it. }
-    if not FileExists(Setup) then
-      ExtractTemporaryFile(WV2Setup);
-    if ShellExec('runas', Setup, '/install', '', SW_SHOWNORMAL, ewWaitUntilTerminated, Rc) then begin
-      Log('WebView2 bootstrapper (elevated, try ' + IntToStr(Tries) + ') exit code: ' + Hex(Rc));
-      if RuntimePresent then
-        Exit;
-      Outcome := ocFailed;
-    end else begin
-      Log('The elevated run did not start (try ' + IntToStr(Tries) + ', Windows error ' +
-          IntToStr(Rc) + ').');
-      if Rc = ErrCancelled then
-        Outcome := ocDeclined
-      else
-        Outcome := ocNotStarted;
-    end;
-    if not AskAfter(Outcome, Rc, UserCode, Tries) then begin
-      Log('Stopped: Stop Setup was chosen after ' + OutcomeName(Outcome) + '.');
-      case Outcome of
-        ocDeclined: Result := StopText(ReasonDeclined);
-        ocNotStarted: Result := StopText(NotStartedText(Rc));
-      else
-        Result := StopText(FailedText(Rc, UserCode));
-      end;
-      Exit;
-    end;
-    Log('Try again was chosen.');
-  until False;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -557,19 +759,18 @@ begin
     StopReason := '';
     StopLink.Visible := False;
     NothingLine := 'Nothing was installed on this computer.';
-    Result := InstallRuntime;
+    Result := RuntimeCheck;
     RuntimeStop := Result <> '';
     if Result = '' then begin
-      ShowStep(SetupMessage(msgWizardPreparing), SetupMessage(msgPreparingDesc), '');
       NothingLine := 'Nothing was changed on this computer.';
       { Last before the files, so nothing that could stop the install comes after it. }
       Result := RunningCheck(False);
     end;
   except
-    { An error raised here (ExtractTemporaryFile raises on any failure, a task
-      dialog may) must be a stop too: left to Setup, it is shown as a box and
-      the Preparing page stays with Next enabled, and Next goes on to the files
-      without this function. It is one of the other stops: one Close. }
+    { An error raised here must be a stop too: left to Setup, it is shown as a
+      box and the Preparing page stays with Next enabled, and Next goes on to
+      the files without this function. It is one of the other stops: one
+      Close. }
     RuntimeStop := False;
     Log('Stopped: ' + GetExceptionMessage);
     Result := 'Setup could not get ready:' + CRLF + GetExceptionMessage;
@@ -582,6 +783,35 @@ procedure StopLinkClick(Sender: TObject; const Link: string; LinkType: TSysLinkT
 begin
   { The address is the link's own text, so a browser that does not open loses nothing. }
   OpenMicrosoftPage;
+end;
+
+{ A command link of the runtime page, as Setup's own dark task dialog makes
+  its choices (a TNewButton of the command-link style, its label's font at
+  twelve ninths): hidden until PaintPage places it. }
+function NewCommandLink: TNewButton;
+begin
+  Result := TNewButton.Create(RuntimePage);
+  Result.Style := bsCommandLink;
+  Result.Left := 0;
+  Result.Top := 0;
+  Result.Width := RuntimePage.SurfaceWidth;
+  Result.Anchors := [akLeft, akTop, akRight];
+  Result.Visible := False;
+  Result.Parent := RuntimePage.Surface;
+  Result.Font.Height := MulDiv(Result.Font.Height, 12, 9);
+end;
+
+function NewPageText: TNewStaticText;
+begin
+  Result := TNewStaticText.Create(RuntimePage);
+  Result.AutoSize := False;
+  Result.WordWrap := True;
+  Result.ShowAccelChar := False;
+  Result.Left := 0;
+  Result.Top := 0;
+  Result.Width := RuntimePage.SurfaceWidth;
+  Result.Anchors := [akLeft, akTop, akRight];
+  Result.Parent := RuntimePage.Surface;
 end;
 
 procedure InitializeWizard;
@@ -601,6 +831,25 @@ begin
   StopLink.Visible := False;
   StopLink.Parent := WizardForm.PreparingPage;
   WizardForm.AdjustLinkLabelHeight(StopLink);
+
+  { The runtime page: after Select Additional Tasks, before Install Enfold;
+    shown only on a PC without the runtime (ShouldSkipPage). The shield is
+    set here, once, on the one button whose press elevates. }
+  RuntimePage := CreateCustomPage(wpSelectTasks, QTitle, AskLine);
+  BodyText := NewPageText;
+  ShieldButton := NewCommandLink;
+  ShieldButton.ElevationRequired := True;
+  ShieldButton.OnClick := @ElevatedClick;
+  UserButton := NewCommandLink;
+  UserButton.CommandLinkHint := QUserNote;
+  UserButton.OnClick := @UserClick;
+  PageButton := NewCommandLink;
+  PageButton.Caption := WOpen;
+  PageButton.CommandLinkHint := WOpenNote;
+  PageButton.OnClick := @OpenClick;
+  LeaveText := NewPageText;
+  View := vQuestion;
+  PaintPage;
   { The maintenance page goes HERE, in the next release (APP.md 14,
     "Maintenance"): a page made with CreateCustomPage before the Ready page,
     offering Update / Repair / Uninstall when the uninstall entry already
@@ -611,33 +860,90 @@ end;
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
   MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
 begin
-  { MemoTasksInfo is left out: the desktop shortcut is named here, in this list. }
+  { MemoTasksInfo is left out: the desktop shortcut is named here, in this list.
+    The runtime is not named: the page before this one has installed it. }
   Result := MemoDirInfo + NewLine + NewLine +
             'Also set up:' + NewLine +
             Space + 'A Start menu shortcut' + NewLine;
   if WizardIsTaskSelected('desktopicon') then
     Result := Result + Space + 'A desktop shortcut' + NewLine;
   Result := Result + Space + '.efd archives open with Enfold';
-  { Read each time the list is built, not once at the start. }
-  if not RuntimePresent then
-    Result := Result + NewLine + NewLine +
-              'Installed first:' + NewLine +
-              Space + 'Microsoft Edge WebView2 Runtime, by Microsoft''s installer' + NewLine +
-              Space + 'Windows may ask for permission';
+end;
+
+{ The runtime page is shown only where it can be answered and has something
+  to ask: never in a silent run (Setup would press Next on it, and nobody
+  could press its buttons; PrepareToInstall stops instead), and not with the
+  runtime in place. Read each time Setup asks, forward and back. }
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = RuntimePage.ID) and (WizardSilent or RuntimePresent);
+end;
+
+{ Next on the runtime page shows only once the runtime is there, and it runs
+  nothing: it reads once more and stays when the runtime is not there. }
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if CurPageID = RuntimePage.ID then begin
+    Result := RuntimePresent;
+    if not Result then begin
+      Log('The runtime page: Next was refused; the WebView2 Runtime is not there.');
+      try
+        ShowQuestion;
+        FocusOn(WizardForm.CancelButton);
+      except
+        Log('The runtime page could not be drawn: ' + GetExceptionMessage);
+      end;
+    end;
+  end;
+end;
+
+{ Cancel before the install, once the runtime came in this run: Setup's own
+  question says that nothing was changed, which is no longer so. Confirm
+  comes False on a stopped Preparing page, which closes with no question. }
+procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
+begin
+  if RuntimeCame and Confirm then begin
+    Confirm := False;
+    Cancel := MsgBox(LeaveAfter, mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+  end;
 end;
 
 { Setup calls this for the Preparing page before PrepareToInstall runs and
   again when it stops there, after it has written the reason into the page;
   only the second call acts. On a stopped Preparing page Setup closes without
   the "Leave Setup?" box. A runtime stop keeps Setup's Back, which leads to
-  Install Enfold, where Install runs PrepareToInstall again from its first
-  line; the other stops keep one Close. }
+  Install Enfold and, once more, to the runtime page; the other stops keep
+  one Close. For the runtime page: Setup has just put the focus on the
+  page's first button, so the focus goes to Cancel first of all, as on
+  Setup's own page that cannot go on - never left on a button that runs
+  Microsoft's installer, even if drawing fails - then the runtime is read
+  again and the page is drawn. }
 procedure CurPageChanged(CurPageID: Integer);
 begin
   if CurPageID = wpReady then begin
     { Back from a stop: the next Install is a new try. }
     Stopped := False;
     StopLink.Visible := False;
+  end;
+  if CurPageID = RuntimePage.ID then begin
+    FocusOn(WizardForm.CancelButton);
+    try
+      if RuntimePresent then begin
+        if View <> vInstalled then
+          ShowInstalled(DoneFound)
+        else
+          PaintPage;
+        FocusOn(WizardForm.NextButton);
+      end else begin
+        if (View = vInstalled) or (View = vRunning) then
+          View := vQuestion;
+        PaintPage;
+        FocusOn(WizardForm.CancelButton);
+      end;
+    except
+      Log('The runtime page could not be drawn: ' + GetExceptionMessage);
+    end;
   end;
   if (CurPageID = wpPreparing) and Stopped then begin
     WizardForm.PageNameLabel.Caption := 'Enfold was not installed';

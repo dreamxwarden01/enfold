@@ -8313,3 +8313,72 @@ general hint); which choice has the focus and how the dialogs and the link look 
 mode; *Back* then *Install* as a clean second pass; a silent run waiting at each dialog.
 Left: Setup started with *Run as administrator* also starts the browser elevated, as it
 already started Enfold so; Enter takes the first choice, as it took *Yes* before.
+
+## 2026-12-14 — The runtime question is a page of the wizard
+
+**The ruling.** Shown the task dialog of 2026-12-13 on the guest, the owner: "has this UI
+gone back somehow? It looks a bit odd; why do we not show it inside the installer itself?"
+and, to the proposal of a page of Setup's own: "yes, make it a page of the wizard." This
+amends the two dialogs of 2026-12-13. Their words stand wherever they still fit a page.
+
+**What it is now.** A page after *Select Additional Tasks* and before *Install Enfold*, shown
+only on a PC without the runtime, never in a silent run:
+
+- The question, in the ruled paragraph, with *Install it* as a command link that carries
+  Windows' shield and its ruled note. There is no *Next* until the runtime is there. The no
+  is Setup's own *Cancel*, or *Back*.
+- While Microsoft's installer runs the page says so, and *Back* and *Cancel* are grey.
+- What happened is said on the same page in the ruled words, with *Try again* (the shield)
+  and *Open Microsoft's download page* as command links.
+- *The WebView2 Runtime is installed*, with *Next*: one more click than before in the run
+  that goes well.
+- `PrepareToInstall` keeps a second reading of the runtime and its stop. A silent run on a
+  PC without the runtime now stops at once with exit code 7; the dialogs used to wait for a
+  person even then. The list on *Install Enfold* no longer names the runtime.
+
+**Words that differ from the ruled ones; the owner has not ruled them yet.**
+
+1. The choices *Do not install it* and *Stop Setup* are gone; *Cancel* does what they did.
+   In their place a sentence: `Or click Cancel to leave Setup. Nothing is installed.` and,
+   after a try, `Or click Cancel to leave Setup. Nothing of Enfold's has been installed.`
+2. The stop page says `Click Back twice to try again.`; it said `Click Back to try again.`
+3. The stop page has one reason, `The WebView2 Runtime is not installed.`, where it had
+   four. The sentences about an administrator installing the runtime once for every account
+   are shown nowhere any more.
+4. New, where nothing was ruled. The installed view: `The WebView2 Runtime is installed`,
+   `Enfold itself is not installed yet. Click Next to continue.`, and one of `Microsoft's
+   installer added it for the whole PC.`, `Microsoft's installer added it for your account
+   alone, so Windows did not ask for permission.`, `Setup looked again and found it on this
+   PC.` Without Edge's machine-level updater: `Microsoft's installer first tries to add it
+   for your account alone, which needs no permission.`, with the note `Windows does not ask
+   for permission for this try.` An error: `Setup could not run Microsoft's installer:`
+   *Cancel* once the runtime came in this run: `Setup has not installed Enfold yet. If you
+   leave now, only the WebView2 Runtime stays installed.` and `Leave Setup?`
+5. Not new words but a new place: `Setup is waiting for your answer.` is the line under the
+   page's title; it stood behind the dialog before.
+
+**What stays true, read in the script before the commit.** Setup is never elevated. The one
+`runas` is in the `OnClick` of the button with the shield and nowhere else; it is reached
+only on that page, not in a silent run, with the runtime read absent on the line before.
+Coming to the page, leaving it, *Next* and *Back* start nothing; the focus arrives on
+*Cancel*, so Enter on arrival never installs (in the dialog it took the first choice). Each
+handler is wholly inside a `try`; an error is shown as what happened. Nothing of Enfold's is
+written before the checks; the running check is still last; the `Prepared` flag stands.
+Without Edge's machine-level updater the run for the account alone now needs a press too.
+
+**After the review.** One finding above a note. Where the button without the shield is
+pressed with a double click and that run fails at once, the page is drawn again with the
+shield button in the same place, and the second click could press it: Windows' prompt with
+no deliberate press. Windows' own prompt still stands between, and such machines are few.
+Repaired all the same: a press of *Install it* or *Try again* made less than a double
+click's time after the page last changed is ignored and logged. The cost is that a
+deliberate click made that soon does nothing.
+
+**Never run.** Compiled (no warning, no hint; the normal build and the forced-error one)
+and packaged. The second review of the repair was stopped before it reported; the page's
+code and its way to the `runas` were read by hand in its place. Not audited outside: a
+script, not Go. `docs/research/installer-runtime-page.md` lists the passes for the guest's
+snapshot without the runtime (section 8) and what only a run settles (section 9): how
+command links look on a wizard page in light and dark and at 150 per cent, where the focus
+goes, whether the longest state fits the page, whether Setup comes to the front again when
+Microsoft's window closes. This machine has the runtime and shows none of it.
